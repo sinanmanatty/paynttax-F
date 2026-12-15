@@ -276,3 +276,35 @@ describe("AI Chatbot Assistant toggle in General Settings", () => {
   });
 });
 
+
+describe("Kitchen mode setting", () => {
+  const openPos = () => fireEvent.click(screen.getByRole("button", { name: /^POS/ }));
+  const select = () => screen.getByRole("combobox", { name: /kitchen mode/i }) as HTMLSelectElement;
+
+  it("shows the stored mode and defaults to the kitchen screen when none is stored", async () => {
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "none" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("none"));
+    cleanup();
+    mockedGet.mockResolvedValue({ data: { data: {} } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+  });
+
+  it("saves the chosen mode through the POS settings endpoint", async () => {
+    mockedUpdate.mockResolvedValue({ data: { data: { kitchen_mode: "printer" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+    fireEvent.change(select(), { target: { value: "printer" } });
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ kitchen_mode: "printer" }));
+  });
+
+  it("is hidden for a business that is not a restaurant or cafe", async () => {
+    setAuth({ businessCategory: "RETAIL" });
+    renderPage();
+    expect(screen.queryByRole("combobox", { name: /kitchen mode/i })).toBeNull();
+  });
+});

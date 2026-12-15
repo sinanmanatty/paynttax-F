@@ -3,11 +3,16 @@ import type { PosOrderSettle } from "../../services/billing/posOrderService";
 import type { InvoiceCreate, InvoiceItemCreate } from "../../services/billing/invoiceService";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { paymentSlack, roundNearest } from "../../utils/money";
+import type { KitchenMode } from "../../utils/kitchenMode";
 
 export type PayMode = "CASH" | "BANK" | "CREDIT";
 export type SplitPayment = { mode: PayMode; amount: number; bank_id: number | null };
 
 type SettleCheckInput = {
+  /** Tenant kitchen mode: only "screen" cares whether the kitchen marked lines ready. */
+  kitchenMode: KitchenMode;
+  /** The cashier already chose "Bill anyway" for lines the kitchen has not marked ready. */
+  ignoreNotReady?: boolean;
   cart: Array<Pick<CartLine, "kot_item_id">>;
   /** Live kitchen status per KOT item id. */
   itemStatusById: Record<number, string | undefined>;
@@ -22,23 +27,28 @@ type SettleCheckInput = {
 };
 
 export type SettleCheck =
-  | { ok: false; message: string; openShift?: boolean }
+  | { ok: false; message: string; openShift?: boolean; needsConfirm?: boolean }
   | { ok: true; hasCashLeg: boolean; splitPayments: SplitPayment[] };
 
 /**
- * Everything that must be true before Settle Bill sends anything: kitchen items ready, an open shift
- * for cash, a customer for credit, and a split that adds up to the total. Order of checks matters
- * (first failing check is the one the cashier sees). The server re-validates all of it.
+ * Everything that must be true before Settle Bill sends anything: an open shift
+ * for cash, a customer for credit, and a split that adds up to the total. With a kitchen screen the
+ * cashier is also asked before billing lines the kitchen has not marked ready (a question, not a block:
+ * "needsConfirm"). Order of checks matters (first failing check is the one the cashier sees). The server
+ * re-validates the rest.
  */
 export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
-  const { cart, itemStatusById, splitMode, splitAmounts, paymentMode, currentShift, customerId, bankId, cartPayable } = input;
+  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, paymentMode, currentShift, customerId, bankId, cartPayable } = input;
 
-  // KDS pre-check: refuse to bill while the kitchen still shows pending/cooking on any item.
-  const notReady = cart.filter(
-    (l) => l.kot_item_id != null && itemStatusById[l.kot_item_id as number] !== "completed",
-  );
-  if (notReady.length > 0) {
-    return { ok: false, message: `${notReady.length} item(s) still pending/cooking in the kitchen -- cannot settle yet` };
+  // Kitchen screen only: lines the kitchen has not marked ready. Warn, let the cashier bill anyway
+  // (guests leave, kitchens forget to tap). Printer/counter-only tenants have nothing to tap.
+  if (kitchenMode === "screen" && !ignoreNotReady) {
+    const notReady = cart.filter(
+      (l) => l.kot_item_id != null && itemStatusById[l.kot_item_id as number] !== "completed",
+    );
+    if (notReady.length > 0) {
+      return { ok: false, needsConfirm: true, message: `${notReady.length} item(s) not marked ready by the kitchen` };
+    }
   }
 
   // Cash-drawer gate: a CASH sale (full or the CASH part of a split) needs an open shift to land in.

@@ -10,6 +10,7 @@ import {
 
 const openShift = { status: "open" };
 const base = {
+  kitchenMode: "screen" as "screen" | "printer" | "none",
   cart: [] as any[],
   itemStatusById: {} as Record<number, string | undefined>,
   splitMode: false,
@@ -26,13 +27,35 @@ describe("checkSettlePreconditions", () => {
     expect(checkSettlePreconditions(base)).toEqual({ ok: true, hasCashLeg: true, splitPayments: [] });
   });
 
-  it("blocks while a kitchen item is not completed", () => {
-    const r = checkSettlePreconditions({
-      ...base,
-      cart: [{ kot_item_id: 1 }, { kot_item_id: 2 }, { kot_item_id: null }] as any,
-      itemStatusById: { 1: "completed", 2: "cooking" },
+  const unfinished = {
+    cart: [{ kot_item_id: 1 }, { kot_item_id: 2 }, { kot_item_id: null }] as any,
+    itemStatusById: { 1: "completed", 2: "cooking" } as Record<number, string | undefined>,
+  };
+
+  it("with a kitchen screen, asks before billing lines the kitchen has not marked ready", () => {
+    const r = checkSettlePreconditions({ ...base, ...unfinished });
+    expect(r).toEqual({
+      ok: false,
+      needsConfirm: true,
+      message: "1 item(s) not marked ready by the kitchen",
     });
-    expect(r).toEqual({ ok: false, message: "1 item(s) still pending/cooking in the kitchen -- cannot settle yet" });
+  });
+
+  it("bills anyway once the cashier confirmed", () => {
+    const r = checkSettlePreconditions({ ...base, ...unfinished, ignoreNotReady: true });
+    expect(r).toEqual({ ok: true, hasCashLeg: true, splitPayments: [] });
+  });
+
+  it("never waits on the kitchen without a kitchen screen", () => {
+    for (const kitchenMode of ["printer", "none"] as const) {
+      const r = checkSettlePreconditions({ ...base, ...unfinished, kitchenMode });
+      expect(r).toEqual({ ok: true, hasCashLeg: true, splitPayments: [] });
+    }
+  });
+
+  it("still checks the shift after the kitchen question is answered", () => {
+    const r = checkSettlePreconditions({ ...base, ...unfinished, ignoreNotReady: true, currentShift: null });
+    expect(r).toEqual({ ok: false, message: "Open a shift before taking cash payments", openShift: true });
   });
 
   it("needs an open shift for cash and asks to open it", () => {

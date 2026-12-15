@@ -1,4 +1,5 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
+import { KITCHEN_MODES, toKitchenMode } from "../../utils/kitchenMode";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
 import { getChequePosting, saveChequePosting, type ChequePostingModel } from "../../services/accounting/chequePostingService";
 import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
@@ -116,6 +117,19 @@ const negativeStockAdapter: ToggleAdapter = {
   },
   save: async (value) => {
     await updatePosSettings({ allow_negative_stock: value });
+  },
+};
+
+// Existing persistence: GET/PUT /pos-settings (pos_settings.kitchen_mode, default "screen"). PUT is
+// administrator-only on the backend. Consumers: KOT creation (line status) and the POS Settle Bill check.
+const kitchenModeAdapter: SelectAdapter = {
+  load: async () => {
+    const res = await getPosSettings();
+    return toKitchenMode(res.data?.data?.kitchen_mode);
+  },
+  save: async (value) => {
+    const res = await updatePosSettings({ kitchen_mode: toKitchenMode(value) });
+    return toKitchenMode(res.data?.data?.kitchen_mode ?? value);
   },
 };
 
@@ -422,6 +436,24 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     requiresCategory: ["RESTAURANT", "CAFE"],
     to: "/kot-masters/menu",
     linkLabel: "Configure",
+  },
+  {
+    id: "kitchen-mode",
+    kind: "select",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Kitchen mode",
+    description:
+      "How the kitchen works. With a kitchen screen, the kitchen taps Ready and the cashier is warned before billing " +
+      "lines not yet ready. With a KOT printer only, or counter only, there is nothing to tap, so billing never waits " +
+      "on the kitchen (counter only also needs no kitchen stations on items). Applies to KOTs created after the change.",
+    scope: "admin-policy",
+    keywords: ["kitchen", "kds", "kot", "screen", "printer", "counter", "waiter", "ready", "settle"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: kitchenModeAdapter,
+    options: KITCHEN_MODES,
+    adminOnlyEdit: true,
   },
   {
     id: "kds-settings",

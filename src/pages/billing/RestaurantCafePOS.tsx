@@ -44,6 +44,8 @@ import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getBanks } from "../../services/creations/bankService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
+import { toKitchenMode, type KitchenMode } from "../../utils/kitchenMode";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { getAllBundles, type Bundle } from "../../services/inventory/bundleService";
 import {
   changePosOrderMode,
@@ -265,6 +267,11 @@ export default function RestaurantCafePOS() {
   const resetOrderBase = usePosOrderStore((s) => s.resetOrder);
   // POS-CHARGES-01: V2 order record (only ever set when charges_v2_enabled).
   const [chargesV2, setChargesV2] = useState(false);
+  // Tenant kitchen mode (Settings > POS). "screen" until the settings load, so billing is never less careful
+  // than before while the value is unknown.
+  const [kitchenMode, setKitchenMode] = useState<KitchenMode>("screen");
+  // Settle Bill asked "kitchen has not marked lines ready, bill anyway?" -- kept so Yes repeats the same action.
+  const [notReadyPrompt, setNotReadyPrompt] = useState<{ message: string; printAfter: boolean } | null>(null);
   const [posOrder, setPosOrder] = useState<PosOrder | null>(null);
   const [billQtyByKotItem, setBillQtyByKotItem] = useState<Record<number, string>>({});
   const staffRoleForCharges = useAuthStore((st) => st.staffRole);
@@ -947,6 +954,7 @@ export default function RestaurantCafePOS() {
         const posSettingsRow = posSettingsRes?.data?.data ?? posSettingsRes?.data;
         if (posSettingsRow) {
           setChargesV2(Boolean(posSettingsRow.charges_v2_enabled));
+          setKitchenMode(toKitchenMode(posSettingsRow.kitchen_mode));
           setPosFeeRates({
             packaging_fee: Number(posSettingsRow.packaging_fee ?? PACKAGING_FEE_RATE),
             delivery_fee: Number(posSettingsRow.delivery_fee ?? DELIVERY_FEE_RATE),
@@ -1424,7 +1432,7 @@ export default function RestaurantCafePOS() {
     [billToPrint, banks, openPrintForm],
   );
 
-  const handleSettleBill = useCallback(async (printAfter = false) => {
+  const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false) => {
     if (!canSettleBill || settling || settleLockRef.current) return;
     if (v2SettlementBlockedRef.current) {
       toast.error(v2SettlementBlockedRef.current);
@@ -1434,6 +1442,8 @@ export default function RestaurantCafePOS() {
     // Pre-checks (kitchen ready, open shift for cash, customer for credit, split adds up) live in
     // restaurantSettle.ts. itemStatusById is the live-polled map the ticket UI already uses.
     const check = checkSettlePreconditions({
+      kitchenMode,
+      ignoreNotReady,
       cart,
       itemStatusById,
       splitMode,
@@ -1445,6 +1455,10 @@ export default function RestaurantCafePOS() {
       cartPayable,
     });
     if (!check.ok) {
+      if (check.needsConfirm) {
+        setNotReadyPrompt({ message: check.message, printAfter });
+        return;
+      }
       toast.error(check.message);
       if (check.openShift) setShiftModalOpen(true);
       return;
@@ -1652,6 +1666,7 @@ export default function RestaurantCafePOS() {
       setSettling(false);
     }
   }, [
+    kitchenMode,
     canSettleBill,
     settling,
     orderMeta,
@@ -2295,6 +2310,20 @@ export default function RestaurantCafePOS() {
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={notReadyPrompt !== null}
+        title="Kitchen not ready"
+        message={`${notReadyPrompt?.message ?? ""}. Bill anyway?`}
+        confirmLabel="Bill anyway"
+        cancelLabel="Wait"
+        onCancel={() => setNotReadyPrompt(null)}
+        onConfirm={() => {
+          const printAfter = notReadyPrompt?.printAfter ?? false;
+          setNotReadyPrompt(null);
+          void handleSettleBill(printAfter, true);
+        }}
+      />
 
       <PrinterTypeDialog
         open={Boolean(billToPrint)}
