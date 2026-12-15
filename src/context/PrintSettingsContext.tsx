@@ -184,6 +184,15 @@ export type PrintSettings = {
   receiptTemplateId: string | null;
   tokenTemplateId: string | null;
   timeFormat: "12h" | "24h";
+
+  // Kitchen ticket (KOT) printer, see utils/kotPrintProfile.ts. Saved in global_settings like the thermal
+  // fields; nothing saved prints the ticket as it always did (72 mm, normal font, one copy).
+  kotPrinterModel: TokenPrinterModel;
+  kotPaperWidth: TokenPaperWidth;
+  kotPrintableWidthMm: number | null;
+  kotCopies: "1" | "2" | "3";
+  kotFontSize: TokenFontSize;
+  kotFooterText: string;
 };
 
 type PrintSettingsContextType = {
@@ -276,6 +285,13 @@ const defaultSettings: PrintSettings = {
   receiptTemplateId: null,
   tokenTemplateId: null,
   timeFormat: "12h",
+
+  kotPrinterModel: "same",
+  kotPaperWidth: "80mm",
+  kotPrintableWidthMm: null,
+  kotCopies: "1",
+  kotFontSize: "normal",
+  kotFooterText: "",
 };
 
 // Edits made before the tenant's settings have been loaded from the

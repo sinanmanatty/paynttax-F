@@ -1,6 +1,7 @@
 // Kitchen ticket and delivery slip printing, both through the browser print dialog.
 import { currencySign, formatMoney } from "./currency";
 import { printHtmlDocument } from "./printHtml";
+import { DEFAULT_KOT_PRINT, type KotPrintConfig } from "./kotPrintProfile";
 
 export type KotPrintItem = {
   product_name?: string | null;
@@ -12,6 +13,8 @@ export type KotPrintItem = {
   preparation_note?: string | null;
   preparation_message?: string | null;
   bundle_name?: string | null;
+  /** Kitchen station the line was routed to (snapshot on the KOT line); none = no station. */
+  kitchen_id?: number | null;
 };
 
 export type KotPrintData = {
@@ -81,28 +84,39 @@ const formatQty = (value?: number | string | null) => {
   return Number.isInteger(qty) ? String(qty) : qty.toFixed(2);
 };
 
-const KOT_CSS = `
+const KOT_FONT_PX = {
+  small: { row: 12, big: 16 },
+  normal: { row: 14, big: 18 },
+  large: { row: 17, big: 22 },
+} as const;
+
+export const kotCss = (cfg: KotPrintConfig) => `
   .kot { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; }
   .kot .c { text-align: center; }
-  .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: 14px; }
+  .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: ${KOT_FONT_PX[cfg.font_size].row}px; }
   .kot .row > span:last-child { white-space: nowrap; }
+  .kot .big { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
+  .kot-page { break-after: page; page-break-after: always; }
+  .kot-page:last-child { break-after: auto; page-break-after: auto; }
 `;
 
-export function buildKotTicketHtml(kot: KotPrintData): string {
+// One station's ticket. `station` null = items with no kitchen station (or a single-station KOT with none).
+function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | null, cfg: KotPrintConfig): string {
   const table = [kot.floor_name, kot.section_name, kot.table_name || kot.table_no].filter(Boolean).join(" / ");
   const waiter = kot.employee_name || kot.waiter_name || "";
   const note = [kot.packaging_note, kot.preparation_note || kot.narration].filter(Boolean).join(" | ");
   const line = (text: string) => `<div>${escapeHtml(text)}</div>`;
-  const items = (kot.items ?? []).map((item, index) => {
+  const rows = items.map((item, index) => {
     const extra = item.specification || item.preparation_note || item.preparation_message || item.note || "";
     return `<div class="row b"><span>${index + 1}. ${escapeHtml(item.product_name || "Item")}</span><span>${escapeHtml(formatQty(item.qty) + (item.unit || ""))}</span></div>`
       + (item.bundle_name ? line(`[Combo: ${item.bundle_name}]`) : "")
       + (extra ? line(`Note: ${extra}`) : "");
   }).join("");
   return `<div class="kot">
-    <div class="c b big">${escapeHtml(kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
+    <div class="c b big">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
     <div class="c">KITCHEN ORDER TICKET</div><hr/>
     <div class="b big">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
+    ${station ? `<div class="b big">Station: ${escapeHtml(station)}</div>` : ""}
     ${line(`Date: ${formatDate(kot.kot_date)}`)}
     ${line(`Status: ${String(kot.status || "new").replace(/_/g, " ").toUpperCase()}`)}
     ${kot.mode_tag ? `<div class="c b big">${escapeHtml(kot.mode_tag)}</div>` : ""}<hr/>
@@ -110,14 +124,49 @@ export function buildKotTicketHtml(kot: KotPrintData): string {
     ${table ? `<div class="b big">Table: ${escapeHtml(table)}</div>` : ""}
     ${line(`Customer: ${kot.customer_name || "Cash Sale"}`)}
     ${waiter ? line(`Waiter: ${waiter}`) : ""}<hr/>
-    ${items || line("No items")}
+    ${rows || line("No items")}
     ${note ? `<hr/>${line(`Note: ${note}`)}` : ""}<hr/>
+    ${cfg.footer ? `<div class="c">${escapeHtml(cfg.footer)}</div>` : ""}
     <div class="c">Printed at ${escapeHtml(formatDate(new Date().toISOString()))}</div>
   </div>`;
 }
 
-export function printKotTicket(kot: KotPrintData): void {
-  void printHtmlDocument(buildKotTicketHtml(kot), 72, KOT_CSS);
+/**
+ * The kitchen ticket(s) of one KOT as a single print job: one ticket per kitchen station with only that
+ * station's items (same KOT number and table on each), then the lines with no station, each ticket repeated
+ * `cfg.copies` times and cut onto its own page. A KOT whose lines all go to one station (or none) is one ticket.
+ * `stations` maps kitchen id to its name.
+ */
+export function buildKotTicketsHtml(
+  kot: KotPrintData,
+  cfg: KotPrintConfig = DEFAULT_KOT_PRINT,
+  stations: Record<number, string> = {},
+): string {
+  const items = kot.items ?? [];
+  const byStation = new Map<number, KotPrintItem[]>();
+  const unstationed: KotPrintItem[] = [];
+  for (const item of items) {
+    if (item.kitchen_id == null) unstationed.push(item);
+    else byStation.set(item.kitchen_id, [...(byStation.get(item.kitchen_id) ?? []), item]);
+  }
+  const tickets: { station: string | null; items: KotPrintItem[] }[] = [...byStation].map(([id, list]) => ({
+    station: stations[id] || `Kitchen ${id}`,
+    items: list,
+  }));
+  if (unstationed.length > 0 || tickets.length === 0) tickets.push({ station: null, items: unstationed });
+  return tickets
+    .flatMap((t) => Array.from({ length: cfg.copies }, () => t))
+    .map((t) => `<div class="kot-page">${ticketHtml(kot, t.items, t.station, cfg)}</div>`)
+    .join("");
+}
+
+/** One ticket with every item (no station split), as the kitchen ticket always was. */
+export function buildKotTicketHtml(kot: KotPrintData): string {
+  return ticketHtml(kot, kot.items ?? [], null, DEFAULT_KOT_PRINT);
+}
+
+export function printKotTicket(kot: KotPrintData, cfg: KotPrintConfig = DEFAULT_KOT_PRINT, stations: Record<number, string> = {}): void {
+  void printHtmlDocument(buildKotTicketsHtml(kot, cfg, stations), cfg.printable_mm, kotCss(cfg));
 }
 
 // ─── Delivery Slip ──────────────────────────────────────────────────────────

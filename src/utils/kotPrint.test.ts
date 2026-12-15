@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { buildKotTicketsHtml, type KotPrintData } from "./kotPrint";
+import { DEFAULT_KOT_PRINT } from "./kotPrintProfile";
+
+const kot: KotPrintData = {
+  kot_no: "KOT-0007",
+  table_name: "T4",
+  items: [
+    { product_name: "Tikka", qty: 2, unit: "Nos", kitchen_id: 1 },
+    { product_name: "Mojito", qty: 1, unit: "Nos", kitchen_id: 2 },
+    { product_name: "Naan", qty: 3, unit: "Nos", kitchen_id: 1 },
+  ],
+};
+const stations = { 1: "Grill", 2: "Bar" };
+const pages = (html: string) => html.split('<div class="kot-page">').length - 1;
+
+describe("buildKotTicketsHtml", () => {
+  it("prints one ticket per kitchen station, each with only its own items", () => {
+    const html = buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, stations);
+    expect(pages(html)).toBe(2);
+    const [grill, bar] = html.split('<div class="kot-page">').slice(1);
+    expect(grill).toContain("Station: Grill");
+    expect(grill).toContain("Tikka");
+    expect(grill).toContain("Naan");
+    expect(grill).not.toContain("Mojito");
+    expect(bar).toContain("Station: Bar");
+    expect(bar).toContain("Mojito");
+    expect(bar).not.toContain("Tikka");
+  });
+
+  it("keeps the same KOT number and table on every station ticket", () => {
+    const html = buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, stations);
+    expect(html.match(/KOT No: KOT-0007/g)).toHaveLength(2);
+    expect(html.match(/Table: T4/g)).toHaveLength(2);
+  });
+
+  it("stays one ticket when every item is for one station, in item order", () => {
+    const one = { ...kot, items: kot.items!.filter((i) => i.kitchen_id === 1) };
+    const html = buildKotTicketsHtml(one, DEFAULT_KOT_PRINT, stations);
+    expect(pages(html)).toBe(1);
+    expect(html.indexOf("Tikka")).toBeLessThan(html.indexOf("Naan"));
+  });
+
+  it("puts items with no station on one ticket without a station line", () => {
+    const html = buildKotTicketsHtml({ ...kot, items: [{ product_name: "Tea", qty: 1 }] }, DEFAULT_KOT_PRINT, stations);
+    expect(pages(html)).toBe(1);
+    expect(html).not.toContain("Station:");
+  });
+
+  it("lists unstationed items after the stations rather than dropping them", () => {
+    const mixed = { ...kot, items: [...kot.items!, { product_name: "Tea", qty: 1 }] };
+    const html = buildKotTicketsHtml(mixed, DEFAULT_KOT_PRINT, stations);
+    expect(pages(html)).toBe(3);
+    expect(html).toContain("Tea");
+  });
+
+  it("falls back to a station number when the kitchen name is unknown", () => {
+    expect(buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, {})).toContain("Station: Kitchen 2");
+  });
+
+  it("repeats each ticket for the configured copies", () => {
+    const html = buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, copies: 2 }, stations);
+    expect(pages(html)).toBe(4);
+  });
+
+  it("uses the company name from settings, not a hardcoded one", () => {
+    expect(buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, company_name: "Spice Hub" }, stations)).toContain("Spice Hub");
+    expect(buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, company_name: "" }, stations)).toContain("PAYNTTAX");
+  });
+
+  it("prints the footer when one is set and escapes it", () => {
+    const html = buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, footer: "Hot <b>&</b> fresh" }, stations);
+    expect(html).toContain("Hot &lt;b&gt;&amp;&lt;/b&gt; fresh");
+  });
+
+  it("prints a ticket with no items rather than nothing", () => {
+    const html = buildKotTicketsHtml({ ...kot, items: [] }, DEFAULT_KOT_PRINT, stations);
+    expect(pages(html)).toBe(1);
+    expect(html).toContain("No items");
+  });
+});

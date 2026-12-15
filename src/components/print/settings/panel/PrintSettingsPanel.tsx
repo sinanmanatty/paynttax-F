@@ -12,6 +12,7 @@ import CompactSettingToggle from "../cards/CompactSettingToggle";
 import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import TokenPrintSettings from "../thermal/TokenPrintSettings";
+import KotPrintSettings from "../thermal/KotPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
 import { useAuthStore } from "../../../../store/authStore";
 
@@ -47,7 +48,9 @@ export default function PrintSettingsPanel() {
   const [search, setSearch] = useState("");
   // Laundry shops print the laundry receipt and bag copy, not the sales / POS thermal bill: their thermal
   // section shows only the laundry printer and templates. Other businesses do not see the laundry section.
-  const isLaundry = useAuthStore((state) => state.businessCategory) === "LAUNDRY";
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const isLaundry = businessCategory === "LAUNDRY";
+  const hasKitchen = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
 
   // Which mode's settings are being VIEWED — local, transient UI state.
   // Deliberately decoupled from settings.printMode (the persisted
@@ -167,6 +170,7 @@ export default function PrintSettingsPanel() {
         {activeTab === "regular" && <RegularPrintSettings search={search} />}
         {activeTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
         {activeTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
+        {activeTab === "thermal" && hasKitchen && <KotPrintSettings search={search} />}
         {activeTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}

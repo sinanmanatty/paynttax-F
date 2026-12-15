@@ -78,7 +78,8 @@ import {
   type RestaurantInvoice,
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
-import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
+import { printDeliverySlip } from "../../utils/kotPrint";
+import { useKotPrint } from "../../hooks/useKotPrint";
 import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
@@ -622,6 +623,9 @@ export default function RestaurantCafePOS() {
   const [modeModalKind, setModeModalKind] = useState<OrderMode | null>(null);
   const [openItemModalOpen, setOpenItemModalOpen] = useState(false);
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
+  // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
+  const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
+  const { printKot } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
@@ -1382,7 +1386,7 @@ export default function RestaurantCafePOS() {
       if (kot && kitchenItems && kitchenItems.length === 0) {
         toast.success(`Direct-service items only — no kitchen ticket (KOT ${kot.kot_no})`);
       } else if (kot) {
-        printKotTicket({
+        printKot({
           kot_no: kot.kot_no,
           kot_date: kot.kot_date,
           order_type_name: orderMeta.orderType?.name,
@@ -1403,7 +1407,7 @@ export default function RestaurantCafePOS() {
       sendLockRef.current = false;
       setSending(false);
     }
-  }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds]);
+  }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
 
   const { openPrintForm } = usePrintModal();
 
@@ -1961,7 +1965,7 @@ export default function RestaurantCafePOS() {
       toast.error("No kitchen items to print (direct-service items only)");
       return;
     }
-    printKotTicket({
+    printKot({
       kot_no: lastKot.kot_no,
       kot_date: lastKot.kot_date,
       order_type_name: orderMeta.orderType?.name,
@@ -1974,7 +1978,7 @@ export default function RestaurantCafePOS() {
       narration: orderMeta.narration || undefined,
       items: reprintItems,
     });
-  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote]);
+  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote, printKot]);
 
 
   // ── Hotkeys: F1 New Order, F3 Reprint KOT, F10 Send to KOT, F12 Settle

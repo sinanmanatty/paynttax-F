@@ -10,7 +10,8 @@ import {
   updateKotItemStatus,
   getKotAuditLog,
 } from "../../../services/creations/kotMasterService";
-import { printKotTicket } from "../../../utils/kotPrint";
+import { useKotPrint } from "../../../hooks/useKotPrint";
+import { buildKotReprintItems } from "../../../utils/kotTicketLines";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
@@ -20,6 +21,7 @@ export default function KotDetailPage() {
   const navigate = useNavigate();
   const { kotId } = useParams();
 
+  const { printKot } = useKotPrint();
   const [kot, setKot] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,15 @@ export default function KotDetailPage() {
               {kot && (
                 <button
                   type="button"
-                  onClick={() => printKotTicket(kot)}
+                  onClick={() => {
+                    // Same lines as the POS reprint: this KOT's kitchen lines only (no cancelled or direct-service lines).
+                    const items = buildKotReprintItems(kot);
+                    if (items.length === 0) {
+                      toast.error("No kitchen items to print (direct-service items only)");
+                      return;
+                    }
+                    printKot({ ...kot, items });
+                  }}
                   className="flex h-9 items-center gap-2 rounded-md bg-[#087bc1] px-4 text-sm font-semibold text-white hover:bg-[#066aa7]"
                 >
                   <Printer size={16} />
