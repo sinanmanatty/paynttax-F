@@ -63,7 +63,7 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
-import { hasPayableItems } from "./posCheckoutGuards";
+import { getPaymentBlock } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
@@ -1550,28 +1550,10 @@ export default function POS() {
     recallCount: heldInvoices.length,
     onPayClick: () => {
       if (browsingInvoiceId != null) return;
-      if (!selectedEmployee) {
-        toast.error("Please select an employee");
-        setShowEmployee(true);
-        return;
-      }
-      if (!hasPayableItems(cart)) {
-        toast.error("Add at least one item before payment.");
-        return;
-      }
-      // Backend remains authoritative on availability. Block checkout when
-      // a serial/IMEI line has no exact unit selection or qty is desynced.
-      const incompleteUnitLine = cart.find(
-        (item) =>
-          isUnitTracked(item) &&
-          (!Array.isArray(item.unit_ids) ||
-            item.unit_ids.length === 0 ||
-            item.unit_ids.length !== item.qty),
-      );
-      if (incompleteUnitLine) {
-        toast.error(
-          `${incompleteUnitLine.name || incompleteUnitLine.product_name || "Item"}: select the exact unit(s) before checkout.`,
-        );
+      const block = getPaymentBlock(cart, !!selectedEmployee);
+      if (block) {
+        toast.error(block.message);
+        if (block.openEmployee) setShowEmployee(true);
         return;
       }
       setShowPaymentPage(true);
