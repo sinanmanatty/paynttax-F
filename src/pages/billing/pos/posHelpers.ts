@@ -1,4 +1,7 @@
 import { todayLocalDate } from "../../../utils/localDate";
+import { getCategoryId } from "../../../utils/catalogRows";
+
+export { extractRows, getCategoryId, getCategoryName } from "../../../utils/catalogRows";
 
 export const normalizeText = (value: any) =>
   String(value || "")
@@ -7,27 +10,6 @@ export const normalizeText = (value: any) =>
 export const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
 export const POS_GRID_LAYOUT_STORAGE_KEY = "paynttax_pos_grid_layout";
 export const todayISO = () => todayLocalDate();
-export const extractRows = (response: any) => {
-  const data = response?.data?.data ?? response?.data ?? [];
-
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.rows)) return data.rows;
-  if (Array.isArray(data?.data)) return data.data;
-
-  return [];
-};
-
-export const getCategoryName = (category: any) =>
-  category?.name ??
-  category?.category_name ??
-  category?.label ??
-  category?.title ??
-  "";
-
-export const getCategoryId = (value: any) =>
-  value?.category_id ?? value?.categoryId ?? value?.category?.id ?? null;
-
 export const isSameCategory = (left: any, right: any) =>
   normalizeText(left) === normalizeText(right);
 

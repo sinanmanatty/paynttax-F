@@ -105,21 +105,7 @@ import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kot
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { paymentSlack, roundNearest } from "../../utils/money";
-
-// ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
-const extractRows = (response: any) => {
-  const data = response?.data?.data ?? response?.data ?? [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.rows)) return data.rows;
-  if (Array.isArray(data?.data)) return data.data;
-  return [];
-};
-
-const getCategoryName = (category: any) =>
-  category?.name ?? category?.category_name ?? category?.label ?? category?.title ?? "";
-
-const getCategoryId = (value: any) => value?.category_id ?? value?.categoryId ?? value?.category?.id ?? null;
+import { extractRows, getCategoryId, getCategoryName } from "../../utils/catalogRows";
 
 const normalizeProduct = (product: any) => {
   const price =
