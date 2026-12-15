@@ -63,7 +63,7 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
-import { hasPayableItems, isKnownOutOfStock } from "./posCheckoutGuards";
+import { hasPayableItems } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
@@ -73,11 +73,11 @@ import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
-import { resolveBatchPrice } from "../../utils/batchPricing";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { formatMoney } from "../../utils/currency";
-import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, isRawMaterial } from "./pos/posHelpers";
+import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
+import { addProductLine, changeLineQty, getUnsellableReason, isStockTracked, isUnitTracked, makeLineKey } from "./pos/posCartRules";
 import { usePosHolds } from "./pos/usePosHolds";
 import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
 import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
@@ -689,44 +689,6 @@ export default function POS() {
   });
 
 
-  // Services and Non-Inventory items never carry stock — same rule the rest
-  // of the app uses (see is_inventory_tracked backend-side, and the same
-  // prefer-backend-flag/case-normalized-fallback pattern as
-  // ProductSearchInput.tsx's isProductInventoryTracked). Only actual
-  // stock-tracked products need a stock check before sale.
-  const isStockTracked = (product: any) =>
-    product.is_inventory_tracked ??
-    (!product.is_non_inventory &&
-      String(product.item_type || "product").toLowerCase() !== "service");
-
-  // Phase 3D -- same guard as billingPage.tsx/ProductTable.tsx's
-  // inventoryUnitMode="sell" gate: a serial/IMEI-tracked product has no
-  // batch concept and must go through the InventoryUnit picker instead of
-  // the batch-resolution/qty-increment path below (see addToCart and
-  // updateQty).
-  const isUnitTracked = (product: any) => {
-    const mode = String(product.tracking_mode || "quantity").toLowerCase();
-    return mode === "serial" || mode === "imei";
-  };
-
-  // Blocks adding a product that can't actually be sold: no sellable price,
-  // or (for stock-tracked items) nothing left in stock. Returns a reason
-  // string for the toast, or null if the product is sellable.
-  const getUnsellableReason = (product: any): string | null => {
-    // Defensive second gate -- productsForPos already excludes Raw
-    // Materials, but this catches anything that reaches addToCart some
-    // other way (held invoice replay, stale cart data, future call site).
-    if (isRawMaterial(product)) {
-      return `${product.name || "Item"} is a Raw Material and cannot be sold directly`;
-    }
-    if (!(Number(product.price) > 0)) {
-      return `${product.name || "Item"} has no selling price set`;
-    }
-    if (isStockTracked(product) && isKnownOutOfStock(product.stock)) {
-      return `${product.name || "Item"} is out of stock`;
-    }
-    return null;
-  };
 
 
 
@@ -810,24 +772,6 @@ export default function POS() {
     commitCartChange([]);
   };
 
-  // Cart line identity: product_id alone is NOT a unique line identifier
-  // once batches exist — the same product can legitimately have two cart
-  // lines (one per batch). Every cart item carries a `line_key` computed
-  // from (product_id, batch_id), and every operation that targets "this
-  // one line" (qty +/-, remove, edit) must match on line_key, never on
-  // item.id/product_id alone.
-  //
-  // RULE (project-wide, not just this file): line_key is only correct as
-  // long as (product_id, batch_id) don't change after a line is created.
-  // Today that holds by construction — CartItemEditModal has no batch
-  // selector, so product_id/batch_id are immutable post-add for every
-  // existing code path. If a future change ever lets a cart line's batch
-  // (or product) be reassigned in place, line_key MUST be regenerated at
-  // that point, not carried over stale. updateCartItem below already
-  // regenerates defensively so this holds automatically even if that
-  // happens without every caller remembering the rule.
-  const makeLineKey = (productId: any, batchId?: number | null) =>
-    `${productId}::${batchId || "none"}`;
 
   // Adds `product` (already batch-resolved, batch_id may be undefined for
   // non-batch-tracked items) to the cart — the actual qty-increment /
@@ -846,42 +790,19 @@ export default function POS() {
       [key: string]: any;
     } | null,
   ) => {
-    const pricing = resolveBatchPrice(batchRates, product, "exclusive");
-    const lineKey = makeLineKey(product.id, batchId);
-    const exist = cart.find((item) => item.line_key === lineKey);
-
-    if (exist) {
-      commitCartChange(
-        cart.map((item) =>
-          item.line_key === lineKey ? { ...item, qty: item.qty + 1 } : item,
-        ),
-      );
-      return;
+    const added = addProductLine(
+      cart,
+      product,
+      batchId,
+      batchNo,
+      expiryDate,
+      batchCost,
+      batchRates,
+    );
+    commitCartChange(added.cart);
+    if (added.isNew && !batchId) {
+      applyPosListPrice(added.lineKey, Number(product.id), added.price);
     }
-
-    commitCartChange([
-      ...cart,
-      {
-        ...product,
-        qty: 1,
-        price: pricing.price,
-        rate: pricing.rate,
-        batch_id: batchId,
-        batch_no: batchNo,
-        // Tax-on-Margin preview only: lot cost wins over product cost,
-        // same priority as the backend (marginTaxService.py).
-        batch_cost: Number(batchCost) || 0,
-        batch_tax_excl_rate: batchRates?.tax_excl_rate,
-        batch_tax_incl_rate: batchRates?.tax_incl_rate,
-        batch_msp: pricing.effectiveMsp,
-        expiry_date: expiryDate ?? null,
-        line_key: lineKey,
-        // The price the line had before any list price: a customer change starts again from it.
-        list_base_price: pricing.price,
-        list_base_rate: pricing.rate,
-      },
-    ]);
-    if (!batchId) applyPosListPrice(lineKey, Number(product.id), pricing.price);
   };
 
   // Resolves which batch (if any) a stock-out of `product` should use,
@@ -1218,57 +1139,16 @@ export default function POS() {
   // when the same product appears on multiple lines for different batches.
   const updateQty = (lineKey: string, type: string) => {
     if (blockEdit()) return;
-    const item = cart.find((i) => i.line_key === lineKey);
-
-    // Phase 3D -- a tracked line's qty is always the selection count, so
-    // plain +/- (which only ever adds/subtracts 1 from qty, never
-    // touching unit_ids) would desync the two. "+" reopens the picker
-    // (reuses addToCart, which pre-checks this line's current
-    // selection); "-" drops the last selected unit, or removes the line
-    // entirely once nothing would be left -- matching the qty-hits-0
-    // removal behavior below. "remove" falls through unchanged: nothing
-    // is reserved server-side for a draft selection (Phase 3D has no
-    // RESERVED status), so there is nothing to release here.
-    if (item && isUnitTracked(item) && type !== "remove") {
-      if (type === "inc") {
-        addToCart(item);
-        return;
-      }
-      const currentIds: number[] = Array.isArray(item.unit_ids)
-        ? item.unit_ids
-        : [];
-      if (currentIds.length <= 1) {
-        commitCartChange(cart.filter((i) => i.line_key !== lineKey));
-        return;
-      }
-      const nextIds = currentIds.slice(0, -1);
-      commitCartChange(
-        cart.map((i) =>
-          i.line_key === lineKey
-            ? { ...i, qty: nextIds.length, unit_ids: nextIds }
-            : i,
-        ),
-      );
+    // A serial/IMEI line's qty is its selected-unit count: "+" reopens the
+    // unit picker (addToCart pre-checks the current selection); "-" drops the
+    // last unit; "remove" removes the line. Nothing is reserved server-side
+    // for a draft selection, so there is nothing to release here.
+    const change = changeLineQty(cart, lineKey, type);
+    if (change.kind === "reopen-picker") {
+      addToCart(change.item);
       return;
     }
-
-    const nextCart = cart
-      .map((item) =>
-        item.line_key === lineKey
-          ? {
-              ...item,
-              qty:
-                type === "remove"
-                  ? 0
-                  : type === "inc"
-                    ? item.qty + 1
-                    : item.qty - 1,
-            }
-          : item,
-      )
-      .filter((item) => item.qty > 0);
-
-    commitCartChange(nextCart);
+    commitCartChange(change.cart);
   };
 
   // Phase 3D -- commits the InventoryUnit picker's selection onto the
