@@ -77,3 +77,9 @@ export const normalizeProduct = (product: any) => {
       ) || 0,
   };
 };
+
+// Raw Materials are purchase/stock-only: assert_no_raw_material_items rejects
+// them server-side on create_invoice, so they must never reach the POS grid or
+// cart (same exclusion as ProductSearchInput.tsx on the sales side).
+export const isRawMaterial = (product: any) =>
+  String(product.item_type || "product").toLowerCase() === "raw_material";

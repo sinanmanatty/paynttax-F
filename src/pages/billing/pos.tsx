@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -52,7 +52,6 @@ import {
   getBatchByBarcode,
 } from "../../services/inventory/batchService";
 import { getAllBundles, getBundleByBarcode, type Bundle } from "../../services/inventory/bundleService";
-import { COMBOS_CATEGORY_KEY, searchActiveBundles } from "../../services/inventory/bundleCatalog";
 import { bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
@@ -67,7 +66,7 @@ import {
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
-import { hasPayableItems, isKnownOutOfStock, posStockFor } from "./posCheckoutGuards";
+import { hasPayableItems, isKnownOutOfStock } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
@@ -80,7 +79,8 @@ import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotio
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { formatMoney } from "../../utils/currency";
-import { normalizeText, POS_HOLDS_STORAGE_KEY, POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, getCategoryName, getCategoryId, isSameCategory, normalizeProduct } from "./pos/posHelpers";
+import { POS_HOLDS_STORAGE_KEY, POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, isRawMaterial } from "./pos/posHelpers";
+import { usePosCatalog } from "./pos/usePosCatalog";
 import CartItemEditModal from "./pos/CartItemEditModal";
 import POSActionRail from "./pos/POSActionRail";
 import { CategorySection, CategoryChipsBar } from "./pos/CategoryPanels";
@@ -743,54 +743,24 @@ export default function POS() {
     }
   };
 
-  const categoryNameById = useMemo(() => {
-    const map = new Map<string, string>();
+  const {
+    productsForPos,
+    searchedProducts,
+    searchedBundles,
+    visibleBundles,
+    categoryOptions,
+    filteredProducts,
+  } = usePosCatalog({
+    products,
+    masterCategories,
+    bundles,
+    stockByProductId,
+    canUseSerializedInventory,
+    search,
+    selectedCategory,
+    setSelectedCategory,
+  });
 
-    masterCategories.forEach((category: any) => {
-      const id = category?.id ?? category?.category_id;
-      const name = getCategoryName(category);
-
-      if (id !== null && id !== undefined && name) {
-        map.set(String(id), name);
-      }
-    });
-
-    return map;
-  }, [masterCategories]);
-
-  // Raw Materials are purchase/stock-only -- assert_no_raw_material_items
-  // rejects them server-side on create_invoice, so they must never reach
-  // the POS grid/cart in the first place (matches ProductSearchInput.tsx's
-  // isRawMaterial exclusion on the sales side).
-  const isRawMaterial = (product: any) =>
-    String(product.item_type || "product").toLowerCase() === "raw_material";
-
-  const productsForPos = useMemo(() => {
-    return products
-      .filter((product: any) => !isRawMaterial(product))
-      .filter(
-        (product: any) =>
-          canUseSerializedInventory ||
-          !["serial", "imei"].includes(
-            String(product.tracking_mode || "quantity").toLowerCase(),
-          ),
-      )
-      .map((product: any) => {
-        const normalizedProduct = normalizeProduct(product);
-        const categoryId = getCategoryId(normalizedProduct);
-
-        const categoryFromId =
-          categoryId !== null && categoryId !== undefined
-            ? categoryNameById.get(String(categoryId))
-            : "";
-
-        return {
-          ...normalizedProduct,
-          category: categoryFromId || normalizedProduct.category || "General",
-          stock: posStockFor(stockByProductId, normalizedProduct.id),
-        };
-      });
-  }, [products, categoryNameById, stockByProductId, canUseSerializedInventory]);
 
   // Services and Non-Inventory items never carry stock — same rule the rest
   // of the app uses (see is_inventory_tracked backend-side, and the same
@@ -831,84 +801,9 @@ export default function POS() {
     return null;
   };
 
-  const searchedProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
 
-    if (!term) return productsForPos;
 
-    return productsForPos.filter((product: any) => {
-      const name = String(product.name || product.product_name || "");
-      const code = String(product.product_code || "");
-      const category = String(product.category || "");
 
-      return [name, code, category].some((value) =>
-        value.toLowerCase().includes(term),
-      );
-    });
-  }, [productsForPos, search]);
-
-  const searchedBundles = useMemo(() => searchActiveBundles(bundles, search), [bundles, search]);
-  const visibleBundles = !selectedCategory || selectedCategory === COMBOS_CATEGORY_KEY ? searchedBundles : [];
-
-  const categoryOptions = useMemo(() => {
-    const countMap = new Map<string, number>();
-    const labelMap = new Map<string, string>();
-
-    searchedProducts.forEach((product: any) => {
-      const categoryName = product.category || "General";
-      const key = normalizeText(categoryName);
-
-      countMap.set(key, (countMap.get(key) || 0) + 1);
-      labelMap.set(key, categoryName);
-    });
-
-    masterCategories.forEach((category: any) => {
-      const categoryName = getCategoryName(category);
-
-      if (!categoryName) return;
-
-      const key = normalizeText(categoryName);
-
-      if (!labelMap.has(key)) {
-        labelMap.set(key, categoryName);
-      }
-
-      if (!countMap.has(key)) {
-        countMap.set(key, 0);
-      }
-    });
-
-    const categories = Array.from(labelMap.entries())
-      .map(([key, name]) => ({
-        key: name,
-        name,
-        count: countMap.get(key) || 0,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    return [{ key: COMBOS_CATEGORY_KEY, name: "Combos", count: searchedBundles.length }, ...categories];
-  }, [searchedProducts, masterCategories, searchedBundles]);
-
-  const filteredProducts = useMemo(() => {
-    if (selectedCategory === COMBOS_CATEGORY_KEY) return [];
-    if (!selectedCategory) return searchedProducts;
-
-    return searchedProducts.filter((product: any) =>
-      isSameCategory(product.category, selectedCategory),
-    );
-  }, [searchedProducts, selectedCategory]);
-
-  useEffect(() => {
-    if (!selectedCategory) return;
-
-    const selectedStillExists = categoryOptions.some((category) =>
-      isSameCategory(category.key, selectedCategory),
-    );
-
-    if (!selectedStillExists) {
-      setSelectedCategory("");
-    }
-  }, [categoryOptions, selectedCategory]);
 
   // UOM v3 S7: customer / default price list for a line the cashier has just added (retail POS sells in the
   // base unit, tax-exclusive). Batch lines keep batch pricing, a price changed since the line was added is
