@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useNavigate } from "react-router-dom";
@@ -228,6 +229,7 @@ export default function QuotationPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
   // Forces ProductTable to remount (clearing its internally-owned
@@ -421,7 +423,7 @@ export default function QuotationPage() {
 
       const saveRes = editingQuotationId
         ? await updateQuotation(editingQuotationId, payload)
-        : await createQuotation(payload);
+        : await sendWithRetryKey(payload, createQuotation);
       // Use the number the server actually allocated, not the preview.
       const savedNo: string = saveRes?.data?.data?.quotation_no || quotationNo;
       const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;

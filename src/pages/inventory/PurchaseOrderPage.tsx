@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -252,6 +253,7 @@ export default function PurchaseOrderPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   // Admin looking at another branch: saving is refused by the server, so Save is disabled.
   const branchViewOnly = useAdminBranchViewOnly();
   const saveTitle = branchViewOnly ? ADMIN_BRANCH_VIEW_ONLY_HINT : undefined;
@@ -477,7 +479,7 @@ export default function PurchaseOrderPage() {
       // number rather than the page-load preview.
       const res = editOrderId
         ? await updatePurchaseOrder(Number(editOrderId), payload)
-        : await createPurchaseOrder(payload);
+        : await sendWithRetryKey(payload, createPurchaseOrder);
       const savedOrderNo = res?.data?.data?.order_no || formState.order_no || "PO";
 
       setSavedOrderNo(savedOrderNo);

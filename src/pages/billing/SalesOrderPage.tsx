@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useNavigate } from "react-router-dom";
@@ -261,6 +262,7 @@ export default function SalesOrderPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [showFromQ, setShowFromQ] = useState(false);
   const [loadingQ, setLoadingQ] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
@@ -517,7 +519,7 @@ export default function SalesOrderPage() {
 
       const saveRes = editingOrderId
         ? await updateSalesOrder(editingOrderId, payload)
-        : await createSalesOrder(payload);
+        : await sendWithRetryKey(payload, createSalesOrder);
       // Use the number the server actually allocated, not the preview.
       const savedNo: string = saveRes?.data?.data?.order_no || orderNo;
       const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;

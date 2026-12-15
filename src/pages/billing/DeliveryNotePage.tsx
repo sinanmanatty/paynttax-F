@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useNavigate } from "react-router-dom";
@@ -253,6 +254,7 @@ export default function DeliveryNotePage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
@@ -487,7 +489,7 @@ export default function DeliveryNotePage() {
 
       const saveRes = editingNoteId
         ? await updateDeliveryNote(editingNoteId, payload)
-        : await createDeliveryNote(payload);
+        : await sendWithRetryKey(payload, createDeliveryNote);
       // Use the number the server actually allocated, not the preview.
       const savedNo: string = saveRes?.data?.data?.note_no || noteNo;
       const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;

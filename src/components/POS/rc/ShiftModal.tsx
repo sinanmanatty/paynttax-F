@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../../utils/retryKey";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import CommonModal from "../CommonModal";
@@ -38,6 +39,7 @@ type Props = {
 export default function ShiftModal({ open, onClose, currentShift, onShiftChanged }: Props) {
   const [view, setView] = useState<View>("manage");
   const [submitting, setSubmitting] = useState(false);
+  const sendWithRetryKey = useRetryKey();
 
   // Open-shift form
   const [openingFloat, setOpeningFloat] = useState("");
@@ -136,12 +138,13 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
     }
     setSubmitting(true);
     try {
-      await addCashMovement(currentShift.id, {
+      const movement = {
         type: moveType,
         amount,
         reason: moveReason || undefined,
         expense_account_id: moveType === "payout" ? Number(moveExpenseAccountId) : undefined,
-      });
+      };
+      await sendWithRetryKey(movement, (body) => addCashMovement(currentShift.id, body), currentShift.id);
       toast.success(moveType === "payout" ? "Payout recorded" : "Pay-in recorded");
       setMoveAmount("");
       setMoveReason("");

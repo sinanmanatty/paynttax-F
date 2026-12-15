@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -241,6 +242,7 @@ export default function ProformaInvoicePage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
@@ -502,7 +504,7 @@ export default function ProformaInvoicePage() {
       const payload = buildPayload();
       const res = editingProformaId
         ? await updateProforma(editingProformaId, isDraft ? { ...payload, status: "draft" } : payload)
-        : await createProforma(payload);
+        : await sendWithRetryKey(payload, createProforma);
       // Prefer API response data for print (has server-assigned proforma_no)
       const savedData = res?.data?.data;
       const savedNo: string = savedData?.proforma_no || proformaNo;

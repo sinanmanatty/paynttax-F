@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
@@ -177,6 +178,7 @@ export type VoucherPageConfig = {
   /** Optional report route for the Report shortcut button. */
   reportRoute?: string;
   saveFn?: (payload: {
+    idempotency_key?: string;
     voucher_date?: string;
     currency?: string;
     exchange_rate: number;
@@ -898,6 +900,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   // Synchronous double-click guard: `saving` state updates asynchronously, so two clicks in the same tick
   // would both pass; a ref closes that window (released in the finally below).
   const saveInFlight = useRef(false);
+  const sendNoteWithRetryKey = useRetryKey();
   // Journal submission key: reused while the payload is unchanged (a retry after a timeout/error returns the
   // saved voucher instead of posting twice); a changed payload, or a successful save, starts a new key.
   const journalAttempt = useRef<{ sig: string; key: string }>({ sig: "", key: "" });
@@ -977,7 +980,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             credit_amount: line.credit_amount,
           })),
         };
-        const res = await config.saveFn(notePayload);
+        const res = await sendNoteWithRetryKey(notePayload, config.saveFn);
         toast.success(`${config.title} saved`);
         savedNo =
           res?.data?.data?.voucher_no ||
