@@ -59,12 +59,9 @@ import { getStockLocationPreference } from "../../services/creations/stockLocati
 import { getEmployeeSelection } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import {
-  getAllInvoices,
   getInvoiceById,
-  getNextInvoiceNo,
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
-import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
 import { hasPayableItems, isKnownOutOfStock } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
@@ -82,6 +79,8 @@ import { formatMoney } from "../../utils/currency";
 import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, isRawMaterial } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
 import { usePosHolds } from "./pos/usePosHolds";
+import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
+import { findInvoiceByQuery, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
 import CartItemEditModal from "./pos/CartItemEditModal";
 import POSActionRail from "./pos/POSActionRail";
 import { CategorySection, CategoryChipsBar } from "./pos/CategoryPanels";
@@ -150,14 +149,12 @@ export default function POS() {
   // draft; set == cart currently mirrors that saved invoice, read/copy
   // only (see POSSidebar isBrowsing — Pay/Hold disabled there, POS has no
   // update-invoice path so re-paying would silently duplicate the sale).
-  const [posInvoices, setPosInvoices] = useState<InvoiceOut[]>([]);
-  const [allRecentInvoices, setAllRecentInvoices] = useState<InvoiceOut[]>([]);
+  const { posInvoices, allRecentInvoices, nextInvoiceNo, refreshNextInvoiceNo } = usePosInvoiceLists();
   const [showInvoiceHistory, setShowInvoiceHistory] = useState(false);
   const [reprintTarget, setReprintTarget] = useState<InvoiceOut | null>(null);
   const [browsingInvoiceFull, setBrowsingInvoiceFull] = useState<InvoiceOut | null>(null);
   const { openPrintForm } = usePrintModal();
   const banks = usePrintableBanks();
-  const [nextInvoiceNo, setNextInvoiceNo] = useState<string>("");
   const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(
     null,
   );
@@ -587,55 +584,6 @@ export default function POS() {
         setMasterCategories([]);
       });
   }, []);
-
-  // Cache of saved POS invoices for Previous/Next browsing + the sidebar
-  // search box. Read-only GET, fetched once — Prev/Next/search all work
-  // off this local list rather than round-tripping per click.
-  useEffect(() => {
-    // Backend caps limit at MAX_LIST_LIMIT=200 (get_all_invoices_handler,
-    // Query(..., le=200)) -- 500 fails validation with 422.
-    getAllInvoices({ limit: 200 })
-      .then((res) => {
-        const raw = res?.data?.data;
-        const list = Array.isArray(raw) ? raw : [];
-        setAllRecentInvoices(list);
-        // Previous/Next steps through today's invoices -- an older
-        // invoice_date sits outside a cashier's current till session.
-        const today = todayLocalDate();
-        const todays = list.filter(
-          (inv: InvoiceOut) => (inv.invoice_date || "").slice(0, 10) === today,
-        );
-        setPosInvoices(todays.sort((a, b) => a.id - b.id));
-      })
-      .catch(() => {
-        setAllRecentInvoices([]);
-        setPosInvoices([]);
-      });
-  }, []);
-
-  // Live "next invoice no" for the sidebar header when not browsing a
-  // saved invoice — same read-only endpoint POSPaymentPage itself calls
-  // when the payment drawer opens.
-  const refreshNextInvoiceNo = useCallback(() => {
-    getNextInvoiceNo()
-      .then((res) => {
-        // Backend shape is {success, data: {invoice_no}} (see
-        // get_next_invoice_no_handler) -- res.data.data.invoice_no should
-        // always be a string/number. Guard against anything else (a
-        // shape drift, a proxy returning the raw envelope, etc.) so a
-        // stray object can never render as the literal text
-        // "[object Object]" in the sidebar.
-        const nextNo = res?.data?.data?.invoice_no ?? res?.data?.invoice_no;
-        if (typeof nextNo === "string" || typeof nextNo === "number") {
-          setNextInvoiceNo(String(nextNo));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    refreshNextInvoiceNo();
-  }, [refreshNextInvoiceNo]);
 
   // Only the employees this account may bill as (the server refuses any other),
   // so staff never see colleagues they are not assigned to.
@@ -1609,48 +1557,21 @@ export default function POS() {
     setInvoiceSearch("");
   };
 
-  const handlePrevInvoice = () => {
-    if (posInvoices.length === 0) {
-      toast.error("No invoices found for today");
-      return;
-    }
-    if (browsingInvoiceId == null) {
-      // Not browsing yet -- Previous starts at the most recently saved
-      // invoice.
-      loadInvoiceIntoBrowse(posInvoices[posInvoices.length - 1].id);
-      return;
-    }
-    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
-    if (idx <= 0) {
-      toast.error("No older invoices today");
-      return;
-    }
-    loadInvoiceIntoBrowse(posInvoices[idx - 1].id);
+  const runBrowseStep = (step: BrowseStep) => {
+    if (step.kind === "load") loadInvoiceIntoBrowse(step.id);
+    else if (step.kind === "exit") exitInvoiceBrowse();
+    else if (step.message) toast.error(step.message);
   };
 
-  const handleNextInvoice = () => {
-    if (browsingInvoiceId == null) return; // already at the fresh draft
-    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
-    if (idx === -1 || idx >= posInvoices.length - 1) {
-      // Past the newest saved invoice -- back to a fresh draft.
-      exitInvoiceBrowse();
-      return;
-    }
-    loadInvoiceIntoBrowse(posInvoices[idx + 1].id);
-  };
+  const handlePrevInvoice = () =>
+    runBrowseStep(previousInvoiceStep(posInvoices, browsingInvoiceId));
+
+  const handleNextInvoice = () =>
+    runBrowseStep(nextInvoiceStep(posInvoices, browsingInvoiceId));
 
   const handleInvoiceSearchSubmit = () => {
-    const q = invoiceSearch.trim().toLowerCase();
-    if (!q) return;
-    const match =
-      posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
-      allRecentInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
-      posInvoices.find((inv) =>
-        (inv.invoice_no || "").toLowerCase().includes(q),
-      ) ||
-      allRecentInvoices.find((inv) =>
-        (inv.invoice_no || "").toLowerCase().includes(q),
-      );
+    if (!invoiceSearch.trim()) return;
+    const match = findInvoiceByQuery(invoiceSearch, posInvoices, allRecentInvoices);
     if (!match) {
       toast.error(`No invoice found for "${invoiceSearch}" in recent records`);
       return;
