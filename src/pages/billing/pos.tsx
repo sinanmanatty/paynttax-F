@@ -79,8 +79,9 @@ import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotio
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { formatMoney } from "../../utils/currency";
-import { POS_HOLDS_STORAGE_KEY, POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, isRawMaterial } from "./pos/posHelpers";
+import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, isRawMaterial } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
+import { usePosHolds } from "./pos/usePosHolds";
 import CartItemEditModal from "./pos/CartItemEditModal";
 import POSActionRail from "./pos/POSActionRail";
 import { CategorySection, CategoryChipsBar } from "./pos/CategoryPanels";
@@ -137,7 +138,7 @@ export default function POS() {
   const latestCart = useRef(cart);
   useEffect(() => { latestCart.current = cart; }, [cart]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
-  const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
+  const { heldInvoices, addHold, removeHold } = usePosHolds();
   const [, setCartUndoStack] = useState<any[][]>([]);
   const [, setCartRedoStack] = useState<any[][]>([]);
 
@@ -720,28 +721,6 @@ export default function POS() {
     loadEmployees();
     loadCustomers();
   }, []);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(POS_HOLDS_STORAGE_KEY);
-      setHeldInvoices(saved ? JSON.parse(saved) : []);
-    } catch {
-      setHeldInvoices([]);
-    }
-  }, []);
-
-  const persistHeldInvoices = (nextHolds: HoldItem[]) => {
-    try {
-      window.localStorage.setItem(
-        POS_HOLDS_STORAGE_KEY,
-        JSON.stringify(nextHolds),
-      );
-      setHeldInvoices(nextHolds);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
   const {
     productsForPos,
@@ -1458,7 +1437,7 @@ export default function POS() {
       salesInfo,
     };
 
-    if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
+    if (!addHold(heldInvoice)) {
       alert(
         "Could not hold this invoice. Please try again or complete the sale.",
       );
@@ -1543,7 +1522,7 @@ export default function POS() {
     }
     setCartUndoStack([]);
     setCartRedoStack([]);
-    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+    removeHold(hold.id);
     setShowRecall(false);
   };
 
@@ -1716,7 +1695,7 @@ export default function POS() {
   };
 
   const handleDeleteHold = (hold: HoldItem) => {
-    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+    removeHold(hold.id);
   };
 
   const handleSelectEmployee = (employee: any | null) => {
