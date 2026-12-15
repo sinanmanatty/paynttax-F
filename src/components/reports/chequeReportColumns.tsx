@@ -1,11 +1,8 @@
 import type { Column } from "../Billing/NormalTable";
 import ReportStatusBadge from "./ReportStatusBadge";
 import { computeDirectionTotals } from "../../utils/tableTotals";
-import { numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { formatMoney } from "../../utils/currency";
 
-const formatMoney = (value: unknown) =>
-  Number(value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
 const renderDirectionalAmountTotal = (_total: number, rows?: any[]) => {
   if (!rows || rows.length === 0) return "-";

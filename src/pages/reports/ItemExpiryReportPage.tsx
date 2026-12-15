@@ -14,12 +14,9 @@ import {
   type ItemExpiryRow,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
-import { currencyCode, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney as formatAmount } from "../../utils/currency";
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 const formatDate = (value: string) => {
   if (!value) return "-";
   const date = new Date(value);

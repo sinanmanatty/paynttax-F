@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { CheckCircle2, AlertCircle, Loader2, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
-import { currencyCode, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
 export interface ClearChequeModalItem {
   id: string | number;
@@ -36,8 +36,6 @@ const localToday = () => {
   return `${year}-${month}-${day}`;
 };
 
-const formatMoney = (val: unknown) =>
-  Number(val ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
 export default function ClearChequeModal({
   open,

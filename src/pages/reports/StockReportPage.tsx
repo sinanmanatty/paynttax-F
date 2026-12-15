@@ -16,8 +16,9 @@ import {
   stockUnitLabel,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
-import { currencyCode, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney as formatAmount } from "../../utils/currency";
+import { toNumber } from "../../utils/number";
 
 type StockReportRow = {
   id: number;
@@ -93,9 +94,6 @@ const printColumns = [
   { key: "stockValue", label: "Stock Value", format: "currency" as const },
 ];
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 
 const resolveImageUrl = (url?: string) => {
   if (!url) return "";

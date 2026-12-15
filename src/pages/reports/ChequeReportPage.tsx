@@ -32,8 +32,8 @@ import { computeDirectionTotals } from "../../utils/tableTotals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
-import { currencyCode, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
 type ChequeReportKind = "cheque-register" | "pdc";
 
@@ -44,8 +44,6 @@ const localDate = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const formatMoney = (value: unknown) =>
-  Number(value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
 const buildInfo = (row: any, currency: string = currencyCode()) => [
   { label: "Cheque No", value: row.chequeNo || "-" },

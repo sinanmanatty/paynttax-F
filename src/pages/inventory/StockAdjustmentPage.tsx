@@ -61,8 +61,8 @@ import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning
 import UnitQuantityPicker from "../../components/inventory/UnitQuantityPicker";
 import { useAuthStore } from "../../store/authStore";
 import { canWrite } from "../../utils/permissionAliases";
-import { numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { formatMoney as formatAmount } from "../../utils/currency";
+import { toNumber } from "../../utils/number";
 
 type LineRow = {
   key: string;
@@ -128,9 +128,6 @@ const emptyRow = (): LineRow => ({
   unit_ids: [],
 });
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 
 export default function StockAdjustmentPage() {
   const navigate = useNavigate();

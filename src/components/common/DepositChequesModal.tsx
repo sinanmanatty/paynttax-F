@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Landmark, AlertCircle, Loader2 } from "lucide-react";
-import { currencyCode, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
 export interface DepositChequeItem {
   id: string | number;
@@ -32,8 +32,6 @@ const localToday = () => {
   return `${year}-${month}-${day}`;
 };
 
-const formatMoney = (val: number) =>
-  Number(val || 0).toLocaleString(numberLocale(), moneyDigits());
 
 export default function DepositChequesModal({
   open,

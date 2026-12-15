@@ -1,9 +1,7 @@
 import type { Column } from "../Billing/NormalTable";
-import { currencyMark, numberLocale } from "../../utils/currency";
-import { moneyDigits } from "../../utils/money";
+import { currencyMark } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
-const formatMoney = (value: unknown) =>
-  Number(value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
 // negative closing balance = overdrawn/credit balance -> "Cr", else normal
 // debit balance -> "Dr" (standard bank/cash-book convention).

@@ -5,6 +5,7 @@
 import type { PrintCompanyProfile } from "./printCompanyProfile";
 import { printableDate } from "./savedInvoicePrint";
 import { withPartyIdentity } from "./printPartyIdentity";
+import { toNumber as num } from "./number";
 
 export type ReturnKind = "sales" | "purchase";
 
@@ -42,7 +43,6 @@ export const RETURN_PRINT_TYPE: Record<ReturnKind, "sales_return" | "purchase_re
   purchase: "purchase_return",
 };
 
-const num = (value: unknown) => Number(value ?? 0) || 0;
 
 export const returnPartyName = (kind: ReturnKind, ret: SavedReturn) =>
   (kind === "sales" ? ret.customer_name : ret.supplier_name) || "";
