@@ -77,18 +77,8 @@ import {
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
-import { kotErrorMessage } from "../../utils/kotErrorMessage";
 import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 
-// BILL-02: a KOT send whose outcome is unknown keeps its key + payload so a retry
-// is replayed (not duplicated) by the backend.
-const KOT_UNCERTAIN_MSG =
-  "KOT send not confirmed. Check the KOT list, then press Send again - the retry is safe and will not create a duplicate KOT.";
-function kotSendFailureMessage(err: any): string {
-  if (err?.kotWarning) return err.message;
-  if (err?.kotUncertain) return KOT_UNCERTAIN_MSG;
-  return kotErrorMessage(err);
-}
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
@@ -106,6 +96,14 @@ import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uom
 import { currencySign, formatMoney } from "../../utils/currency";
 import { paymentSlack, roundNearest } from "../../utils/money";
 import { extractRows, getCategoryId, getCategoryName } from "../../utils/catalogRows";
+import {
+  buildKotItems,
+  buildKotModeTag as kotModeTagFor,
+  buildOrderMetaJsonWithNarration as orderMetaJsonWithNarrationFor,
+  buildPackagingNote as packagingNoteFor,
+  kotSendFailureMessage,
+  orderModeForMode,
+} from "./restaurantOrderMeta";
 
 const normalizeProduct = (product: any) => {
   const price =
@@ -1039,119 +1037,14 @@ export default function RestaurantCafePOS() {
     hasSendableUnsentLines(cart);
   const canSettleBill = cart.length > 0;
 
-  const buildKotItems = useCallback(
-    (lines: typeof cart) =>
-      // Packaging/Delivery charge lines and combo bundle parents/components
-      // are excluded from regular items payload.
-      lines
-        .filter((l) => !l.isFeeLine && !l.isComboParent && !l.isComboComponent)
-        .map((l) => ({
-          product_id: l.product_id,
-          product_name: l.product_name,
-          product_code: l.product_code,
-          qty: l.qty,
-          unit: l.unit,
-          rate: l.rate,
-          sales_unit_id: l.sales_unit_id,
-          package_content_qty: l.package_content_qty,
-          batch_allocations: l.batch_allocations,
-          tax_pct: l.tax_pct,
-          discount_pct: l.discount_pct,
-          kitchen_id: l.kitchen_id,
-        })),
-    [],
+  // Order-mode payload builders live in restaurantOrderMeta.ts; these keep the
+  // zero-argument shape the handlers below already use.
+  const buildOrderMetaJsonWithNarration = useCallback(
+    () => orderMetaJsonWithNarrationFor(orderMeta),
+    [orderMeta],
   );
-
-  // Order-mode metadata (cover_count/token_number/delivery_address/
-  // aggregator info -- see OrderModeModal.tsx) travels alongside the KOT/
-  // Invoice payload as one JSON blob (order_meta_json), not spread across
-  // dedicated top-level fields -- see models/billing/KotModel.py for why.
-  // Only the fields relevant to the *current* order_mode are included, so
-  // a stale cover_count from an earlier Dine In doesn't leak into a
-  // Takeaway order_meta_json after switching modes mid-order.
-  const buildOrderMetaJson = useCallback((): Record<string, unknown> | undefined => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Dine In") {
-      return orderMeta.coverCount != null ? { cover_count: orderMeta.coverCount } : undefined;
-    }
-    if (mode === "Takeaway") {
-      return {
-        token_number: orderMeta.tokenNumber || undefined,
-        customer_phone: orderMeta.customerPhone || undefined,
-      };
-    }
-    if (mode === "Delivery") {
-      return {
-        customer_phone: orderMeta.customerPhone || undefined,
-        delivery_address: orderMeta.deliveryAddress || undefined,
-        is_cod: orderMeta.isCod,
-        driver_id: orderMeta.driverId ?? undefined,
-        driver_name: orderMeta.driverName || undefined,
-      };
-    }
-    if (mode === "Online") {
-      return {
-        aggregator_platform: orderMeta.aggregatorPlatform || undefined,
-        platform_order_id: orderMeta.platformOrderId || undefined,
-        rider_pickup_pin: orderMeta.riderPickupPin || undefined,
-      };
-    }
-    return undefined;
-  }, [orderMeta]);
-
-  // Narration rides alongside whatever mode-specific object
-  // buildOrderMetaJson above produced -- merged in separately here so it
-  // survives regardless of order_mode (and isn't lost if that function
-  // returns undefined because the mode has nothing else to report).
-  const buildOrderMetaJsonWithNarration = useCallback((): Record<string, unknown> | undefined => {
-    const base = buildOrderMetaJson();
-    if (!orderMeta.narration) return base;
-    return { ...(base ?? {}), narration: orderMeta.narration };
-  }, [buildOrderMetaJson, orderMeta.narration]);
-
-  // "[TABLE 4]" / "[TAKEAWAY #T-3]" / "[DELIVERY]" / "[ONLINE - SWIGGY]" --
-  // the visible mode tag printed on both the KOT ticket and the delivery
-  // slip (kotPrint.ts renders whatever string this returns verbatim).
-  const buildKotModeTag = useCallback((): string | null => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Dine In") {
-      return orderMeta.tableName ? `[TABLE ${orderMeta.tableName.toUpperCase()}]` : "[DINE IN]";
-    }
-    if (mode === "Takeaway") {
-      return orderMeta.tokenNumber ? `[TAKEAWAY #${orderMeta.tokenNumber}]` : "[TAKEAWAY]";
-    }
-    if (mode === "Delivery") {
-      return "[DELIVERY]";
-    }
-    if (mode === "Online") {
-      return orderMeta.aggregatorPlatform
-        ? `[ONLINE - ${orderMeta.aggregatorPlatform.toUpperCase()}]`
-        : "[ONLINE]";
-    }
-    return null;
-  }, [orderMeta]);
-
-  // Automatic kitchen packaging instruction -- Takeaway/Delivery only, per
-  // spec. Deliberately not editable per-order (yet); flip to a per-Kitchen
-  // preparation message (kot_preparation_messages) if that's ever needed.
-  const buildPackagingNote = useCallback((): string | null => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Takeaway") return "PACK FOR TAKEAWAY";
-    if (mode === "Delivery") return "PACK FOR DELIVERY — SEAL CONTAINERS";
-    return null;
-  }, [orderMeta.orderType]);
-
-  // OrderType.order_mode ("Dine In"/"Takeaway"/"Delivery"/"Online") ->
-  // OrderModeModal's OrderMode key. CartPanel's ORDER_TYPE_SLOTS already
-  // keyword-matches real admin-configured Order Types into these same 4
-  // buckets -- this is just the same mapping in the other direction.
-  const orderModeForMode = (mode?: string | null): OrderMode | null => {
-    if (mode === "Dine In") return "DINE_IN";
-    if (mode === "Takeaway") return "TAKEAWAY";
-    if (mode === "Delivery") return "DELIVERY";
-    if (mode === "Online") return "ONLINE";
-    return null;
-  };
+  const buildKotModeTag = useCallback(() => kotModeTagFor(orderMeta), [orderMeta]);
+  const buildPackagingNote = useCallback(() => packagingNoteFor(orderMeta), [orderMeta]);
 
   // Tab click on CartPanel's Dine In/Takeaway/Delivery/Online strip --
   // commits the OrderType switch immediately (so the tab highlight is
