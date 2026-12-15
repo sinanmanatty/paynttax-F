@@ -44,7 +44,7 @@ import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getBanks } from "../../services/creations/bankService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
-import { toKitchenMode, type KitchenMode } from "../../utils/kitchenMode";
+import { shouldAutoPrintKot, toKitchenMode, type KitchenMode } from "../../utils/kitchenMode";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { getAllBundles, type Bundle } from "../../services/inventory/bundleService";
 import {
@@ -1357,26 +1357,11 @@ export default function RestaurantCafePOS() {
       markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds],
   );
 
-  const handleSendToKot = useCallback(async () => {
-    if (!canSendToKot || sending || sendLockRef.current) return;
-    sendLockRef.current = true;
-    setSending(true);
-    try {
-      await sendToKot(false);
-    } catch (err) {
-      console.error(err);
-      toast.error(kotSendFailureMessage(err));
-    } finally {
-      sendLockRef.current = false;
-      setSending(false);
-    }
-  }, [canSendToKot, sending, sendToKot]);
-
   // KOT + immediate ticket print -- same send-to-kitchen action as above,
   // then prints off the just-created kot's own data (not the lastKot
   // state var, which wouldn't be updated yet in this same tick) so the
   // ticket can't show a stale KOT no from a previous send.
-  const handleSendToKotAndPrint = useCallback(async () => {
+  const sendKotAndPrint = useCallback(async () => {
     if (!canSendToKot || sending || sendLockRef.current) return;
     sendLockRef.current = true;
     setSending(true);
@@ -1408,6 +1393,26 @@ export default function RestaurantCafePOS() {
       setSending(false);
     }
   }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
+
+  const sendKotOnly = useCallback(async () => {
+    if (!canSendToKot || sending || sendLockRef.current) return;
+    sendLockRef.current = true;
+    setSending(true);
+    try {
+      await sendToKot(false);
+    } catch (err) {
+      console.error(err);
+      toast.error(kotSendFailureMessage(err));
+    } finally {
+      sendLockRef.current = false;
+      setSending(false);
+    }
+  }, [canSendToKot, sending, sendToKot]);
+
+  // Printer-only kitchen: the slip is the kitchen's only signal, so plain "Send to KOT" prints it too.
+  // Counter-only never prints; screen kitchens keep the separate KOT + PRINT button.
+  const handleSendToKot = shouldAutoPrintKot(kitchenMode) ? sendKotAndPrint : sendKotOnly;
+  const handleSendToKotAndPrint = sendKotAndPrint;
 
   const { openPrintForm } = usePrintModal();
 

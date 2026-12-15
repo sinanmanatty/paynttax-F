@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KITCHEN_MODES, toKitchenMode } from "./kitchenMode";
+import { KITCHEN_MODES, shouldAutoPrintKot, toKitchenMode } from "./kitchenMode";
 
 describe("toKitchenMode", () => {
   it("keeps the known modes", () => {
@@ -14,5 +14,13 @@ describe("toKitchenMode", () => {
 
   it("offers exactly the three modes, screen first", () => {
     expect(KITCHEN_MODES.map((m) => m.value)).toEqual(["screen", "printer", "none"]);
+  });
+});
+
+describe("shouldAutoPrintKot", () => {
+  it("prints the KOT slip by itself only for a printer-only kitchen", () => {
+    expect(shouldAutoPrintKot("printer")).toBe(true);
+    expect(shouldAutoPrintKot("screen")).toBe(false);
+    expect(shouldAutoPrintKot("none")).toBe(false);
   });
 });
