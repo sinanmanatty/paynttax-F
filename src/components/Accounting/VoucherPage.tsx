@@ -506,6 +506,17 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     );
   }, [autoSettlementRowId, settlement.ledgerId, settlement.ledgerName]);
 
+  // Closing balances change with every saved voucher. A failed refresh keeps
+  // the list already on screen.
+  const refreshLedgers = () => {
+    (config.ledgersFn ?? getAllLedgers)()
+      .then((res) => setLedgers(getResponseList<Ledger>(res)))
+      .catch(() => {});
+    getAllLedgers(true)
+      .then((res) => setSettlementLedgers(getResponseList<Ledger>(res)))
+      .catch(() => {});
+  };
+
   useEffect(() => {
     (config.ledgersFn ?? getAllLedgers)()
       .then((res) => setLedgers(getResponseList<Ledger>(res)))
@@ -1024,6 +1035,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         setSavedVoucherNo(voucherNoBeforeReset);
       }
       resetForm();
+      refreshLedgers();
       config.onSaved?.();
       return voucherNoBeforeReset || null;
     } catch (err: any) {

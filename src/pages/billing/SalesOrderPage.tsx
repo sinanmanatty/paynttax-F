@@ -154,6 +154,7 @@ function SalesOrderForm({
             </button>
           </div>
           <CustomerSelect
+            allowCashSale={false}
             customers={customers}
             value={formState.customer_id || ""}
             displayValue={formState.customer_name || ""}
