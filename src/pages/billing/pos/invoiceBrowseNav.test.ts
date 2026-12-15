@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findInvoiceByQuery, nextInvoiceStep, previousInvoiceStep } from "./invoiceBrowseNav";
+import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep } from "./invoiceBrowseNav";
 
 const inv = (id: number, no: string) => ({ id, invoice_no: no }) as any;
 const today = [inv(1, "INV-0001"), inv(2, "INV-0002"), inv(3, "INV-0003")];
@@ -57,5 +57,29 @@ describe("findInvoiceByQuery", () => {
   });
   it("returns nothing when no invoice matches", () => {
     expect(findInvoiceByQuery("zzz", today, older)).toBeUndefined();
+  });
+});
+
+describe("mapInvoiceToCart", () => {
+  it("maps invoice items to cart lines with price and rate both set", () => {
+    const cart = mapInvoiceToCart({
+      items: [{ id: 7, product_id: 3, product_name: "Rice", unit: "Kg", qty: "2", rate: "10.5", discount_pct: "5", tax_pct: "18" }],
+    } as any);
+    expect(cart).toEqual([
+      {
+        id: 3, product_id: 3, name: "Rice", product_name: "Rice", unit: "Kg",
+        qty: 2, price: 10.5, rate: 10.5, discount_pct: 5, tax_pct: 18,
+        line_key: "3::none::7",
+      },
+    ]);
+  });
+
+  it("defaults unit to Nos and missing numbers to 0", () => {
+    const [line] = mapInvoiceToCart({ items: [{ id: 1, product_id: null, product_name: "X" }] } as any);
+    expect(line).toMatchObject({ unit: "Nos", qty: 0, rate: 0, discount_pct: 0, tax_pct: 0, line_key: "x::none::1" });
+  });
+
+  it("returns an empty cart when the invoice has no items", () => {
+    expect(mapInvoiceToCart({} as any)).toEqual([]);
   });
 });

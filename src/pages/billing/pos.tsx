@@ -80,7 +80,7 @@ import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct, i
 import { usePosCatalog } from "./pos/usePosCatalog";
 import { usePosHolds } from "./pos/usePosHolds";
 import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
-import { findInvoiceByQuery, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
+import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
 import CartItemEditModal from "./pos/CartItemEditModal";
 import POSActionRail from "./pos/POSActionRail";
 import { CategorySection, CategoryChipsBar } from "./pos/CategoryPanels";
@@ -1473,27 +1473,6 @@ export default function POS() {
     removeHold(hold.id);
     setShowRecall(false);
   };
-
-  // Maps a saved InvoiceOut's items into the cart-item shape POSSidebar /
-  // CartItemCard / the grandTotal calc expect (price+rate both set,
-  // line_key unique per row). batch_id is intentionally left undefined —
-  // InvoiceItemOut doesn't carry it, and Pay/Hold are disabled in browse
-  // mode anyway (see POSSidebar isBrowsing), so no stock/batch resolution
-  // is ever attempted off this data.
-  const mapInvoiceToCart = (full: InvoiceOut) =>
-    (full.items || []).map((item) => ({
-      id: item.product_id,
-      product_id: item.product_id,
-      name: item.product_name,
-      product_name: item.product_name,
-      unit: item.unit || "Nos",
-      qty: Number(item.qty || 0),
-      price: Number(item.rate || 0),
-      rate: Number(item.rate || 0),
-      discount_pct: Number(item.discount_pct || 0),
-      tax_pct: Number(item.tax_pct || 0),
-      line_key: `${item.product_id ?? "x"}::none::${item.id}`,
-    }));
 
   const loadInvoiceIntoBrowse = async (invoiceId: number) => {
     setBrowseLoading(true);

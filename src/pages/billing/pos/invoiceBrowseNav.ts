@@ -50,3 +50,24 @@ export function findInvoiceByQuery(
     allRecentInvoices.find((inv) => no(inv).includes(q))
   );
 }
+
+// Maps a saved InvoiceOut's items into the cart-item shape POSSidebar /
+// CartItemCard / the grandTotal calc expect (price+rate both set,
+// line_key unique per row). batch_id is intentionally left undefined —
+// InvoiceItemOut doesn't carry it, and Pay/Hold are disabled in browse
+// mode anyway (see POSSidebar isBrowsing), so no stock/batch resolution
+// is ever attempted off this data.
+export const mapInvoiceToCart = (full: InvoiceOut) =>
+  (full.items || []).map((item) => ({
+    id: item.product_id,
+    product_id: item.product_id,
+    name: item.product_name,
+    product_name: item.product_name,
+    unit: item.unit || "Nos",
+    qty: Number(item.qty || 0),
+    price: Number(item.rate || 0),
+    rate: Number(item.rate || 0),
+    discount_pct: Number(item.discount_pct || 0),
+    tax_pct: Number(item.tax_pct || 0),
+    line_key: `${item.product_id ?? "x"}::none::${item.id}`,
+  }));
