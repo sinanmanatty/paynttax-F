@@ -686,8 +686,14 @@ export default function UserForm({
               >
                 <option value="admin">Admin (unrestricted)</option>
                 <option value="cashier">Cashier (unrestricted)</option>
-                <option value="waiter">Waiter</option>
-                <option value="kitchen_staff">Kitchen Staff</option>
+                {/* Waiter / Kitchen Staff need the screen licence the super admin gave this company
+                    (WAITER_SCREEN / KDS_SCREEN). An account that already has the role keeps showing it. */}
+                {(liveAdminPermissions.includes("WAITER_SCREEN") || form.staffRole === "waiter") && (
+                  <option value="waiter">Waiter</option>
+                )}
+                {(liveAdminPermissions.includes("KDS_SCREEN") || form.staffRole === "kitchen_staff") && (
+                  <option value="kitchen_staff">Kitchen Staff</option>
+                )}
               </Select>
             </div>
 

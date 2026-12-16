@@ -307,4 +307,31 @@ describe("Kitchen mode setting", () => {
     renderPage();
     expect(screen.queryByRole("combobox", { name: /kitchen mode/i })).toBeNull();
   });
+
+  it("without the kitchen display licence the kitchen screen mode is not offered and the stored one reads as printer", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT"] });
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "screen" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("printer"));
+    expect(Array.from(select().options).map((o) => o.value)).toEqual(["printer", "none"]);
+  });
+
+  it("with the kitchen display licence all three modes are offered", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT", "KDS_SCREEN"] });
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "screen" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+    expect(Array.from(select().options).map((o) => o.value)).toEqual(["screen", "printer", "none"]);
+  });
+
+  it("the Open KDS link needs the kitchen display licence", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT"] });
+    renderPage();
+    openPos();
+    await waitFor(() => select());
+    expect(screen.queryByText("Open KDS →")).toBeNull();
+    expect(screen.queryByText(/Open KDS/)).toBeNull();
+  });
 });

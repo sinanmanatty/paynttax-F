@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KITCHEN_MODES, shouldAutoPrintKot, toKitchenMode } from "./kitchenMode";
+import { KITCHEN_MODES, effectiveKitchenMode, kitchenModesFor, shouldAutoPrintKot, toKitchenMode } from "./kitchenMode";
 
 describe("toKitchenMode", () => {
   it("keeps the known modes", () => {
@@ -22,5 +22,19 @@ describe("shouldAutoPrintKot", () => {
     expect(shouldAutoPrintKot("printer")).toBe(true);
     expect(shouldAutoPrintKot("screen")).toBe(false);
     expect(shouldAutoPrintKot("none")).toBe(false);
+  });
+});
+
+describe("kitchen display licence", () => {
+  it("screen mode falls back to printer for a company without the kitchen display", () => {
+    expect(effectiveKitchenMode("screen", false)).toBe("printer");
+    expect(effectiveKitchenMode("screen", true)).toBe("screen");
+    expect(effectiveKitchenMode("printer", false)).toBe("printer");
+    expect(effectiveKitchenMode("none", false)).toBe("none");
+  });
+
+  it("offers the kitchen screen mode only with the licence", () => {
+    expect(kitchenModesFor(true).map((m) => m.value)).toEqual(["screen", "printer", "none"]);
+    expect(kitchenModesFor(false).map((m) => m.value)).toEqual(["printer", "none"]);
   });
 });

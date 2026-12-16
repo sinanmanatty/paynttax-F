@@ -259,7 +259,7 @@ export default function AppRoutes() {
       <Route
         path="/kds"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KDS_SCREEN">
             <KDSPage />
           </ProtectedRoute>
         }
@@ -271,7 +271,7 @@ export default function AppRoutes() {
       <Route
         path="/waiter"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="WAITER_SCREEN">
             <WaiterTableGrid />
           </ProtectedRoute>
         }
@@ -280,7 +280,7 @@ export default function AppRoutes() {
       <Route
         path="/waiter/order"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="WAITER_SCREEN">
             <WaiterOrderScreen />
           </ProtectedRoute>
         }

@@ -178,6 +178,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   LEDGER_FUND: "Ledger Fund",
   KOT: "KOT",
   KOT_MASTERS: "KOT Masters",
+  KDS_SCREEN: "Kitchen display (KDS)",
+  WAITER_SCREEN: "Waiter screen",
 
   // Purchase
   PURCHASE: "Purchase",

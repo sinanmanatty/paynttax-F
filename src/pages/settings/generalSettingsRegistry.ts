@@ -77,6 +77,10 @@ export type SelectSetting = SettingBase & {
   kind: "select";
   adapter: SelectAdapter;
   options: { value: string; label: string }[];
+  // Option value -> permission needed to choose it. Without it the option is not offered, and a stored value
+  // that is not offered shows as `fallbackValue`.
+  optionPermissions?: Record<string, string>;
+  fallbackValue?: string;
   adminOnlyEdit: boolean;
 };
 
@@ -453,6 +457,9 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     requiresCategory: ["RESTAURANT", "CAFE"],
     adapter: kitchenModeAdapter,
     options: KITCHEN_MODES,
+    // "Kitchen screen" is a licence the super admin gives a company (KDS_SCREEN).
+    optionPermissions: { screen: "KDS_SCREEN" },
+    fallbackValue: "printer",
     adminOnlyEdit: true,
   },
   {
@@ -464,7 +471,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     description: "Order timer thresholds are set on the Kitchen Display screen.",
     scope: "tenant",
     keywords: ["kds", "kitchen", "display", "timer", "caution", "critical"],
-    permission: "KOT",
+    permission: "KDS_SCREEN",
     requiresCategory: ["RESTAURANT", "CAFE"],
     to: "/kds",
     linkLabel: "Open KDS",
