@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as baseRender, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { ReactElement } from "react";
+
+const render = (ui: ReactElement) => baseRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 const updateSetting = vi.fn();
 const printKotTicket = vi.fn();
@@ -100,5 +104,19 @@ describe("KotPrintSettings", () => {
     expect(screen.getByLabelText("Kitchen ticket preview").textContent).toContain("ORDER SLIP");
     fireEvent.change(screen.getByLabelText("KOT title"), { target: { value: "KOT" } });
     expect(updateSetting).toHaveBeenCalledWith("kotTitle", "KOT");
+  });
+});
+
+describe("KotPrintSettings ticket layout", () => {
+  it("names the layout in use, with Select and Open Designer", () => {
+    render(<KotPrintSettings />);
+    expect(screen.getByText("Standard ticket")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Select" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Open Designer" })).toBeDefined();
+  });
+  it("shows a chosen preset's name", () => {
+    settings = { ...settings, kotLayout: "large" };
+    render(<KotPrintSettings />);
+    expect(screen.getByText("Large print")).toBeDefined();
   });
 });

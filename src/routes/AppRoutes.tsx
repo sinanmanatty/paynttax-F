@@ -195,6 +195,8 @@ import LaundryTemplatesPage from "../pages/settings/print/LaundryTemplatesPage";
 import LaundryDesignerPage from "../pages/settings/print/LaundryDesignerPage";
 import RestaurantTemplatesPage from "../pages/settings/print/RestaurantTemplatesPage";
 import RestaurantDesignerPage from "../pages/settings/print/RestaurantDesignerPage";
+import KotTemplatesPage from "../pages/settings/print/KotTemplatesPage";
+import KotDesignerPage from "../pages/settings/print/KotDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
 import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
@@ -1515,6 +1517,30 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <ThermalDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/kot-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <KotTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/kot-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <KotDesignerPage />
           </ProtectedRoute>
         }
       />

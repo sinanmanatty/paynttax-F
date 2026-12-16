@@ -2,6 +2,8 @@
 import { currencySign, formatMoney } from "./currency";
 import { printHtmlDocument } from "./printHtml";
 import { DEFAULT_KOT_PRINT, type KotPrintConfig } from "./kotPrintProfile";
+import { KOT_SLIP_CSS, buildKotSlipHtml } from "./kotSlip";
+import { slipCss } from "./laundryPrint";
 
 export type KotPrintItem = {
   product_name?: string | null;
@@ -90,7 +92,15 @@ const KOT_FONT_PX = {
   large: { row: 17, big: 22 },
 } as const;
 
-export const kotCss = (cfg: KotPrintConfig) => `
+/** Stylesheet of a kitchen ticket: the block layout's slip rules, or the original fixed layout's when no layout is set. */
+export const kotCss = (cfg: KotPrintConfig) => (cfg.blocks ? `${slipCss(cfg)}${KOT_SLIP_CSS}${KOT_PAGE_CSS}` : kotClassicCss(cfg));
+
+const KOT_PAGE_CSS = `
+  .kot-page { break-after: page; page-break-after: always; }
+  .kot-page:last-child { break-after: auto; page-break-after: auto; }
+`;
+
+const kotClassicCss = (cfg: KotPrintConfig) => `
   .kot { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; font-weight: 500; }
   .kot .c { text-align: center; }
   .kot .b { font-weight: 800; }
@@ -169,7 +179,9 @@ export function buildKotTicketsHtml(
   if (unstationed.length > 0 || tickets.length === 0) tickets.push({ station: null, items: unstationed });
   return tickets
     .flatMap((t) => Array.from({ length: cfg.copies }, () => t))
-    .map((t) => `<div class="kot-page">${ticketHtml(kot, t.items, t.station, cfg)}</div>`)
+    .map((t) => `<div class="kot-page">${cfg.blocks
+      ? buildKotSlipHtml({ kot, items: t.items, station: t.station, cfg }, cfg.blocks)
+      : ticketHtml(kot, t.items, t.station, cfg)}</div>`)
     .join("");
 }
 

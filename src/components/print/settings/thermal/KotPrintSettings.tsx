@@ -2,9 +2,11 @@
 // PrintSettingsContext (global_settings, per tenant) like the other thermal fields. Same printer models and paper
 // rules as the laundry slips; the ticket prints one slip per kitchen station.
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import { buildKotTicketsHtml, kotCss, printKotTicket } from "../../../../utils/kotPrint";
+import { kotLayoutName } from "../../../../utils/kotLayout";
 import { resolveKotPrint } from "../../../../utils/kotPrintProfile";
 import { SAMPLE_KOT, SAMPLE_KOT_STATIONS } from "../../../../utils/kotPrintSample";
 import {
@@ -26,6 +28,7 @@ const inputClass =
 const SEARCH_TERMS = ["kot", "kitchen", "kitchen ticket", "kitchen order ticket", "station", "printer", "paper", "printable width", "copies", "font"];
 
 export default function KotPrintSettings({ search = "" }: { search?: string }) {
+  const navigate = useNavigate();
   const { settings, updateSetting, settingsReady } = usePrintSettings();
   const query = search.trim().toLowerCase();
   const visible = !query || SEARCH_TERMS.some((label) => label.includes(query));
@@ -65,6 +68,24 @@ export default function KotPrintSettings({ search = "" }: { search?: string }) {
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          <PrintSettingsCard title="Ticket layout">
+            <SettingsField label="Layout">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="max-w-[200px] truncate text-[13px] font-semibold text-slate-700" title={kotLayoutName(settings)}>{kotLayoutName(settings)}</span>
+                <button type="button" onClick={() => navigate("/settings/print/kot-templates")} className="text-[13px] font-semibold text-[#0073c8] hover:underline">
+                  Select
+                </button>
+                <button type="button" onClick={() => navigate("/settings/print/kot-designer")}
+                  className="h-8 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
+                  Open Designer
+                </button>
+              </div>
+            </SettingsField>
+            <div className="py-1 text-[12px] text-slate-500">
+              The kitchen ticket prints with this layout. The switches below still hide their lines.
+            </div>
+          </PrintSettingsCard>
+
           <PrintSettingsCard title="Ticket content">
             <SettingsField label="Ticket title">
               <input aria-label="KOT title" type="text" maxLength={40} value={settings.kotTitle ?? ""} placeholder="KITCHEN ORDER TICKET"
@@ -137,8 +158,8 @@ export default function KotPrintSettings({ search = "" }: { search?: string }) {
 
         <PrintSettingsCard title="Preview">
           <div className="overflow-x-auto bg-slate-100 p-3" aria-label="Kitchen ticket preview">
-            <style>{kotCss(cfg)}{" .kot-page + .kot-page { border-top: 2px dashed #94a3b8; margin-top: 8px; padding-top: 8px; }"}</style>
-            <div className="mx-auto bg-white px-[1.5mm] text-black shadow-md"
+            <style>{kotCss(cfg).replace(/\.slip/g, ".kot-preview .slip")}{" .kot-page + .kot-page { border-top: 2px dashed #94a3b8; margin-top: 8px; padding-top: 8px; }"}</style>
+            <div className="kot-preview mx-auto bg-white px-[1.5mm] font-bold text-black shadow-md"
               style={{ width: `${Math.round((cfg.printable_mm / 25.4) * 96)}px`, fontFamily: "Arial, Helvetica, sans-serif", fontSize: 12 }}
               dangerouslySetInnerHTML={{ __html: previewHtml }} />
           </div>

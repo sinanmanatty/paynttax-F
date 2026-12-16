@@ -1,8 +1,10 @@
 // Kitchen ticket (KOT) print settings: printer model, paper, font, copies, company name and footer.
 // Same printer models and paper rules as the laundry slips (tokenPrintProfiles), saved with the other print
 // settings (PrintSettingsContext, global_settings). Nothing saved means the ticket prints as it always did.
+import { resolveKotBlocks } from "./kotLayout";
 import {
   MIN_PRINTABLE_MM,
+  type LayoutBlock,
   TOKEN_PRINTER_MODELS,
   papersFor,
   type TokenFontSize,
@@ -28,6 +30,8 @@ export type KotPrintConfig = {
   show_waiter: boolean;
   show_notes: boolean;
   show_printed_at: boolean;
+  /** The ticket layout. Not set: the ticket prints the original fixed layout. */
+  blocks?: LayoutBlock[];
 };
 
 export type SavedKotSettings = {
@@ -45,6 +49,9 @@ export type SavedKotSettings = {
   kotShowWaiter?: boolean;
   kotShowNotes?: boolean;
   kotShowPrintedAt?: boolean;
+  kotLayout?: string;
+  kotTemplateId?: string | null;
+  kotTemplates?: unknown;
 };
 
 export const DEFAULT_KOT_TITLE = "KITCHEN ORDER TICKET";
@@ -93,5 +100,6 @@ export function resolveKotPrint(saved: SavedKotSettings | null | undefined): Kot
     show_waiter: s.kotShowWaiter !== false,
     show_notes: s.kotShowNotes !== false,
     show_printed_at: s.kotShowPrintedAt !== false,
+    blocks: resolveKotBlocks(s),
   };
 }

@@ -3,7 +3,8 @@ import { DEFAULT_KOT_PRINT, resolveKotPrint } from "./kotPrintProfile";
 
 describe("resolveKotPrint", () => {
   it("with nothing saved prints exactly as the kitchen ticket always did: 72 mm, normal font, one copy", () => {
-    expect(resolveKotPrint(undefined)).toEqual(DEFAULT_KOT_PRINT);
+    expect({ ...resolveKotPrint(undefined), blocks: undefined }).toEqual(DEFAULT_KOT_PRINT);
+    expect(resolveKotPrint(undefined).blocks?.some((b) => b.type === "items")).toBe(true);
     expect(DEFAULT_KOT_PRINT).toMatchObject({ printable_mm: 72, font_size: "normal", copies: 1, company_name: "" });
   });
 

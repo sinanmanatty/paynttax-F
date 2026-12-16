@@ -27,6 +27,7 @@ import {
 } from "../utils/printTemplateResolution";
 import { useAuthStore } from "../store/authStore";
 import type { RestaurantBillTemplate } from "../utils/restaurantBillSlip";
+import type { KotTemplate } from "../utils/kotSlip";
 import {
   clearPrintTenantCache,
   readCachedPrintSettings,
@@ -199,6 +200,10 @@ export type PrintSettings = {
   kotPaperWidth: TokenPaperWidth;
   kotPrintableWidthMm: number | null;
   kotCopies: "1" | "2" | "3";
+  // Kitchen ticket layout: "standard" (default) | another preset id | "custom" (the own layout kotTemplateId).
+  kotLayout: string;
+  kotTemplateId: string | null;
+  kotTemplates: KotTemplate[];
   kotFontSize: TokenFontSize;
   kotFooterText: string;
   kotTitle: string;
@@ -308,6 +313,9 @@ const defaultSettings: PrintSettings = {
   kotPaperWidth: "80mm",
   kotPrintableWidthMm: null,
   kotCopies: "1",
+  kotLayout: "standard",
+  kotTemplateId: null,
+  kotTemplates: [],
   kotFontSize: "normal",
   kotFooterText: "",
   kotTitle: "KITCHEN ORDER TICKET",
