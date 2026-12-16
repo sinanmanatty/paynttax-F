@@ -140,7 +140,7 @@ function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | 
     line("Date", formatDate(kot.kot_date)),
   ].join("");
   return `<div class="kot">
-    <div class="c b">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
+    <div class="c b">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name)}</div>
     <div class="c">${escapeHtml(cfg.title)}</div><hr class="solid"/>
     <div class="kotno">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
     ${station ? `<div class="b big">Station: ${escapeHtml(station)}</div>` : ""}

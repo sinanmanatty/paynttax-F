@@ -2,6 +2,7 @@
 // The presets are block layouts made for riders; the shop's own named
 // layouts (made in the Delivery Slip Studio) sit above them. "Use this" picks the layout that prints.
 import { useMemo, useState, type ReactNode } from "react";
+import { useCompanyName, withCompanyName } from "../../../hooks/useCompanyName";
 import { Pencil, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -21,7 +22,8 @@ export default function DeliveryTemplatesPage() {
   const templates = useMemo(() => cleanDeliveryTemplates(settings.deliveryTemplates), [settings.deliveryTemplates]);
   const [toast, setToast] = useState("");
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const cfg = useMemo(() => resolveDeliverySlip(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveDeliverySlip(settings), companyName), [settings, companyName]);
   const sample = useMemo(() => sampleDeliverySlip("delivery_cod", cfg.company_name), [cfg.company_name]);
   const layout = DELIVERY_PRESETS.some((p) => p.value === settings.deliveryLayout) || settings.deliveryLayout === "custom" ? settings.deliveryLayout : DEFAULT_DELIVERY_PRESET;
 

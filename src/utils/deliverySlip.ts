@@ -111,7 +111,7 @@ function styledText(b: LayoutBlock, text: string): string {
 /** HTML of one block (without dividers); "" when the slip has nothing for it. */
 export function deliveryBlockHtml(b: LayoutBlock, data: DeliverySlipData, cfg: Pick<DeliverySlipConfig, "company_name">, now?: string): string {
   switch (b.type) {
-    case "shop_name": return `<div class="shop">${esc(cfg.company_name || data.company_name || "PAYNTTAX")}</div>`;
+    case "shop_name": return `<div class="shop">${esc(cfg.company_name || data.company_name)}</div>`;
     case "title": return styledText(b, b.text || "DELIVERY SLIP");
     case "text": return styledText(b, b.text || "");
     case "line": return `<hr class="${b.lineStyle === "dashed" ? "dashed" : b.lineStyle === "double" ? "double" : ""}"/>`.replace(' class=""', "");

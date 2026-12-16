@@ -2,6 +2,7 @@
 // PrintSettingsContext (global_settings, per tenant) like the other thermal fields. Same printer models and paper
 // rules as the laundry slips; the ticket prints one slip per kitchen station.
 import { useMemo } from "react";
+import { useCompanyName, withCompanyName } from "../../../../hooks/useCompanyName";
 import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
@@ -33,7 +34,8 @@ export default function KotPrintSettings({ search = "" }: { search?: string }) {
   const query = search.trim().toLowerCase();
   const visible = !query || SEARCH_TERMS.some((label) => label.includes(query));
 
-  const cfg = useMemo(() => resolveKotPrint(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveKotPrint(settings), companyName), [settings, companyName]);
   const previewHtml = useMemo(() => buildKotTicketsHtml(SAMPLE_KOT, cfg, SAMPLE_KOT_STATIONS), [cfg]);
   const papers = papersFor(cfg.model);
   const maxMm = papers[cfg.paper]?.printableMm ?? cfg.printable_mm;

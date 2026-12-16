@@ -65,7 +65,7 @@ describe("buildKotTicketsHtml", () => {
 
   it("uses the company name from settings, not a hardcoded one", () => {
     expect(buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, company_name: "Spice Hub" }, stations)).toContain("Spice Hub");
-    expect(buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, company_name: "" }, stations)).toContain("PAYNTTAX");
+    expect(buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, company_name: "" }, stations)).not.toContain("PAYNTTAX");
   });
 
   it("prints the footer when one is set and escapes it", () => {

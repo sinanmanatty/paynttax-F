@@ -48,7 +48,7 @@ describe("delivery slip blocks", () => {
     const out = buildDeliverySlipHtml(data, { company_name: "", blocks: deliveryPresetBlocks("standard") }, NOW);
     expect(out).not.toContain("<b>x</b>");
     expect(out).toContain("&lt;b&gt;x&lt;/b&gt;");
-    expect(out).toContain("PAYNTTAX");
+    expect(out).not.toContain("PAYNTTAX");
   });
 
   it("hides a block turned off", () => {

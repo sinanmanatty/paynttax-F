@@ -2,6 +2,7 @@
 // Same studio as the laundry slips and the restaurant bill. ?id=<template> edits a saved layout; ?from=<preset>
 // starts a new one from a preset.
 import { useMemo } from "react";
+import { useCompanyName, withCompanyName } from "../../../hooks/useCompanyName";
 import { useSearchParams } from "react-router-dom";
 
 import SlipStudio, { type StudioDraft, type StudioRecord, type StudioSpec } from "../../../components/print/settings/thermal/SlipStudio";
@@ -30,7 +31,8 @@ export default function KotDesignerPage() {
   const { settings, updateSetting, settingsReady } = usePrintSettings();
   const saved = useMemo(() => cleanKotTemplates(settings.kotTemplates), [settings.kotTemplates]);
   const initial = useMemo(() => initialDraft(params, saved), [settingsReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cfg = useMemo(() => resolveKotPrint(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveKotPrint(settings), companyName), [settings, companyName]);
   const ctx = useMemo(
     () => ({ kot: SAMPLE_KOT, items: (SAMPLE_KOT.items ?? []).filter((i) => i.kitchen_id === 1), station: "Grill", cfg, now: "2026-01-15T19:45:00" }),
     [cfg],

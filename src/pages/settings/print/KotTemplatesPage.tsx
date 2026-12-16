@@ -2,6 +2,7 @@
 // The presets are block layouts made for kitchens; the shop's own named
 // layouts (made in the Kitchen Ticket Studio) sit above them. "Use this" picks the layout that prints.
 import { useMemo, useState, type ReactNode } from "react";
+import { useCompanyName, withCompanyName } from "../../../hooks/useCompanyName";
 import { Pencil, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -20,7 +21,8 @@ export default function KotTemplatesPage() {
   const templates = useMemo(() => cleanKotTemplates(settings.kotTemplates), [settings.kotTemplates]);
   const [toast, setToast] = useState("");
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const cfg = useMemo(() => resolveKotPrint(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveKotPrint(settings), companyName), [settings, companyName]);
   const ctx = useMemo(() => ({ kot: SAMPLE_KOT, items: (SAMPLE_KOT.items ?? []).filter((i) => i.kitchen_id === 1), station: "Grill", cfg, now: "2026-01-15T19:45:00" }), [cfg]);
   const layout = KOT_PRESETS.some((p) => p.value === settings.kotLayout) || settings.kotLayout === "custom" ? settings.kotLayout : DEFAULT_KOT_PRESET;
 

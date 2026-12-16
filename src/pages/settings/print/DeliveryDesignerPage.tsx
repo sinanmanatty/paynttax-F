@@ -2,6 +2,7 @@
 // Same studio as the laundry slips and the restaurant bill. ?id=<template> edits a saved layout; ?from=<preset>
 // starts a new one from a preset.
 import { useMemo } from "react";
+import { useCompanyName, withCompanyName } from "../../../hooks/useCompanyName";
 import { useSearchParams } from "react-router-dom";
 
 import SlipStudio, { type StudioDraft, type StudioRecord, type StudioSpec } from "../../../components/print/settings/thermal/SlipStudio";
@@ -27,7 +28,8 @@ export default function DeliveryDesignerPage() {
   const { settings, updateSetting, settingsReady } = usePrintSettings();
   const saved = useMemo(() => cleanDeliveryTemplates(settings.deliveryTemplates), [settings.deliveryTemplates]);
   const initial = useMemo(() => initialDraft(params, saved), [settingsReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cfg = useMemo(() => resolveDeliverySlip(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveDeliverySlip(settings), companyName), [settings, companyName]);
   const sample = useMemo(() => sampleDeliverySlip("delivery_cod", cfg.company_name), [cfg.company_name]);
   const NOW = "2026-01-15T19:45:00";
 

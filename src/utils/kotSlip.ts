@@ -133,7 +133,7 @@ export function kotBlockHtml(b: LayoutBlock, ctx: KotSlipContext): string {
   const waiter = kot.employee_name || kot.waiter_name || "";
   const note = [kot.packaging_note, kot.preparation_note || kot.narration].filter(Boolean).join(" | ");
   switch (b.type) {
-    case "shop_name": return `<div class="shop">${esc(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>`;
+    case "shop_name": return `<div class="shop">${esc(cfg.company_name || kot.company_name || kot.restaurant_name)}</div>`;
     case "title": return styledText(b, b.text || cfg.title);
     case "text": return styledText(b, b.text || "");
     case "line": return `<hr class="${b.lineStyle === "dashed" ? "dashed" : b.lineStyle === "double" ? "double" : ""}"/>`.replace(' class=""', "");

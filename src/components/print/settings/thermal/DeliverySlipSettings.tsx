@@ -1,6 +1,7 @@
 // Print Settings > Thermal > Delivery Slip (restaurants and cafes): the rider's copy. It prints on the thermal receipt
 // paper, with the layout picked in the Select page and built in the Delivery Slip Studio.
 import { useMemo, useState } from "react";
+import { useCompanyName, withCompanyName } from "../../../../hooks/useCompanyName";
 import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
@@ -20,7 +21,8 @@ export default function DeliverySlipSettings({ search = "" }: { search?: string 
   const [kind, setKind] = useState<DeliverySampleKind>("delivery_cod");
   const query = search.trim().toLowerCase();
   const visible = !query || SEARCH_TERMS.some((label) => label.includes(query));
-  const cfg = useMemo(() => resolveDeliverySlip(settings), [settings]);
+  const companyName = useCompanyName();
+  const cfg = useMemo(() => withCompanyName(resolveDeliverySlip(settings), companyName), [settings, companyName]);
   const sample = useMemo(() => sampleDeliverySlip(kind, cfg.company_name), [kind, cfg.company_name]);
   const html = useMemo(() => buildDeliverySlipHtml(sample, cfg, "2026-01-15T19:45:00"), [sample, cfg]);
 
