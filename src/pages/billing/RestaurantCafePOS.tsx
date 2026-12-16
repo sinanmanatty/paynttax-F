@@ -106,6 +106,8 @@ import {
   type SplitBankLeg,
 } from "./restaurantSettle";
 import { roundNearest } from "../../utils/money";
+import { buildHeldBody, holdBlockedReason as holdBlockedReasonFor, restoreHeld } from "../../utils/heldOrder";
+import { deleteHeldOrder, getHeldOrder, listHeldOrders, saveHeldOrder, type HeldOrderRow } from "../../services/billing/posHeldOrderService";
 import { extractRows, getCategoryId, getCategoryName } from "../../utils/catalogRows";
 import {
   buildKotItems,
@@ -149,7 +151,6 @@ const normalizeProduct = (product: any) => {
   };
 };
 
-const HOLDS_KEY = "paynttax_pos_rc_holds";
 
 export default function RestaurantCafePOS() {
   const businessCategory = useAuthStore((s) => s.businessCategory);
@@ -1765,28 +1766,80 @@ export default function RestaurantCafePOS() {
     loadTodayKots,
   ]);
 
-  const handleHold = useCallback(() => {
-    // POS-CHARGES-01: an unsent V2 draft owns server-side charges that a local
-    // Hold cannot keep. Block BEFORE any reset/discard; Hold/Recall for V2
+  // Held (parked) orders live on the server per company, so any till can bring them back from Active Orders.
+  const [heldOrders, setHeldOrders] = useState<HeldOrderRow[]>([]);
+  const loadHeldOrders = useCallback(async () => {
+    try {
+      setHeldOrders(await listHeldOrders());
+    } catch {
+      /* the list just stays as it was; Hold itself reports its own errors */
+    }
+  }, []);
+  useEffect(() => {
+    void loadHeldOrders();
+  }, [loadHeldOrders]);
+
+  const handleHold = useCallback(async () => {
+    // POS-CHARGES-01: an unsent V2 draft owns server-side charges that a held copy
+    // cannot keep. Block BEFORE any reset/discard; Hold/Recall for V2
     // drafts is intentionally not implemented.
     if (v2HoldBlockedReason) {
       toast.error(v2HoldBlockedReason);
       return;
     }
-    if (cart.length === 0) return;
-    try {
-      const raw = localStorage.getItem(HOLDS_KEY);
-      const holds = raw ? JSON.parse(raw) : [];
-      holds.push({ activeRole, cart, orderMeta, savedAt: new Date().toISOString() });
-      localStorage.setItem(HOLDS_KEY, JSON.stringify(holds));
-      toast.success("Order held");
-      resetOrder();
-      setLastKot(null);
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to hold order");
+    const blocked = holdBlockedReasonFor(cart, orderMeta);
+    if (blocked) {
+      if (cart.length > 0) toast.error(blocked);
+      return;
     }
-  }, [cart, orderMeta, activeRole, resetOrder, v2HoldBlockedReason]);
+    try {
+      await saveHeldOrder(buildHeldBody(cart, orderMeta, activeRole));
+    } catch (err: any) {
+      // Nothing was saved: the order stays on screen so the cashier does not lose it.
+      toast.error(err?.response?.data?.detail || "Could not hold the order. It is still on screen.");
+      return;
+    }
+    toast.success("Order held. Find it under Active Orders.");
+    resetOrder();
+    setLastKot(null);
+    void loadHeldOrders();
+  }, [cart, orderMeta, activeRole, resetOrder, v2HoldBlockedReason, loadHeldOrders]);
+
+  const handleResumeHeld = useCallback(
+    async (id: number) => {
+      if (cart.length > 0 || orderMeta.activeKotIds.length > 0) {
+        toast.error("Finish or hold the current order before opening a held one");
+        return;
+      }
+      try {
+        const held = await getHeldOrder(id);
+        const saved = held.payload;
+        clearPosOrder();
+        usePosOrderStore.setState((state: any) => ({
+          cart: saved.cart as CartLine[],
+          orderMeta: restoreHeld(state.orderMeta, saved.orderMeta as any),
+        }));
+        await deleteHeldOrder(id).catch(() => undefined);
+        toast.success("Held order restored");
+      } catch (err: any) {
+        toast.error(err?.response?.status === 404 ? "That held order is gone (resumed elsewhere or discarded)" : "Could not open the held order");
+      }
+      void loadHeldOrders();
+    },
+    [cart, orderMeta.activeKotIds, clearPosOrder, loadHeldOrders],
+  );
+
+  const handleDeleteHeld = useCallback(
+    async (id: number) => {
+      try {
+        await deleteHeldOrder(id);
+      } catch {
+        toast.error("Could not discard the held order");
+      }
+      void loadHeldOrders();
+    },
+    [loadHeldOrders],
+  );
 
   useEffect(() => {
     const activeKotIds = orderMeta.activeKotIds;
@@ -2121,6 +2174,9 @@ export default function RestaurantCafePOS() {
         onToggleShowImages={() => setShowImages((v) => !v)}
         activeOrders={activeOrders}
         onResumeOrder={handleResumeOrder}
+        heldOrders={heldOrders}
+        onResumeHeld={handleResumeHeld}
+        onDeleteHeld={handleDeleteHeld}
         shiftStatus={currentShift?.status === "open" ? "open" : "closed"}
         onOpenShiftManager={() => setShiftModalOpen(true)}
       />

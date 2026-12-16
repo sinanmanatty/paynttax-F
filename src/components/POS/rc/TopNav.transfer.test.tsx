@@ -40,3 +40,25 @@ describe("TopNav Active Orders popover", () => {
     expect(screen.queryByText("No active tickets right now.")).toBeNull();
   });
 });
+
+describe("TopNav held orders", () => {
+  const held = [{ id: 3, label: "T4 · Ravi", item_count: 2, created_at: "2026-12-16T10:00:00" }];
+  it("lists held orders under a Held heading, counts them on the badge, and resumes or deletes one", () => {
+    const resume = vi.fn();
+    const del = vi.fn();
+    mount({ heldOrders: held, onResumeHeld: resume, onDeleteHeld: del });
+    fireEvent.click(screen.getByRole("button", { name: /Active Orders/ }));
+    expect(screen.getByTestId("held-orders")).toBeTruthy();
+    expect(screen.queryByText("No active tickets right now.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete held T4 · Ravi" }));
+    expect(del).toHaveBeenCalledWith(3);
+    fireEvent.click(screen.getByRole("button", { name: "Resume held T4 · Ravi" }));
+    expect(resume).toHaveBeenCalledWith(3);
+    expect(screen.queryByTestId("held-orders")).toBeNull();
+  });
+  it("no held orders: no Held section", () => {
+    mount({ onResumeHeld: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: /Active Orders/ }));
+    expect(screen.queryByTestId("held-orders")).toBeNull();
+  });
+});
