@@ -33,6 +33,8 @@ type Props = {
   billQtyByKotItem?: Record<number, string>;
   onBillQtyChange?: (kotItemId: number, qty: string) => void;
   onRemoveLine: (lineKey: string) => void;
+  /** Kitchen note for one unsent item ("Cold"). Omit to hide the note control. */
+  onLineNoteChange?: (lineKey: string, note: string) => void;
   discountAmount: number;
   onDiscountClick: () => void;
   // Split-tender toggle now lives here (same row as Total, 2026-09-03) --
@@ -114,6 +116,7 @@ export default function CartPanel({
   billQtyByKotItem,
   onBillQtyChange,
   onRemoveLine,
+  onLineNoteChange,
   discountAmount,
   onDiscountClick,
   splitMode,
@@ -355,6 +358,14 @@ export default function CartPanel({
                         )}
                       </div>
 
+                      {!isComboComponent && !line.isFeeLine && (
+                        <LineNote
+                          name={line.product_name}
+                          note={line.specification ?? ""}
+                          editable={!line.sentToKot && Boolean(onLineNoteChange)}
+                          onChange={(text) => onLineNoteChange?.(line.line_key, text)}
+                        />
+                      )}
                       {!line.sentToKot && !isComboParent && !isComboComponent && line.product_id && onSaleUnitChange &&
                         <PosSalesUnitSelector productId={line.product_id}
                           selectedId={line.sales_unit_id} qty={line.qty} content={line.package_content_qty}
@@ -540,3 +551,58 @@ export default function CartPanel({
   );
 }
 
+
+const NOTE_CHIPS = ["Cold", "Hot", "No ice", "No sugar", "Less spicy", "Extra spicy", "Takeaway pack"];
+
+/** One item's kitchen note: a "+ Note" button that opens quick chips and a text box; a sent line only shows its note. */
+function LineNote({ name, note, editable, onChange }: { name: string; note: string; editable: boolean; onChange: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!editable) {
+    return note ? <div className="mt-0.5 text-[11px] italic text-amber-700" data-testid="line-note">Note: {note}</div> : null;
+  }
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${note ? "Edit note" : "Add note"} ${name}`}
+        className={`mt-0.5 text-[11px] font-medium ${note ? "italic text-amber-700" : "text-slate-400 hover:text-[#0146AD]"}`}
+        data-testid="line-note"
+      >
+        {note ? `Note: ${note}` : "+ Note"}
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1 space-y-1" data-testid="line-note-editor">
+      <div className="flex flex-wrap gap-1">
+        {NOTE_CHIPS.map((chip) => {
+          const on = note.split(", ").includes(chip);
+          return (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => onChange(on ? note.split(", ").filter((c) => c !== chip).join(", ") : [note, chip].filter(Boolean).join(", "))}
+              className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+            >
+              {chip}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-1">
+        <input
+          autoFocus
+          aria-label={`Note for ${name}`}
+          value={note}
+          maxLength={120}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") setOpen(false); }}
+          placeholder="Kitchen note"
+          className="h-7 flex-1 rounded border border-slate-300 px-2 text-xs"
+        />
+        <button type="button" onClick={() => setOpen(false)} className="h-7 rounded bg-[#0146AD] px-2 text-xs font-medium text-white">Done</button>
+      </div>
+    </div>
+  );
+}

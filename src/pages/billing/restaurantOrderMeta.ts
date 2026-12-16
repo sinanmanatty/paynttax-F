@@ -30,6 +30,7 @@ export function buildKotItems(lines: CartLine[]) {
       tax_pct: l.tax_pct,
       discount_pct: l.discount_pct,
       kitchen_id: l.kitchen_id,
+      specification: l.specification || undefined,
     }));
 }
 

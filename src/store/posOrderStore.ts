@@ -100,6 +100,9 @@ export type CartLine = {
   // RestaurantCafePOS.tsx filters on this) since the kitchen has no use
   // for a packaging-charge line. Still billed normally on Settle Bill.
   isFeeLine?: boolean;
+  // Kitchen note for this one item ("Cold", "No ice"). Sent as KOT line `specification`, printed on the kitchen
+  // ticket under the item; never on the customer bill.
+  specification?: string;
   // Combo identity fields:
   bundle_id?: number;
   bundle_name?: string;
@@ -150,7 +153,7 @@ export type OrderMeta = {
 
   // Free-text kitchen note for the whole order (2026-09-04) -- printed on
   // the KOT ticket via kotPrint.ts's narration field, not sent to the
-  // Invoice. Separate from per-line item notes (none exist yet on CartLine).
+  // Invoice. Separate from the per-item note (CartLine.specification).
   narration: string;
 };
 
@@ -215,6 +218,7 @@ interface PosOrderState {
   ) => void;
   updateQty: (lineKey: string, delta: number) => void;
   setQty: (lineKey: string, qty: number) => void;
+  setLineNote: (lineKey: string, note: string) => void;
   setSaleUnit: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
   /** UOM v3 S7: price-list price for unsent lines of a product still at the price they were added with. */
   applyListPrice: (productId: number, addedRate: number, price: number) => void;
@@ -390,6 +394,13 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           line.line_key === lineKey ? { ...line, qty: line.qty + delta } : line,
         )
         .filter((line) => line.qty > 0),
+    }));
+  },
+
+  setLineNote: (lineKey, note) => {
+    const text = note.trim();
+    set((state) => ({
+      cart: state.cart.map((line) => (line.line_key === lineKey ? { ...line, specification: text || undefined } : line)),
     }));
   },
 
@@ -695,6 +706,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           package_content_qty: item.package_content_qty ?? undefined,
           batch_allocations: item.batch_allocations ?? undefined,
           kitchen_id: item.kitchen_id ?? null,
+          specification: item.specification ?? undefined,
           requires_kitchen: item.requires_kitchen,
           bundle_id: item.bundle_id ?? undefined,
           bundle_name: item.bundle_name ?? undefined,
@@ -773,6 +785,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             package_content_qty: item.package_content_qty ?? undefined,
             batch_allocations: item.batch_allocations ?? undefined,
             kitchen_id: item.kitchen_id ?? null,
+            specification: item.specification ?? undefined,
             requires_kitchen: item.requires_kitchen,
             bundle_id: item.bundle_id ?? undefined,
             bundle_name: item.bundle_name ?? undefined,

@@ -232,6 +232,7 @@ export default function RestaurantCafePOS() {
   }, [orderCustomerId, priceListsOn]);
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
+  const setLineNote = usePosOrderStore((s) => s.setLineNote);
   const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
   const handleSaleUnitChange = (
     lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number,
@@ -2304,6 +2305,7 @@ export default function RestaurantCafePOS() {
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}
             onUpdateQty={updateQty}
+            onLineNoteChange={setLineNote}
             onSaleUnitChange={handleSaleUnitChange}
             onBatchAllocationsChange={setBatchAllocations}
             billQtyByKotItem={chargesV2 && posOrder ? billQtyByKotItem : undefined}
