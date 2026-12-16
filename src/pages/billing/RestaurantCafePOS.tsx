@@ -1826,6 +1826,14 @@ export default function RestaurantCafePOS() {
     if (!(await discardDraftIfAny())) return;
     resetOrder();
     setLastKot(null);
+    // Clear also drops the payment choice: a split left over from the cleared bill would show stale amounts
+    // (and a negative "remaining") against the next, empty order.
+    setPaymentMode("CASH");
+    setBankId(null);
+    setPayModeId(null);
+    setSplitMode(false);
+    setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+    setSplitBankLegs([]);
   }, [resetOrder, discardDraftIfAny]);
 
   const handleCancelActiveKot = useCallback(() => {
