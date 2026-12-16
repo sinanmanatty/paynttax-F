@@ -57,8 +57,9 @@ type Props = {
   // Cash-drawer status -- null while GET /shifts/current hasn't resolved
   // yet (button stays neutral/quiet rather than flashing red-then-green).
   // See ShiftModal.tsx / services/billing/shiftService.ts.
-  shiftStatus: "open" | "closed" | null;
-  onOpenShiftManager: () => void;
+  // Absent == no cash-drawer button (the restaurant POS runs without shifts).
+  shiftStatus?: "open" | "closed" | null;
+  onOpenShiftManager?: () => void;
 };
 
 // Primary action -- New Order (F1) is the one shortcut a waiter/cashier
@@ -344,6 +345,7 @@ export default function TopNav({
         </button>
       )}
 
+      {onOpenShiftManager && (
       <button
         type="button"
         onClick={onOpenShiftManager}
@@ -356,6 +358,7 @@ export default function TopNav({
       >
         <Wallet size={16} />
       </button>
+      )}
 
       <button type="button" onClick={onReprintKot} title="Reprint KOT (F3)" className={iconGhostButton}>
         <Printer size={16} />

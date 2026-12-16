@@ -22,7 +22,6 @@ import ActionControls from "../../components/POS/rc/ActionControls";
 import DiscountModal from "../../components/POS/rc/DiscountModal";
 import SplitPaymentModal from "../../components/POS/rc/SplitPaymentModal";
 import OrderModeModal, { type OrderMode, type OrderModePayload, type CustomerOption, type DriverOption } from "../../components/POS/rc/OrderModeModal";
-import ShiftModal from "../../components/POS/rc/ShiftModal";
 import TableTransferModal from "../../components/POS/rc/TableTransferModal";
 import { getTableTransferCapability, TRANSFER_DISABLED, type TransferCapability } from "../../services/billing/tableTransferService";
 
@@ -67,7 +66,6 @@ import {
 } from "./posChargesGuards";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
 import { createInvoice, getInvoiceById, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
-import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftService";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
@@ -574,12 +572,6 @@ export default function RestaurantCafePOS() {
   const [splitBankLegs, setSplitBankLegs] = useState<SplitBankLeg[]>([]);
   const [splitModalOpen, setSplitModalOpen] = useState(false);
 
-  // Cash-drawer / shift state -- see ShiftModal.tsx and
-  // services/billing/shiftService.ts. null = "not fetched yet" (Settle
-  // Bill's CASH-gate below treats null as "assume no shift open" rather
-  // than letting an unresolved fetch silently wave a cash sale through).
-  const [currentShift, setCurrentShift] = useState<ShiftDetail | null>(null);
-  const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const handleToggleSplit = useCallback(() => {
     if (splitMode) {
       setSplitMode(false);
@@ -678,22 +670,6 @@ export default function RestaurantCafePOS() {
     }
   }, []);
 
-  const loadCurrentShift = useCallback(async () => {
-    try {
-      const res = await getCurrentShift();
-      const data = (res as any)?.data?.data;
-      setCurrentShift(data ?? null);
-    } catch (err) {
-      console.error(err);
-      // Non-fatal, same posture as loadTodayKots -- Settle Bill's CASH
-      // gate below just keeps treating currentShift as null (blocked)
-      // until the next successful fetch.
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCurrentShift();
-  }, [loadCurrentShift]);
 
   useEffect(() => {
     loadTodayKots();
@@ -1501,7 +1477,7 @@ export default function RestaurantCafePOS() {
       return;
     }
 
-    // Pre-checks (kitchen ready, open shift for cash, customer for credit, split adds up) live in
+    // Pre-checks (kitchen ready, customer for credit, split adds up) live in
     // restaurantSettle.ts. itemStatusById is the live-polled map the ticket UI already uses.
     const check = checkSettlePreconditions({
       kitchenMode,
@@ -1512,7 +1488,6 @@ export default function RestaurantCafePOS() {
       splitAmounts,
       splitBankLegs,
       paymentMode,
-      currentShift,
       customerId: orderMeta.customerId ?? null,
       bankId,
       cartPayable,
@@ -1523,10 +1498,9 @@ export default function RestaurantCafePOS() {
         return;
       }
       toast.error(check.message);
-      if (check.openShift) setShiftModalOpen(true);
       return;
     }
-    const { hasCashLeg, splitPayments } = check;
+    const { splitPayments } = check;
 
     let currentPosOrder = posOrder;
     let invoiceRequestSent = false;
@@ -1606,7 +1580,6 @@ export default function RestaurantCafePOS() {
           defaultEmployeeId,
           paymentMode,
           bankId,
-          shiftId: currentShift?.id,
           splitMode,
           splitPayments,
           orderMetaJson: buildOrderMetaJsonWithNarration(),
@@ -1635,7 +1608,6 @@ export default function RestaurantCafePOS() {
           defaultEmployeeId,
           paymentMode,
           bankId,
-          shiftId: currentShift?.id,
           splitMode,
           splitPayments,
           orderMetaJson: buildOrderMetaJsonWithNarration(),
@@ -1654,7 +1626,6 @@ export default function RestaurantCafePOS() {
       }
 
       toast.success(`${settledOrder?.status === "open" ? "Partial bill saved" : "Bill settled"} — Invoice ${invoice?.invoice_no ?? ""}`);
-      if (hasCashLeg) loadCurrentShift();
 
       // Same "invoice" print type/template billingPage.tsx and
       // POSPaymentPage.tsx already use (PrintModalContext -> whichever
@@ -1755,8 +1726,6 @@ export default function RestaurantCafePOS() {
     splitAmounts,
     cartGrandTotal,
     cartPayable,
-    currentShift,
-    loadCurrentShift,
     chargesV2,
     posOrder,
     todayKots,
@@ -2177,15 +2146,6 @@ export default function RestaurantCafePOS() {
         heldOrders={heldOrders}
         onResumeHeld={handleResumeHeld}
         onDeleteHeld={handleDeleteHeld}
-        shiftStatus={currentShift?.status === "open" ? "open" : "closed"}
-        onOpenShiftManager={() => setShiftModalOpen(true)}
-      />
-
-      <ShiftModal
-        open={shiftModalOpen}
-        onClose={() => setShiftModalOpen(false)}
-        currentShift={currentShift}
-        onShiftChanged={loadCurrentShift}
       />
 
       {canTransferTables && (

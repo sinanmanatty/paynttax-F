@@ -62,3 +62,14 @@ describe("TopNav held orders", () => {
     expect(screen.queryByTestId("held-orders")).toBeNull();
   });
 });
+
+describe("TopNav cash drawer button", () => {
+  it("is there only when the screen passes a shift handler (the restaurant POS passes none)", () => {
+    mount();
+    expect(screen.getByTitle(/Shift is open/)).toBeTruthy();
+    cleanup();
+    const { onOpenShiftManager, shiftStatus, ...noShift } = base;
+    render(<MemoryRouter><TopNav {...noShift} /></MemoryRouter>);
+    expect(screen.queryByTitle(/Shift is open|Open a shift/)).toBeNull();
+  });
+});

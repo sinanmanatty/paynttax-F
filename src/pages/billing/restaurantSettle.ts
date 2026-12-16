@@ -23,7 +23,6 @@ type SettleCheckInput = {
   /** Bank parts of the split by Payment Mode. When present they replace the single BANK part. */
   splitBankLegs?: SplitBankLeg[];
   paymentMode: PayMode;
-  currentShift: { status?: string } | null;
   customerId: number | null;
   bankId: number | null;
   /** Rounded amount the bill must be paid in full. */
@@ -31,18 +30,18 @@ type SettleCheckInput = {
 };
 
 export type SettleCheck =
-  | { ok: false; message: string; openShift?: boolean; needsConfirm?: boolean }
+  | { ok: false; message: string; needsConfirm?: boolean }
   | { ok: true; hasCashLeg: boolean; splitPayments: SplitPayment[] };
 
 /**
- * Everything that must be true before Settle Bill sends anything: an open shift
- * for cash, a customer for credit, and a split that adds up to the total. With a kitchen screen the
+ * Everything that must be true before Settle Bill sends anything: a customer
+ * for credit, and a split that adds up to the total. With a kitchen screen the
  * cashier is also asked before billing lines the kitchen has not marked ready (a question, not a block:
  * "needsConfirm"). Order of checks matters (first failing check is the one the cashier sees). The server
  * re-validates the rest.
  */
 export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
-  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, currentShift, customerId, bankId, cartPayable } = input;
+  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, customerId, bankId, cartPayable } = input;
 
   // Kitchen screen only: lines the kitchen has not marked ready. Warn, let the cashier bill anyway
   // (guests leave, kitchens forget to tap). Printer/counter-only tenants have nothing to tap.
@@ -55,13 +54,10 @@ export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
     }
   }
 
-  // Cash-drawer gate: a CASH sale (full or the CASH part of a split) needs an open shift to land in.
+  // No cash-drawer shift in this POS: a cash sale needs nothing open first.
   const hasCashLeg = splitMode
     ? (parseFloat(splitAmounts.CASH) || 0) > 0
     : paymentMode === "CASH";
-  if (hasCashLeg && (!currentShift || currentShift.status !== "open")) {
-    return { ok: false, message: "Open a shift before taking cash payments", openShift: true };
-  }
 
   // Credit/Due sales need a real customer on the invoice.
   if (paymentMode === "CREDIT" && customerId == null) {

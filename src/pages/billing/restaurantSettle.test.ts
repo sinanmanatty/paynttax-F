@@ -8,7 +8,6 @@ import {
   checkSettlePreconditions,
 } from "./restaurantSettle";
 
-const openShift = { status: "open" };
 const base = {
   kitchenMode: "screen" as "screen" | "printer" | "none",
   cart: [] as any[],
@@ -16,7 +15,6 @@ const base = {
   splitMode: false,
   splitAmounts: { CASH: "", BANK: "", CREDIT: "" } as any,
   paymentMode: "CASH" as const,
-  currentShift: openShift,
   customerId: null as number | null,
   bankId: null as number | null,
   cartPayable: 100,
@@ -53,25 +51,17 @@ describe("checkSettlePreconditions", () => {
     }
   });
 
-  it("still checks the shift after the kitchen question is answered", () => {
-    const r = checkSettlePreconditions({ ...base, ...unfinished, ignoreNotReady: true, currentShift: null });
-    expect(r).toEqual({ ok: false, message: "Open a shift before taking cash payments", openShift: true });
-  });
-
-  it("needs an open shift for cash and asks to open it", () => {
-    for (const shift of [null, { status: "closed" }]) {
-      const r = checkSettlePreconditions({ ...base, currentShift: shift });
-      expect(r).toEqual({ ok: false, message: "Open a shift before taking cash payments", openShift: true });
-    }
+  it("takes cash with no shift open (the restaurant POS has no cash-drawer shift)", () => {
+    expect(checkSettlePreconditions({ ...base })).toEqual({ ok: true, hasCashLeg: true, splitPayments: [] });
   });
 
   it("does not need a shift for a bank-only bill", () => {
-    const r = checkSettlePreconditions({ ...base, paymentMode: "BANK" as any, currentShift: null, bankId: 3 });
+    const r = checkSettlePreconditions({ ...base, paymentMode: "BANK" as any, bankId: 3 });
     expect(r).toEqual({ ok: true, hasCashLeg: false, splitPayments: [] });
   });
 
   it("needs a customer for credit", () => {
-    const r = checkSettlePreconditions({ ...base, paymentMode: "CREDIT" as any, currentShift: null });
+    const r = checkSettlePreconditions({ ...base, paymentMode: "CREDIT" as any });
     expect(r).toEqual({ ok: false, message: "Select a customer (New Order) before billing on Due/Credit" });
   });
 
@@ -94,7 +84,7 @@ describe("checkSettlePreconditions", () => {
 
   it("split with no cash part needs no shift", () => {
     const r = checkSettlePreconditions({
-      ...base, splitMode: true, currentShift: null, bankId: 7,
+      ...base, splitMode: true, bankId: 7,
       splitAmounts: { CASH: "0", BANK: "100", CREDIT: "" },
     });
     expect(r.ok).toBe(true);
@@ -119,7 +109,7 @@ describe("checkSettlePreconditions", () => {
 
   it("split by Payment Mode makes one BANK part per bank, each through its own bank", () => {
     const r = checkSettlePreconditions({
-      ...base, splitMode: true, currentShift: { status: "open" }, cartPayable: 100,
+      ...base, splitMode: true, cartPayable: 100,
       splitAmounts: { CASH: "40", BANK: "60", CREDIT: "" },
       splitBankLegs: [{ payModeId: 1, bank_id: 2, amount: 35 }, { payModeId: 2, bank_id: 1, amount: 25 }],
     });
@@ -134,7 +124,7 @@ describe("checkSettlePreconditions", () => {
   });
 
   it("split with every part empty fails the total check", () => {
-    const r = checkSettlePreconditions({ ...base, splitMode: true, currentShift: null });
+    const r = checkSettlePreconditions({ ...base, splitMode: true });
     expect(r.ok).toBe(false);
   });
 });
