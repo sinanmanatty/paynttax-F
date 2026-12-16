@@ -118,7 +118,7 @@ const input = "h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-
 /** Parts whose content follows an alignment (rows of label + amount do not). */
 const ALIGNABLE = new Set(["shop", "shop_short", "token", "token_line", "due", "customer_line", "barcode", "terms", "logo", "qr",
   "shop_name", "shop_address", "shop_phone", "shop_gstin", "token_head", "token_big", "token_date", "order_no", "due_line",
-  "customer_name", "customer_mobile"]);
+  "customer_name", "customer_mobile", "shop_tax_id"]);
 /** Headings each part can rename: [key, default wording]. */
 const LABEL_FIELDS: Record<string, [string, string][]> = {
   items: [["item", "ITEM"], ["qty", "QTY"], ["rate", "RATE"], ["amt", "AMT"]],

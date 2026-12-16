@@ -13,11 +13,11 @@ import LaundryConfirmDialog, { type ConfirmRequest } from "../../../components/p
 import SlipDragCanvas from "../../../components/print/settings/thermal/SlipDragCanvas";
 import SlipPreview from "../../../components/print/settings/thermal/SlipPreview";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
-import { buildOrderReceiptHtml, buildTokenSlipHtml, slipCss } from "../../../utils/laundryPrint";
+import { blockPreviewHtml, buildOrderReceiptHtml, buildTokenSlipHtml, slipCss } from "../../../utils/laundryPrint";
 import { printHtmlDocument } from "../../../utils/printHtml";
 import { resizeLogo } from "../../../utils/resizeLogo";
 import {
-  PRESETS, layoutWarnings, newTemplateId, presetBlocks, previewOverride, samplePayload, splitFields, type SlipKind,
+  PRESETS, layoutWarnings, newTemplateId, presetBlocks, previewOverride, previewWidthPx, samplePayload, splitFields, type SlipKind,
 } from "../../../utils/laundryPrintSample";
 import {
   BAG_BLOCK_KINDS, MAX_LAUNDRY_TEMPLATES, MIN_PRINTABLE_MM, RECEIPT_BLOCK_KINDS, TOKEN_PRINTER_MODELS, cleanTemplates, papersFor, resolveTokenPrint,
@@ -212,7 +212,7 @@ function LaundryStudio({ initial }: { initial: Draft }) {
             {mode === "preview" ? (
               <SlipPreview html={fullHtml} cfg={cfg} className="shadow-md" />
             ) : (
-              <SlipDragCanvas payload={payload} cfg={cfg} slip={slip} blocks={blocks} selected={selected} zoom={zoom}
+              <SlipDragCanvas renderBlock={(b) => blockPreviewHtml(payload, b, slip)} css={slipCss(cfg)} widthPx={previewWidthPx(cfg)} blocks={blocks} selected={selected} zoom={zoom}
                 onSelect={setSelected} onChange={change} />
             )}
           </div>

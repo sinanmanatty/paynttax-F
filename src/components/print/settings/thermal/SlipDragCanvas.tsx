@@ -1,17 +1,18 @@
-// The paper of the Laundry Print Studio: click a part to select it, drag it to move it, arrow keys to fine-tune.
+// The paper of the print studios (laundry, restaurant bill, kitchen ticket): click a part to select it, drag it to move it, arrow keys to fine-tune.
 // Left / right shifts a part, up / down moves it between lines or adds space, dropping beside a part shares its line.
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
-import { blockPreviewHtml, layoutRows, partBox, slipCss, STRETCH_TYPES } from "../../../../utils/laundryPrint";
+import { layoutRows, partBox, STRETCH_TYPES } from "../../../../utils/laundryPrint";
 import { applyDrag, dropTarget, type DragInfo, type DragRow } from "../../../../utils/laundryDrag";
-import { previewWidthPx, type samplePayload, type SlipKind } from "../../../../utils/laundryPrintSample";
-import { MAX_GAP_PX, MAX_OFFSET_PCT, type LayoutBlock, type TokenPrintConfig } from "../../../../utils/tokenPrintProfiles";
+import { MAX_GAP_PX, MAX_OFFSET_PCT, type LayoutBlock } from "../../../../utils/tokenPrintProfiles";
 
 type Props = {
-  payload: ReturnType<typeof samplePayload>;
-  cfg: TokenPrintConfig;
-  slip: SlipKind;
+  /** HTML of one part on the sample slip. */
+  renderBlock: (block: LayoutBlock) => string;
+  /** The slip's stylesheet (scoped to the canvas here). */
+  css: string;
+  widthPx: number;
   blocks: LayoutBlock[];
   selected: number | null;
   zoom: number;
@@ -38,11 +39,11 @@ function contentRect(el: Element): DOMRect {
   return new DOMRect(left, el.getBoundingClientRect().top, right - left, el.getBoundingClientRect().height);
 }
 
-export default function SlipDragCanvas({ payload, cfg, slip, blocks, selected, zoom, onSelect, onChange }: Props) {
+export default function SlipDragCanvas({ renderBlock, css, widthPx, blocks, selected, zoom, onSelect, onChange }: Props) {
   const paper = useRef<HTMLDivElement>(null);
   const start = useRef<Start | null>(null);
   const [drag, setDrag] = useState<DragInfo | null>(null);
-  const rows = layoutRows(blocks, (b) => blockPreviewHtml(payload, b, slip));
+  const rows = layoutRows(blocks, renderBlock);
 
   // A moved part is drawn again as a new element: give it the focus back so the arrow keys keep working.
   useEffect(() => {
@@ -139,9 +140,9 @@ export default function SlipDragCanvas({ payload, cfg, slip, blocks, selected, z
 
   return (
     <div ref={paper} className="token-preview relative bg-white px-[1.5mm] py-3 font-bold text-black shadow-md"
-      style={{ width: previewWidthPx(cfg), fontFamily: "Arial, Helvetica, sans-serif", boxSizing: "border-box" }} data-testid="studio-paper"
+      style={{ width: widthPx, fontFamily: "Arial, Helvetica, sans-serif", boxSizing: "border-box" }} data-testid="studio-paper"
       onClick={(e) => e.stopPropagation()}>
-      <style>{slipCss(cfg).replace(/\.slip/g, ".token-preview .slip")}</style>
+      <style>{css.replace(/\.slip/g, ".token-preview .slip")}</style>
       <div className="slip">
         {rows.map((row) => (row.length === 1
           ? part(row[0], false)

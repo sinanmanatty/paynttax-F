@@ -41,3 +41,12 @@ describe("RestaurantTemplatesPage", () => {
     expect(state.updateSetting).toHaveBeenCalledWith("restaurantBillTemplates", []);
   });
 });
+
+describe("RestaurantTemplatesPage designer links", () => {
+  it("has Open Designer, customise on a preset and edit on an own layout", () => {
+    mount({ restaurantBillTemplates: [own] });
+    expect(screen.getByRole("button", { name: "Open Designer" })).toBeDefined();
+    expect(screen.getByLabelText("Customise Counter bill")).toBeDefined();
+    expect(screen.getByLabelText("Edit Mine")).toBeDefined();
+  });
+});

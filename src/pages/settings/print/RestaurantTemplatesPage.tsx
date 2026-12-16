@@ -2,7 +2,7 @@
 // The presets are block layouts made for restaurants; the shop's own named
 // layouts (made in the Restaurant Bill Studio) sit above them. "Use this" picks the layout that prints.
 import { useMemo, useState, type ReactNode } from "react";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import Layout from "../../../components/layout/Layout";
@@ -96,7 +96,13 @@ export default function RestaurantTemplatesPage() {
             <button type="button" onClick={() => navigate("/settings/print")} className="text-[13px] text-[#0073c8] hover:underline">
               &larr; Print Settings
             </button>
-            <h1 className="mt-1 text-[18px] font-semibold text-slate-900">Select Restaurant Bill Template</h1>
+            <div className="mt-1 flex items-center justify-between">
+              <h1 className="text-[18px] font-semibold text-slate-900">Select Restaurant Bill Template</h1>
+              <button type="button" onClick={() => navigate("/settings/print/restaurant-designer")}
+                className="h-9 rounded-lg bg-[#0073c8] px-4 text-[13px] font-semibold text-white hover:bg-[#005fa6]">
+                Open Designer
+              </button>
+            </div>
           </div>
 
           <div className="mb-8 inline-flex flex-wrap rounded-lg border border-gray-200 p-1" role="tablist" aria-label="Sample order type">
@@ -117,10 +123,16 @@ export default function RestaurantTemplatesPage() {
               <div className="mb-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {templates.map((t) => card(t.id, t.name, `${t.blocks.filter((b) => b.visible).length} parts`, slip(t.blocks),
                   layout === "custom" && settings.restaurantBillTemplateId === t.id, () => useTemplate(t),
-                  <button type="button" aria-label={`Delete ${t.name}`} onClick={() => removeTemplate(t)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-red-500 shadow-sm hover:bg-red-50">
-                    <Trash2 size={15} />
-                  </button>))}
+                  <>
+                    <button type="button" aria-label={`Edit ${t.name}`} onClick={() => navigate(`/settings/print/restaurant-designer?id=${encodeURIComponent(t.id)}`)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+                      <Pencil size={15} />
+                    </button>
+                    <button type="button" aria-label={`Delete ${t.name}`} onClick={() => removeTemplate(t)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-red-500 shadow-sm hover:bg-red-50">
+                      <Trash2 size={15} />
+                    </button>
+                  </>))}
               </div>
             </>
           )}
@@ -130,7 +142,11 @@ export default function RestaurantTemplatesPage() {
             <h2 className="text-[20px] font-semibold text-slate-900">Professional Presets</h2>
           </div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {RESTAURANT_PRESETS.map((p) => card(p.value, p.label, p.hint, slip(restaurantPresetBlocks(p.value)), layout === p.value, () => usePreset(p.value)))}
+            {RESTAURANT_PRESETS.map((p) => card(p.value, p.label, p.hint, slip(restaurantPresetBlocks(p.value)), layout === p.value, () => usePreset(p.value),
+              <button type="button" aria-label={`Customise ${p.label}`} onClick={() => navigate(`/settings/print/restaurant-designer?from=${p.value}`)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+                <Pencil size={15} />
+              </button>))}
           </div>
         </div>
       </div>

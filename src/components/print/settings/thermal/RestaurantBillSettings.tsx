@@ -65,6 +65,10 @@ export default function RestaurantBillSettings({ search = "" }: { search?: strin
                   className="text-[13px] font-semibold text-[#0073c8] hover:underline">
                   Select
                 </button>
+                <button type="button" onClick={() => navigate("/settings/print/restaurant-designer")}
+                  className="h-8 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
+                  Open Designer
+                </button>
               </div>
             </SettingsField>
             <div className="py-1 text-[12px] text-slate-500">
