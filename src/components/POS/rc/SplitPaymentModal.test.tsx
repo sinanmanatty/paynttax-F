@@ -22,7 +22,7 @@ describe("SplitPaymentModal with Payment Modes", () => {
   it("shows Cash, each mode and Due, and reports bank parts per mode", () => {
     const { onBankLegsChange, onAmountChange } = mount();
     for (const name of ["Cash", "GPay", "PhonePe", "Due"]) expect(screen.getByRole("button", { name })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Card" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bank" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "GPay" }));
     fireEvent.change(screen.getByPlaceholderText(/0.00/), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -39,9 +39,9 @@ describe("SplitPaymentModal with Payment Modes", () => {
     expect(screen.getByText("Balanced")).toBeDefined();
   });
 
-  it("keeps the single Card tab when no Payment Modes exist", () => {
+  it("keeps the single Bank tab when no Payment Modes exist", () => {
     mount({ payModes: [] });
-    expect(screen.getByRole("button", { name: "Card" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Bank" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "GPay" })).toBeNull();
   });
 });

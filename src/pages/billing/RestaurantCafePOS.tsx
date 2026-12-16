@@ -1024,7 +1024,12 @@ export default function RestaurantCafePOS() {
         setPayModes(
           extractRows(res)
             .filter((m: any) => m.is_active && m.bank_id && !["CASH", "OTHER"].includes(String(m.mode_type).toUpperCase()))
-            .map((m: any) => ({ id: m.id, name: m.name, bank_id: m.bank_id })),
+            .map((m: any) => ({
+              id: m.id,
+              // The cashier-facing name of the plain "Card" mode is Bank (the money goes into its bank).
+              name: String(m.name).trim().toLowerCase() === "card" ? "Bank" : m.name,
+              bank_id: m.bank_id,
+            })),
         ),
       )
       .catch(() => setPayModes([]));

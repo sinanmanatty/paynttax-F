@@ -90,7 +90,7 @@ type Props = {
 // row doesn't read as color-coded status.
 const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CASH", label: "Cash" },
-  { key: "BANK", label: "Card" },
+  { key: "BANK", label: "Bank" },
   { key: "CREDIT", label: "Due" },
 ];
 
@@ -216,7 +216,7 @@ export default function ActionControls({
             {useModes
               ? payModes.map((m) => radio(`PM${m.id}`, m.name, !splitMode && paymentMode === "BANK" && payModeId === m.id,
                 () => pickMode(() => onPayModeSelect?.(m.id))))
-              : radio("BANK", "Card", !splitMode && paymentMode === "BANK", () => pickMode(() => onPaymentModeChange("BANK")))}
+              : radio("BANK", "Bank", !splitMode && paymentMode === "BANK", () => pickMode(() => onPaymentModeChange("BANK")))}
             {radio("CREDIT", "Due", !splitMode && paymentMode === "CREDIT", () => pickMode(() => onPaymentModeChange("CREDIT")))}
             {onToggleSplit && radio("SPLIT", "Split", splitMode, () => (splitMode ? onEditSplit() : onToggleSplit()))}
           </div>
@@ -249,7 +249,7 @@ export default function ActionControls({
         </div>
       )}
 
-      {/* Buttons, one labelled row: Save, Save & Print, KOT, KOT & Print, Hold. Discard and Cancel KOT sit in the menu. */}
+      {/* Buttons, one labelled row: Save, Save & Print, KOT, KOT & Print, Hold, Clear. Cancel KOT sits in the menu (only while a KOT is active). */}
       <div className="relative flex gap-1.5 p-2.5">
         {menu && <div className="fixed inset-0 z-10" aria-hidden onClick={() => setMenu(null)} />}
         {!isWaiter && (
@@ -281,6 +281,12 @@ export default function ActionControls({
           Hold
         </button>
         {!isWaiter && (
+          <button type="button" onClick={onDiscard}
+            className={`${buttonBase} border border-red-300 bg-white text-red-600 hover:bg-red-50`}>
+            Clear
+          </button>
+        )}
+        {!isWaiter && canCancelKot && onCancelKot && (
           <div className="relative z-20">
             <button type="button" aria-label="More actions" aria-expanded={menu === "more"} onClick={() => setMenu(menu === "more" ? null : "more")}
               className="h-11 w-10 rounded-md border border-slate-300 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50">
@@ -288,17 +294,11 @@ export default function ActionControls({
             </button>
             {menu === "more" && (
               <div className="absolute bottom-12 right-0 w-44 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
-                <button type="button" onClick={() => { setMenu(null); onDiscard(); }}
-                  className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-red-600 hover:bg-red-50">
-                  Discard
+                <button type="button" onClick={() => { setMenu(null); onCancelKot(); }}
+                  title="Cancel active kitchen order ticket (requires manager authorization)"
+                  className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-red-700 hover:bg-red-50">
+                  Cancel KOT
                 </button>
-                {canCancelKot && onCancelKot && (
-                  <button type="button" onClick={() => { setMenu(null); onCancelKot(); }}
-                    title="Cancel active kitchen order ticket (requires manager authorization)"
-                    className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-red-700 hover:bg-red-50">
-                    Cancel KOT
-                  </button>
-                )}
               </div>
             )}
           </div>

@@ -10,7 +10,7 @@ type Tab = { key: string; label: string; mode: PaymentMode; payModeId?: number; 
 
 const BASE_TABS: Tab[] = [
   { key: "CASH", label: "Cash", mode: "CASH" },
-  { key: "BANK", label: "Card", mode: "BANK" },
+  { key: "BANK", label: "Bank", mode: "BANK" },
   { key: "CREDIT", label: "Due", mode: "CREDIT" },
 ];
 

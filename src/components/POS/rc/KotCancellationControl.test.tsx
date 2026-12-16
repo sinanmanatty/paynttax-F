@@ -106,7 +106,7 @@ describe("ActionControls - KOT Cancellation Permission Gate", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: /cancel kot/i })).toBeNull();
   });
 

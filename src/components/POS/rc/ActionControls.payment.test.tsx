@@ -32,10 +32,10 @@ describe("ActionControls payment row", () => {
     expect(onPayModeSelect).toHaveBeenCalledWith(1);
   });
 
-  it("falls back to Cash, Card and Due when no Payment Modes are set up", () => {
+  it("falls back to Cash, Bank and Due when no Payment Modes are set up", () => {
     const onPaymentModeChange = vi.fn();
-    render(<ActionControls {...props({ onPaymentModeChange, payModes: [] })} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
+    render(<ActionControls {...props({ onPaymentModeChange, payModes: [], onToggleSplit: () => {} })} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Bank" }));
     expect(onPaymentModeChange).toHaveBeenCalledWith("BANK");
   });
 });
@@ -52,14 +52,17 @@ describe("ActionControls kitchen and more menus", () => {
     expect(onSendToKotAndPrint).toHaveBeenCalledOnce();
   });
 
-  it("Discard is in the More menu and closes it", () => {
+  it("Clear is a visible button; Cancel KOT sits in the menu only while a KOT is active", () => {
     const onDiscard = vi.fn();
-    render(<ActionControls {...props({ onDiscard })} />);
-    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    const { rerender } = render(<ActionControls {...props({ onDiscard })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(onDiscard).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    const onCancelKot = vi.fn();
+    rerender(<ActionControls {...props({ onDiscard, canCancelKot: true, onCancelKot })} />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel KOT" }));
+    expect(onCancelKot).toHaveBeenCalledOnce();
   });
 });
 

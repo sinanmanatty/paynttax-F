@@ -1,5 +1,5 @@
-import { Fragment, useMemo } from "react";
-import { Minus, Plus, Trash2, User } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
@@ -153,6 +153,9 @@ export default function CartPanel({
     [v2Charges],
   );
   // Invoice discount is allocated to the lines before tax (shared rule).
+  // With the Total in the footer, the Subtotal / Discount / Charges / Tax breakdown sits under an arrow, closed until opened.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const showDetails = !totalInFooter || detailsOpen;
   const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
   const totals = useMemo(() => {
     if (chargeLines.length === 0) return productTotals;
@@ -459,6 +462,18 @@ export default function CartPanel({
         </table>
       </div>
 
+      {totalInFooter && (
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((open) => !open)}
+          aria-expanded={detailsOpen}
+          aria-label={detailsOpen ? "Hide bill details" : "Show bill details"}
+          className="mx-auto flex h-6 w-16 items-center justify-center rounded-t-md border border-b-0 border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200"
+        >
+          {detailsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+        </button>
+      )}
+      {showDetails && (
       <div className="space-y-1 border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
@@ -520,6 +535,7 @@ export default function CartPanel({
           </span>
         </div>}
       </div>
+      )}
     </aside>
   );
 }
