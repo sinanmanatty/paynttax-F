@@ -1992,7 +1992,8 @@ export default function RestaurantCafePOS() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F1") {
         e.preventDefault();
-        handleNewOrder();
+        // Cafe has no New Order step (the item screen is the order).
+        if (activeRole !== "CAFE") handleNewOrder();
       } else if (e.key === "F3") {
         e.preventDefault();
         handleReprintKot();
@@ -2009,7 +2010,7 @@ export default function RestaurantCafePOS() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
+  }, [activeRole, handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
 
   const visibleFavorites = useMemo(() => eligibleFavoriteIds(favorites, products), [favorites, products]);
   const visibleSections = useMemo(() => eligibleSections(menuSections, products), [menuSections, products]);
@@ -2041,7 +2042,7 @@ export default function RestaurantCafePOS() {
         onSearchChange={setTopSearch}
         searchResults={kotSearchResults}
         onSelectSearchResult={handleSelectSearchResult}
-        onNewOrder={handleNewOrder}
+        onNewOrder={activeRole === "CAFE" ? undefined : handleNewOrder}
         onTransferTable={canTransferTables ? handleOpenTransfer : undefined}
         onReprintKot={handleReprintKot}
         onOpenBillHistory={() => setBillHistoryOpen(true)}

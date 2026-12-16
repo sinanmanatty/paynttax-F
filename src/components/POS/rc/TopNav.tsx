@@ -31,7 +31,9 @@ type Props = {
   searchResults?: SearchResultRow[];
   onSelectSearchResult?: (id: number) => void;
 
-  onNewOrder: () => void;
+  // Absent == no New Order button (counter-style cafe: the item screen is
+  // already the order, so there is no table or token step to open first).
+  onNewOrder?: () => void;
   // Only passed when the BACKEND reports multi-KOT table transfer enabled and
   // the caller may manage; absent == the button does not exist.
   onTransferTable?: () => void;
@@ -166,11 +168,13 @@ export default function TopNav({
         <Home size={16} />
       </button>
 
-      <button type="button" onClick={onNewOrder} className={primaryButton}>
-        <PlusCircle size={15} />
-        New Order
-        <HotkeyBadge>F1</HotkeyBadge>
-      </button>
+      {onNewOrder && (
+        <button type="button" onClick={onNewOrder} className={primaryButton}>
+          <PlusCircle size={15} />
+          New Order
+          <HotkeyBadge>F1</HotkeyBadge>
+        </button>
+      )}
 
       {onTransferTable && (
         <button type="button" onClick={onTransferTable} title="Transfer Table" aria-label="Transfer Table" className={iconGhostButton}>
