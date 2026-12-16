@@ -164,12 +164,12 @@ export default function ActionControls({
     apply();
   };
   const radio = (key: string, label: string, checked: boolean, onSelect: () => void) => (
-    <label key={key} className="flex min-h-[40px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-2 text-[15px] font-semibold text-white hover:bg-white/10">
-      <input type="radio" name="pos-payment" checked={checked} onChange={onSelect} className="h-5 w-5 shrink-0 accent-[#FFC107]" />
+    <label key={key} className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-white">
+      <input type="radio" name="pos-payment" checked={checked} onChange={onSelect} className="h-4 w-4 accent-[#FFC107]" />
       {label}
     </label>
   );
-  const buttonBase = "h-12 min-w-0 flex-1 rounded-md px-1 text-[13px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
+  const buttonBase = "h-11 min-w-0 flex-1 rounded-md px-1 text-[12px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
   const saveDisabled = settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0);
 
   return (
@@ -205,10 +205,10 @@ export default function ActionControls({
       {!isWaiter && (
         <div className="mt-2 bg-[#3B4047]">
           <div className="flex items-center justify-between px-3 pt-2">
-            <span className="text-[15px] font-semibold text-slate-200">Total</span>
-            <span className="text-[30px] font-extrabold leading-none text-[#FFC107]" data-testid="footer-total">{money(total)}</span>
+            <span className="text-[13px] font-semibold text-slate-200">Total</span>
+            <span className="text-[22px] font-extrabold leading-none text-[#FFC107]" data-testid="footer-total">{money(total)}</span>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-x-2 gap-y-1.5 px-3 py-3" role="radiogroup" aria-label="Payment method">
+          <div className="flex flex-nowrap items-center justify-between gap-x-2 overflow-x-auto px-3 py-2.5" role="radiogroup" aria-label="Payment method">
             {radio("CASH", "Cash", !splitMode && paymentMode === "CASH", () => pickMode(() => onPaymentModeChange("CASH")))}
             {useModes
               ? payModes.map((m) => radio(`PM${m.id}`, m.name, !splitMode && paymentMode === "BANK" && payModeId === m.id,
@@ -286,7 +286,7 @@ export default function ActionControls({
         {!isWaiter && canCancelKot && onCancelKot && (
           <div className="relative z-20">
             <button type="button" aria-label="More actions" aria-expanded={menu === "more"} onClick={() => setMenu(menu === "more" ? null : "more")}
-              className="h-12 w-10 rounded-md border border-slate-300 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50">
+              className="h-11 w-10 rounded-md border border-slate-300 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50">
               ⋯
             </button>
             {menu === "more" && (
