@@ -34,7 +34,6 @@ describe("ActionControls Hold (POS-CHARGES-01)", () => {
   it("disables Hold, explains why, and never calls onHold when blocked", () => {
     const onHold = vi.fn();
     render(<ActionControls {...props({ onHold, holdUnavailableReason: "no hold for V2 draft" })} />);
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     const btn = screen.getByRole("button", { name: "Hold" }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(screen.getByTestId("v2-hold-unavailable").textContent).toContain("no hold for V2 draft");
@@ -44,7 +43,6 @@ describe("ActionControls Hold (POS-CHARGES-01)", () => {
   it("keeps Hold working when no reason is set (V2 OFF / sent orders)", () => {
     const onHold = vi.fn();
     render(<ActionControls {...props({ onHold })} />);
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     const btn = screen.getByRole("button", { name: "Hold" }) as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     expect(screen.queryByTestId("v2-hold-unavailable")).toBeNull();

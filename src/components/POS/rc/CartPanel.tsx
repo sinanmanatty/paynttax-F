@@ -41,6 +41,8 @@ type Props = {
   // amount rows.
   splitMode: boolean;
   onToggleSplit: () => void;
+  // The Total and Split live in the payment footer instead (ActionControls): leave this row out.
+  totalInFooter?: boolean;
   // Customer picker (2026-09-03) -- previously only settable via the New
   // Order modal at order start, with no visible/changeable trace on the
   // cart itself afterward. orderMeta.customerId/customerName already
@@ -116,6 +118,7 @@ export default function CartPanel({
   onDiscountClick,
   splitMode,
   onToggleSplit,
+  totalInFooter = false,
   customerName,
   onCustomerClick,
   itemStatusById,
@@ -495,7 +498,7 @@ export default function CartPanel({
             </span>
           </div>
         )}
-        <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+        {!totalInFooter && <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
           {!isWaiter ? (
             <button
               type="button"
@@ -515,7 +518,7 @@ export default function CartPanel({
             <span className="text-sm font-semibold text-slate-500">Total</span>
             <span>{currencySign()}{formatMoney(totals.grand_total + roundOff)}</span>
           </span>
-        </div>
+        </div>}
       </div>
     </aside>
   );

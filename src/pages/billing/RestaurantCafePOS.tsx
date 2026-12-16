@@ -2282,6 +2282,7 @@ export default function RestaurantCafePOS() {
             onDiscountClick={() => setDiscountModalOpen(true)}
             splitMode={splitMode}
             onToggleSplit={handleToggleSplit}
+            totalInFooter
             customerName={orderMeta.customerName}
             onCustomerClick={() => setShowCustomerModal(true)}
             offerPreviews={offerPreviews}
@@ -2356,6 +2357,7 @@ export default function RestaurantCafePOS() {
             splitAmounts={splitAmounts}
             splitBankLegs={splitBankLegs}
             onEditSplit={handleEditSplit}
+            onToggleSplit={handleToggleSplit}
             total={cartPayable}
             onSendToKot={handleSendToKot}
             onSendToKotAndPrint={handleSendToKotAndPrint}
