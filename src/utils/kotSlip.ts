@@ -72,9 +72,9 @@ export function kotPresetBlocks(preset: string): LayoutBlock[] {
   switch (preset) {
     case "large":
       return [
-        block("shop_name"), block("title", { text: "", dividerBottom: true }), block("kot_no", { fontSize: 22 }), block("station", { fontSize: 22 }),
-        block("mode_tag"), block("table", { fontSize: 22 }), block("order_type"), block("date", { dividerBottom: true }),
-        block("items", { fontSize: 20 }), block("order_note", { dividerTop: true }), block("printed_at", { dividerTop: true }),
+        block("shop_name"), block("title", { text: "", dividerBottom: true }), block("kot_no", { fontSize: 18 }), block("station", { fontSize: 15 }),
+        block("mode_tag"), block("table", { fontSize: 15 }), block("order_type"), block("date", { dividerBottom: true }),
+        block("items", { fontSize: 15 }), block("order_note", { dividerTop: true }), block("printed_at", { dividerTop: true }),
       ];
     case "compact":
       return [
