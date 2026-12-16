@@ -7,6 +7,7 @@ import { amountInWords } from "../../../../utils/amountInWords";
 import { formatMoney } from "../../../../utils/currency";
 import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import PoweredBy from "./PoweredBy";
+import { billPaymentLabel, isRestaurantBill, restaurantExtraRows, showPaymentBreakdown } from "../../../../utils/restaurantBillRows";
 
 export type SimpleStyle = "plain" | "compact" | "gst" | "big";
 
@@ -229,6 +230,8 @@ export default function SimpleReceipt({
           {data.orderTypeLabel && <div>{translate("Order Type")}: {data.orderTypeLabel}</div>}
           {data.tableName && <div>{translate("Table")}: {data.tableName}</div>}
           {data.tokenNumber && <div>{translate("Token")}: {data.tokenNumber}</div>}
+          {data.orderTypeLabel === "Dine In" && Number(data.coverCount) > 0 && <div>{translate("Covers")}: {data.coverCount}</div>}
+          {restaurantExtraRows(data).map((r) => <div key={r.key} className="break-words">{translate(r.label)}: {r.value}</div>)}
           {data.deliveryAddress && <div className="break-words">{translate("Address")}: {data.deliveryAddress}</div>}
           {settings.thermalShowCustomer && data.customerName && (
             <div className="break-words">{translate("Customer")}: {data.customerName}</div>
@@ -270,9 +273,9 @@ export default function SimpleReceipt({
 
         {settings.thermalShowPaymode && payments.length > 0 && (
           <div data-thermal-part="payments" className={`mt-1 ${style === "big" ? "text-center" : ""}`}>
-            {payments.length === 1
+            {!showPaymentBreakdown(payments, isRestaurantBill(data))
               ? <div>{translate("Paid")}: {payments[0].mode}</div>
-              : payments.map((p, n) => pair(p.mode, money(p.amount), `pay-${n}`))}
+              : payments.map((p, n) => pair(billPaymentLabel(p.mode, isRestaurantBill(data)), money(p.amount), `pay-${n}`))}
           </div>
         )}
         {data.counterName && <div className={style === "big" ? "text-center" : ""}>{translate("POS")}: {data.counterName}</div>}

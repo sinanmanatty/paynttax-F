@@ -108,6 +108,60 @@ describe("restaurant bill snapshot", () => {
     expect(snap.tokenNumber).toBeUndefined();
   });
 
+  it("online: platform and platform order id from the saved invoice, not for other modes", async () => {
+    const online = await buildRestaurantBillPrintSnapshot(
+      invoice({ order_meta_json: { aggregator_platform: "Swiggy", platform_order_id: "SW-77" } }),
+      [],
+    );
+    expect(online.orderTypeLabel).toBe("Online");
+    expect(online.platformName).toBe("Swiggy");
+    expect(online.platformOrderId).toBe("SW-77");
+    expect(online.driverName).toBeUndefined();
+    expect(online.isCod).toBeUndefined();
+  });
+
+  it("online just settled: live meta fills platform when nothing is saved", async () => {
+    const snap = await buildRestaurantBillPrintSnapshot(invoice({ order_meta_json: {} }), [], {
+      orderMode: "Online",
+      aggregatorPlatform: "Zomato",
+      platformOrderId: "Z-9",
+    });
+    expect(snap.platformName).toBe("Zomato");
+    expect(snap.platformOrderId).toBe("Z-9");
+  });
+
+  it("delivery: rider and cash on delivery; never the pickup pin", async () => {
+    const snap = await buildRestaurantBillPrintSnapshot(
+      invoice({
+        order_meta_json: { delivery_address: "44 Hill St", driver_name: "Ravi", is_cod: true, rider_pickup_pin: "1234" },
+      }),
+      [],
+    );
+    expect(snap.driverName).toBe("Ravi");
+    expect(snap.isCod).toBe(true);
+    expect(JSON.stringify(snap)).not.toContain("1234");
+    expect(snap.platformName).toBeUndefined();
+  });
+
+  it("delivery without COD: isCod stays unset", async () => {
+    const snap = await buildRestaurantBillPrintSnapshot(
+      invoice({ order_meta_json: { delivery_address: "44 Hill St", is_cod: false } }),
+      [],
+    );
+    expect(snap.isCod).toBeUndefined();
+  });
+
+  it("dine-in carries no platform, rider or COD even if the meta has them", async () => {
+    const snap = await buildRestaurantBillPrintSnapshot(
+      invoice({ order_meta_json: { cover_count: 2, driver_name: "Ravi", aggregator_platform: "X", is_cod: true } }),
+      [],
+      { orderMode: "Dine In", tableName: "T1" },
+    );
+    expect(snap.platformName).toBeUndefined();
+    expect(snap.driverName).toBeUndefined();
+    expect(snap.isCod).toBeUndefined();
+  });
+
   it("combo lines keep their persisted combo name; amounts untouched", async () => {
     const snap = await buildRestaurantBillPrintSnapshot(
       invoice({

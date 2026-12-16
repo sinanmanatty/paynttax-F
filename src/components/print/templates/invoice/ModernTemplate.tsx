@@ -2,6 +2,7 @@ import { finalTotalLabel } from "../../../../utils/printTotalLabel";
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
+import { billPaymentLabel, isRestaurantBill, showPaymentBreakdown } from "../../../../utils/restaurantBillRows";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
@@ -50,11 +51,11 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           </InfoCard>
 
           <InfoCard title={props.detailsTitle ?? "Payment"}>
-            {props.paymentMode && <p>Mode: {props.paymentMode}</p>}
-            {Array.isArray(props.payments) && props.payments.length > 1 && (
+            {props.paymentMode && <p>Mode: {billPaymentLabel(props.paymentMode, isRestaurantBill(props))}</p>}
+            {props.payments && showPaymentBreakdown(props.payments, isRestaurantBill(props)) && (
               <div className="text-xs text-slate-600 pl-2">
                 {props.payments.map((p, i) => (
-                  <span key={i} className="mr-3">{p.mode}: {props.currencySymbol} {groupedAmount(Number(p.amount || 0), props.currencySymbol)}</span>
+                  <span key={i} className="mr-3">{billPaymentLabel(p.mode, isRestaurantBill(props))}: {props.currencySymbol} {groupedAmount(Number(p.amount || 0), props.currencySymbol)}</span>
                 ))}
               </div>
             )}

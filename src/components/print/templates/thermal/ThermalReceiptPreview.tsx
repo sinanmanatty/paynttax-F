@@ -18,6 +18,12 @@ import {
   taxSummaryLabel,
 } from "../../../../utils/printTaxSummaryLabel";
 import { currencyCode, numberLocale } from "../../../../utils/currency";
+import {
+  billPaymentLabel,
+  isRestaurantBill,
+  restaurantExtraRows,
+  showPaymentBreakdown,
+} from "../../../../utils/restaurantBillRows";
 import { currencyDecimals, moneyDigits } from "../../../../utils/money";
 
 export function formatAmount(
@@ -341,6 +347,7 @@ function ThermalReceipt({
           {printData?.tableName && detail(translate("TABLE"), printData.tableName)}
           {printData?.tokenNumber && detail(translate("TOKEN"), printData.tokenNumber)}
           {printData?.deliveryAddress && detail(translate("ADDRESS"), printData.deliveryAddress)}
+          {printData && restaurantExtraRows(printData).map((r) => detail(translate(r.label.toUpperCase()), r.value, r.key))}
           {salesman && detail(translate("SALESMAN"), salesman)}
           {(settings.thermalShowCustomer || showAll) &&
             detail(
@@ -514,9 +521,13 @@ function ThermalReceipt({
 
         {(settings.thermalShowPaymode || showAll) && (
           <div data-thermal-part="payments" className="mt-1.5">
-            {detail(translate("PAYMODE"), printData?.paymentMode || "DETAILS.PAYMODE")}
-            {Array.isArray(printData?.payments) && printData.payments.length > 1 &&
-              printData.payments.map((p, idx) => row(p.mode, plain(p.amount), `${p.mode}-${idx}`))}
+            {detail(
+              translate("PAYMODE"),
+              billPaymentLabel(printData?.paymentMode, isRestaurantBill(printData ?? {})) || "DETAILS.PAYMODE",
+            )}
+            {Array.isArray(printData?.payments) && showPaymentBreakdown(printData.payments, isRestaurantBill(printData ?? {})) &&
+              printData.payments.map((p, idx) =>
+                row(billPaymentLabel(p.mode, isRestaurantBill(printData ?? {})), plain(p.amount), `${p.mode}-${idx}`))}
           </div>
         )}
 

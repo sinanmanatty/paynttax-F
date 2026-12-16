@@ -2,6 +2,7 @@ import { finalTotalLabel } from "../../../../utils/printTotalLabel";
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
+import { billPaymentLabel, isRestaurantBill, showPaymentBreakdown } from "../../../../utils/restaurantBillRows";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
@@ -48,11 +49,11 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
 
         <div className="border border-gray-300 p-3">
           <h3 className="font-bold">{props.detailsTitle ?? "Invoice Details"}</h3>
-          {props.paymentMode && <p>Payment Mode: {props.paymentMode}</p>}
-          {Array.isArray(props.payments) && props.payments.length > 1 && (
+          {props.paymentMode && <p>Payment Mode: {billPaymentLabel(props.paymentMode, isRestaurantBill(props))}</p>}
+          {props.payments && showPaymentBreakdown(props.payments, isRestaurantBill(props)) && (
             <div className="text-xs text-slate-600 pl-2">
               {props.payments.map((p, i) => (
-                <span key={i} className="mr-3">{p.mode}: {props.currencySymbol} {groupedAmount(Number(p.amount || 0), props.currencySymbol)}</span>
+                <span key={i} className="mr-3">{billPaymentLabel(p.mode, isRestaurantBill(props))}: {props.currencySymbol} {groupedAmount(Number(p.amount || 0), props.currencySymbol)}</span>
               ))}
             </div>
           )}

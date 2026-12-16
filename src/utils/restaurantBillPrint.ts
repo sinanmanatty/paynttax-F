@@ -33,6 +33,10 @@ export type RestaurantLiveMeta = {
   tokenNumber?: string | null;
   coverCount?: number | null;
   deliveryAddress?: string | null;
+  aggregatorPlatform?: string | null;
+  platformOrderId?: string | null;
+  driverName?: string | null;
+  isCod?: boolean | null;
 };
 
 const MODE_LABELS: RestaurantOrderModeLabel[] = ["Dine In", "Takeaway", "Delivery", "Online"];
@@ -127,6 +131,10 @@ export async function buildRestaurantBillPrintSnapshot(
   const deliveryAddress = text(meta?.delivery_address) || text(live?.deliveryAddress);
   const tokenNumber = text(meta?.token_number) || text(live?.tokenNumber);
   const coverCount = meta?.cover_count ?? live?.coverCount;
+  const platformName = text(meta?.aggregator_platform) || text(live?.aggregatorPlatform);
+  const platformOrderId = text(meta?.platform_order_id) || text(live?.platformOrderId);
+  const driverName = text(meta?.driver_name) || text(live?.driverName);
+  const isCod = (meta?.is_cod ?? live?.isCod) === true;
 
   return {
     ...base,
@@ -139,5 +147,9 @@ export async function buildRestaurantBillPrintSnapshot(
     tokenNumber: mode === "Takeaway" ? tokenNumber || undefined : undefined,
     coverCount: isDineIn && coverCount != null && Number(coverCount) > 0 ? Number(coverCount) : undefined,
     deliveryAddress: mode === "Delivery" ? deliveryAddress || undefined : undefined,
+    platformName: mode === "Online" ? platformName || undefined : undefined,
+    platformOrderId: mode === "Online" ? platformOrderId || undefined : undefined,
+    driverName: mode === "Delivery" ? driverName || undefined : undefined,
+    isCod: mode === "Delivery" && isCod ? true : undefined,
   };
 }

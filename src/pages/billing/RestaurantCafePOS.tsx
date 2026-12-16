@@ -1627,6 +1627,10 @@ export default function RestaurantCafePOS() {
             tokenNumber: orderMeta.tokenNumber || null,
             coverCount: orderMeta.coverCount ?? null,
             deliveryAddress: orderMeta.deliveryAddress || null,
+            aggregatorPlatform: orderMeta.aggregatorPlatform || null,
+            platformOrderId: orderMeta.platformOrderId || null,
+            driverName: orderMeta.driverName || null,
+            isCod: orderMeta.isCod ?? null,
           },
         });
       }

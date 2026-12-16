@@ -100,6 +100,10 @@ export type InvoiceTemplateProps = {
   tokenNumber?: string;
   coverCount?: number;
   deliveryAddress?: string;
+  platformName?: string;
+  platformOrderId?: string;
+  driverName?: string;
+  isCod?: boolean;
   bankDetails?: {
     bankName?: string;
     accountName?: string;
