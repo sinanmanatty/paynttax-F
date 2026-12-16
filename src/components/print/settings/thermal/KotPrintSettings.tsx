@@ -137,7 +137,7 @@ export default function KotPrintSettings({ search = "" }: { search?: string }) {
 
         <PrintSettingsCard title="Preview">
           <div className="overflow-x-auto bg-slate-100 p-3" aria-label="Kitchen ticket preview">
-            <style>{kotCss(cfg)}</style>
+            <style>{kotCss(cfg)}{" .kot-page + .kot-page { border-top: 2px dashed #94a3b8; margin-top: 8px; padding-top: 8px; }"}</style>
             <div className="mx-auto bg-white px-[1.5mm] text-black shadow-md"
               style={{ width: `${Math.round((cfg.printable_mm / 25.4) * 96)}px`, fontFamily: "Arial, Helvetica, sans-serif", fontSize: 12 }}
               dangerouslySetInnerHTML={{ __html: previewHtml }} />

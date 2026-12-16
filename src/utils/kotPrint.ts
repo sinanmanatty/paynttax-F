@@ -99,6 +99,7 @@ export const kotCss = (cfg: KotPrintConfig) => `
   .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: ${KOT_FONT_PX[cfg.font_size].row}px; }
   .kot .name { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; font-weight: 800; line-height: 1.25; }
   .kot .note { font-size: ${KOT_FONT_PX[cfg.font_size].row}px; font-weight: 500; padding-left: 4mm; font-style: italic; }
+  .kot .kotno { font-size: ${KOT_FONT_PX[cfg.font_size].row + 2}px; font-weight: 800; white-space: nowrap; }
   .kot .big { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
   .kot .tag { border: 2px solid #000; text-align: center; font-weight: 800; padding: 0.6mm 1mm; margin: 1mm 0; font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
   .kot hr { border-top: 1px dashed #000; margin: 1.5mm 0; }
@@ -131,7 +132,7 @@ function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | 
   return `<div class="kot">
     <div class="c b">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
     <div class="c">${escapeHtml(cfg.title)}</div><hr class="solid"/>
-    <div class="b big">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
+    <div class="kotno">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
     ${station ? `<div class="b big">Station: ${escapeHtml(station)}</div>` : ""}
     ${kot.mode_tag ? `<div class="tag">${escapeHtml(kot.mode_tag)}</div>` : ""}
     ${table ? `<div class="b big">Table: ${escapeHtml(table)}</div>` : ""}
