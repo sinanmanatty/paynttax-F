@@ -39,6 +39,29 @@ export type RestaurantLiveMeta = {
   isCod?: boolean | null;
 };
 
+/** Bank id -> the Payment Mode cashiers know it by (GPay, PhonePe, Bank). Built from Settings > Payment Modes. */
+export type PayModeNames = Record<number, string>;
+
+type BillPayment = { mode: string; amount: number; bank_id?: number | null };
+
+/**
+ * A bank payment prints as the Payment Mode it was taken with (GPay, PhonePe...) instead of a bare "BANK". The mode is
+ * not stored on the invoice, only its bank, so the name is found through the bank; an unknown bank keeps "BANK".
+ */
+export function relabelBankPayments<T extends BillPayment>(
+  payments: T[] | undefined,
+  invoiceBankId: number | null | undefined,
+  names: PayModeNames | undefined,
+): T[] | undefined {
+  if (!payments || !names) return payments;
+  return payments.map((p) => {
+    if (String(p.mode).trim().toUpperCase() !== "BANK") return p;
+    const id = p.bank_id ?? invoiceBankId;
+    const name = id != null ? names[id] : undefined;
+    return name ? { ...p, mode: name } : p;
+  });
+}
+
 const MODE_LABELS: RestaurantOrderModeLabel[] = ["Dine In", "Takeaway", "Delivery", "Online"];
 
 function text(value: unknown): string {
@@ -103,6 +126,7 @@ export async function buildRestaurantBillPrintSnapshot(
   full: RestaurantInvoice,
   banks: PrintableBanks,
   live?: RestaurantLiveMeta,
+  modeNames?: PayModeNames,
 ) {
   const base = await buildSavedInvoicePrintSnapshotWithoutParty(full, banks);
   const needsKot = !live?.tableName || !full.order_meta_json;
@@ -139,6 +163,7 @@ export async function buildRestaurantBillPrintSnapshot(
   return {
     ...base,
     items,
+    payments: relabelBankPayments(base.payments, full.bank_id, modeNames),
     customerPhone: base.customerPhone || text(meta?.customer_phone),
     // A4 "Bill To" prints customerAddress; thermal prints deliveryAddress.
     customerAddress: mode === "Delivery" ? deliveryAddress : base.customerAddress,

@@ -242,4 +242,8 @@ export function buildRestaurantBillHtml(data: Data, blocks: LayoutBlock[], opts:
 
 /** Extra rules for the bill's own parts, on top of the shared slip CSS. */
 export const RESTAURANT_BILL_CSS = `
+      /* Narrow paper: "Order Type" and "GRAND TOTAL" stay on one line instead of wrapping under their value. */
+      .slip .kv > span:first-child { flex: 0 0 auto; white-space: nowrap; }
+      .slip .amt > span:first-child { white-space: nowrap; }
+      .slip .amt.big { font-size: 1.15em; }
       .slip table.bill .sub { font-size: 0.8em; font-weight: 600; }`;

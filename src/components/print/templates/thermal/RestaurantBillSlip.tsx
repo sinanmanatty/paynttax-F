@@ -17,7 +17,7 @@ export function restaurantSlipPaper(settings: Pick<PrintSettings, "thermalReceip
 }
 
 export default function RestaurantBillSlip({ printData, settings }: { printData: Partial<InvoiceTemplateProps>; settings: PrintSettings }) {
-  const blocks = resolveRestaurantBillBlocks(settings);
+  const blocks = resolveRestaurantBillBlocks(settings, (printData as { orderTypeLabel?: string }).orderTypeLabel);
   const paper = restaurantSlipPaper(settings);
   const html = buildRestaurantBillHtml(printData, blocks, { logo: settings.thermalLogo, footer: settings.thermalFooterText });
   return (

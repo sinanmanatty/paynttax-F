@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePrintSettings } from "../context/PrintSettingsContext";
 import { getKitchens } from "../services/creations/kotMasterService";
 import { resolveDeliverySlip } from "../utils/deliveryLayout";
+import { fetchCompanyProfile } from "../utils/printCompanyProfile";
 import { printDeliverySlip, printKotTicket, type DeliverySlipData, type KotPrintData } from "../utils/kotPrint";
 import { resolveKotPrint } from "../utils/kotPrintProfile";
 
@@ -24,7 +25,23 @@ export function stationNames(rows: unknown): Record<number, string> {
  */
 export function useKotPrint(stations?: Record<number, string>) {
   const { settings } = usePrintSettings();
-  const cfg = useMemo(() => resolveKotPrint(settings), [settings]);
+  // The ticket and slip header is the company's own name unless the shop typed a header in Print Settings.
+  const [companyName, setCompanyName] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    fetchCompanyProfile()
+      .then((p) => {
+        if (!cancelled) setCompanyName(p.companyName || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const cfg = useMemo(() => {
+    const base = resolveKotPrint(settings);
+    return base.company_name ? base : { ...base, company_name: companyName };
+  }, [settings, companyName]);
   const [loaded, setLoaded] = useState<Record<number, string>>({});
 
   useEffect(() => {
@@ -45,7 +62,10 @@ export function useKotPrint(stations?: Record<number, string>) {
 
   const names = stations ?? loaded;
   const printKot = useCallback((kot: KotPrintData) => printKotTicket(kot, cfg, names), [cfg, names]);
-  const slipCfg = useMemo(() => resolveDeliverySlip(settings), [settings]);
+  const slipCfg = useMemo(() => {
+    const base = resolveDeliverySlip(settings);
+    return base.company_name ? base : { ...base, company_name: companyName };
+  }, [settings, companyName]);
   /** The rider's slip, with the shop's delivery-slip layout. */
   const printDelivery = useCallback((data: DeliverySlipData) => printDeliverySlip(data, slipCfg), [slipCfg]);
   return { printKot, printDelivery, config: cfg };

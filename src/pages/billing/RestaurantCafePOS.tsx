@@ -1279,7 +1279,6 @@ export default function RestaurantCafePOS() {
   // live rather than waiting on a settled Invoice, since the cashier may
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
-    const { totals } = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount);
     void printDelivery({
       kot_no: lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
@@ -1295,10 +1294,11 @@ export default function RestaurantCafePOS() {
       // there's no aggregator API integration here to check payment status,
       // so this only ever reflects the real Delivery COD choice.
       is_cod: orderMeta.isCod,
-      grand_total: totals.grand_total,
+      // What the rider collects is the rounded payable amount, the same figure as the bill's grand total.
+      grand_total: cartPayable,
       item_count: cart.filter((l) => !l.isFeeLine).length,
     });
-  }, [cart, pricingCart, orderMeta, lastKot, buildKotModeTag, printDelivery]);
+  }, [cart, orderMeta, lastKot, buildKotModeTag, printDelivery, cartPayable]);
 
   const sendToKot = useCallback(
     async (silent = false) => {
@@ -1469,6 +1469,11 @@ export default function RestaurantCafePOS() {
   const [billToPrint, setBillToPrint] = useState<{ invoice: RestaurantInvoice; live: RestaurantLiveMeta } | null>(null);
   const [billHistoryOpen, setBillHistoryOpen] = useState(false);
 
+  // Bank id -> Payment Mode name, so a bank bill prints GPay / PhonePe / Bank instead of a bare "BANK".
+  const payModeNames = useMemo(
+    () => Object.fromEntries(payModes.map((m) => [m.bank_id, m.name])) as Record<number, string>,
+    [payModes],
+  );
   const handlePrintBill = useCallback(
     async (mode: PrintMode) => {
       const target = billToPrint;
@@ -1476,7 +1481,7 @@ export default function RestaurantCafePOS() {
       if (!target) return;
       try {
         openPrintForm("invoice", {
-          ...(await buildRestaurantBillPrintSnapshot(target.invoice, banks, target.live)),
+          ...(await buildRestaurantBillPrintSnapshot(target.invoice, banks, target.live, payModeNames)),
           _printMode: mode,
         });
       } catch (err) {
@@ -1484,7 +1489,7 @@ export default function RestaurantCafePOS() {
         toast.error("Invoice saved, but the print preview failed to load");
       }
     },
-    [billToPrint, banks, openPrintForm],
+    [billToPrint, banks, openPrintForm, payModeNames],
   );
 
   const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false) => {
@@ -2424,12 +2429,13 @@ export default function RestaurantCafePOS() {
         open={Boolean(billToPrint)}
         onClose={() => setBillToPrint(null)}
         onSelect={handlePrintBill}
+        forceMode="thermal"
       />
 
       <InvoiceHistoryModal
         open={billHistoryOpen}
         onClose={() => setBillHistoryOpen(false)}
-        buildSnapshot={buildRestaurantBillPrintSnapshot}
+        buildSnapshot={(invoice, banks) => buildRestaurantBillPrintSnapshot(invoice, banks, undefined, payModeNames)}
         invoiceFilter={isRestaurantInvoice}
       />
 

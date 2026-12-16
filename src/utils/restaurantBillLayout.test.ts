@@ -40,3 +40,16 @@ describe("restaurantBillLayoutName", () => {
     expect(restaurantBillLayoutName({ restaurantBillLayout: "custom", restaurantBillTemplateId: "x", restaurantBillTemplates: [own] })).toBe(def);
   });
 });
+
+describe("order type picks the default layout", () => {
+  const types = (o?: string) => resolveRestaurantBillBlocks({}, o).map((b) => b.type);
+  it("Takeaway shows the big token, Delivery and Online the address block, Dine In the plain bill", () => {
+    expect(types("Takeaway")).toContain("token_big");
+    expect(types("Delivery")).toContain("delivery_address");
+    expect(types("Online")).toContain("delivery_address");
+    expect(types("Dine In")).toEqual(dineIn());
+  });
+  it("a layout the shop chose still wins over the order type", () => {
+    expect(resolveRestaurantBillBlocks({ restaurantBillLayout: "compact" }, "Takeaway").map((b) => b.type)).not.toContain("token_big");
+  });
+});
