@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Printer, Receipt, Grid3x3, ChefHat } from "lucide-react";
+import { Search, Printer, Receipt, Grid3x3, ChefHat, UtensilsCrossed } from "lucide-react";
 
 import {
   usePrintSettings,
@@ -13,6 +13,7 @@ import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import TokenPrintSettings from "../thermal/TokenPrintSettings";
 import KotPrintSettings from "../thermal/KotPrintSettings";
+import RestaurantBillSettings from "../thermal/RestaurantBillSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
 import { useAuthStore } from "../../../../store/authStore";
 
@@ -26,7 +27,16 @@ const KOT_TAB = {
   sectionLabel: "KITCHEN TICKET (KOT)",
   sectionDescription: "The slip the kitchen cooks from. The customer bill is under Thermal Print.",
 };
-type ViewTab = PrintMode | "kot";
+// Likewise the restaurant / cafe customer bill: its own view, with its own layouts, apart from the retail receipt.
+const BILL_TAB = {
+  value: "restaurant_bill" as const,
+  icon: UtensilsCrossed,
+  title: "Restaurant Bill",
+  description: "Customer bill layouts",
+  sectionLabel: "RESTAURANT BILL",
+  sectionDescription: "The customer bill for dine-in, takeaway, delivery and online orders. The kitchen slip is under Kitchen Ticket.",
+};
+type ViewTab = PrintMode | "kot" | "restaurant_bill";
 
 const MODES = [
   {
@@ -83,8 +93,8 @@ export default function PrintSettingsPanel() {
     }
   }, [settings.printMode]);
 
-  const shownTab: ViewTab = activeTab === "kot" && !hasKitchen ? settings.printMode : activeTab;
-  const foundMode = shownTab === "kot" ? KOT_TAB : MODES.find((mode) => mode.value === shownTab) ?? MODES[1];
+  const shownTab: ViewTab = (activeTab === "kot" || activeTab === "restaurant_bill") && !hasKitchen ? settings.printMode : activeTab;
+  const foundMode = shownTab === "kot" ? KOT_TAB : shownTab === "restaurant_bill" ? BILL_TAB : MODES.find((mode) => mode.value === shownTab) ?? MODES[1];
   const activeMode = isLaundry && foundMode.value === "thermal"
     ? { ...foundMode, sectionLabel: "LAUNDRY RECEIPT AND BAG COPY", sectionDescription: "Customer receipt, bag copy and payment receipt for laundry orders" }
     : foundMode;
@@ -148,6 +158,17 @@ export default function PrintSettingsPanel() {
         ))}
         {hasKitchen && (
           <PrintModeCard
+            icon={BILL_TAB.icon}
+            title={BILL_TAB.title}
+            description={BILL_TAB.description}
+            selected={activeTab === "restaurant_bill"}
+            isDefault={false}
+            hideDefault
+            onSelect={() => handleSelectTab("restaurant_bill")}
+          />
+        )}
+        {hasKitchen && (
+          <PrintModeCard
             icon={KOT_TAB.icon}
             title={KOT_TAB.title}
             description={KOT_TAB.description}
@@ -159,7 +180,7 @@ export default function PrintSettingsPanel() {
         )}
       </div>
 
-      {shownTab !== "kot" && (
+      {shownTab !== "kot" && shownTab !== "restaurant_bill" && (
       <PrintSettingsCard
         title="Printer Selection"
         description="Applies to Print buttons on report and history rows"
@@ -197,6 +218,7 @@ export default function PrintSettingsPanel() {
         {shownTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
         {shownTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
         {shownTab === "kot" && <KotPrintSettings search={search} />}
+        {shownTab === "restaurant_bill" && <RestaurantBillSettings search={search} />}
         {shownTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}

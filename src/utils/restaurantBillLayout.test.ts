@@ -30,3 +30,14 @@ describe("usesRestaurantBillLayout", () => {
     expect(usesRestaurantBillLayout({ restaurantBillLayout: "dine_in" }, undefined)).toBe(false);
   });
 });
+
+import { CLASSIC_BILL_LABEL, restaurantBillLayoutName } from "./restaurantBillLayout";
+
+describe("restaurantBillLayoutName", () => {
+  it("names classic, a preset and an own layout; a missing own layout reads as classic", () => {
+    expect(restaurantBillLayoutName(undefined)).toBe(CLASSIC_BILL_LABEL);
+    expect(restaurantBillLayoutName({ restaurantBillLayout: "counter" })).toBe("Counter bill");
+    expect(restaurantBillLayoutName({ restaurantBillLayout: "custom", restaurantBillTemplateId: "r1", restaurantBillTemplates: [own] })).toBe("Mine");
+    expect(restaurantBillLayoutName({ restaurantBillLayout: "custom", restaurantBillTemplateId: "x", restaurantBillTemplates: [own] })).toBe(CLASSIC_BILL_LABEL);
+  });
+});

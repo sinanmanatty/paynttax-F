@@ -124,7 +124,7 @@ export function splitFields(slip: SlipKind, blocks: LayoutBlock[]): LayoutBlock[
 export const kindLabel = (kinds: BlockKind[], type: string) => kinds.find((k) => k.type === type)?.label || type;
 
 /** Preview width at true paper scale (96 CSS px per inch). */
-export const previewWidthPx = (cfg: TokenPrintConfig) => Math.round((cfg.printable_mm / 25.4) * 96);
+export const previewWidthPx = (cfg: Pick<TokenPrintConfig, "printable_mm">) => Math.round((cfg.printable_mm / 25.4) * 96);
 
 export const newTemplateId = () => `lt-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 

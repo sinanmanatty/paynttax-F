@@ -27,3 +27,15 @@ export function usesRestaurantBillLayout(
 ): boolean {
   return Boolean(data?.orderTypeLabel) && resolveRestaurantBillBlocks(saved) !== null;
 }
+
+export const CLASSIC_BILL_LABEL = "Classic (shared thermal receipt)";
+
+/** Name of the layout a restaurant bill prints with, for the settings rows. */
+export function restaurantBillLayoutName(saved: Saved | null | undefined): string {
+  const layout = saved?.restaurantBillLayout;
+  if (!layout || layout === "classic") return CLASSIC_BILL_LABEL;
+  if (layout === "custom") {
+    return cleanRestaurantTemplates(saved?.restaurantBillTemplates).find((t) => t.id === saved?.restaurantBillTemplateId)?.name ?? CLASSIC_BILL_LABEL;
+  }
+  return RESTAURANT_PRESETS.find((p) => p.value === layout)?.label ?? CLASSIC_BILL_LABEL;
+}

@@ -193,6 +193,7 @@ import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
 import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
 import LaundryTemplatesPage from "../pages/settings/print/LaundryTemplatesPage";
 import LaundryDesignerPage from "../pages/settings/print/LaundryDesignerPage";
+import RestaurantTemplatesPage from "../pages/settings/print/RestaurantTemplatesPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
 import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
@@ -1513,6 +1514,18 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <ThermalDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/restaurant-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <RestaurantTemplatesPage />
           </ProtectedRoute>
         }
       />
