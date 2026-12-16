@@ -174,6 +174,14 @@ describe("payload builders", () => {
     });
   });
 
+  it("bills as the default employee when no waiter is picked, and the waiter wins when one is", () => {
+    const noWaiter = { ...orderMeta, waiterId: null } as any;
+    const args = { ...common, expectedVersion: 1, kotItems: [] };
+    expect(buildV2SettlePayload({ ...args, orderMeta: noWaiter, defaultEmployeeId: 3 }).employee_id).toBe(3);
+    expect(buildV2SettlePayload({ ...args, orderMeta: noWaiter }).employee_id).toBeUndefined();
+    expect(buildV2SettlePayload({ ...args, defaultEmployeeId: 3 }).employee_id).toBe(8);
+  });
+
   it("V2 payload omits empty fields, bank on non-bank, source_ids without KOTs", () => {
     const p = buildV2SettlePayload({
       ...common, orderMeta: { activeKotIds: [], discountAmount: 0, customerPhone: "" } as any,

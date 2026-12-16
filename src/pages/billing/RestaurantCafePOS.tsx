@@ -38,7 +38,7 @@ import {
 } from "../../services/billing/restaurantMenuService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getAllCustomers } from "../../services/creations/customerService";
-import { getEmployees } from "../../services/creations/employeeService";
+import { getEmployeeSelection, getEmployees } from "../../services/creations/employeeService";
 import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
@@ -487,6 +487,13 @@ export default function RestaurantCafePOS() {
   // Was removed entirely the same day for NewOrderModal's now-gone Waiter
   // select -- that removal stands, this is a separate, narrower use.
   const [employees, setEmployees] = useState<DriverOption[]>([]);
+  // The employee this account bills as by default: a bill needs one even when no waiter is picked.
+  const [defaultEmployeeId, setDefaultEmployeeId] = useState<number | null>(null);
+  useEffect(() => {
+    getEmployeeSelection()
+      .then((res) => setDefaultEmployeeId(Number(res.data?.data?.employee_id) || null))
+      .catch(() => setDefaultEmployeeId(null));
+  }, []);
   // Packaging/Delivery fee rates -- fetched from /pos-settings
   // (Option 3, 2026-09-02); config/posFees.ts constants are now only
   // the fallback used before this fetch resolves / if it fails.
@@ -1548,6 +1555,7 @@ export default function RestaurantCafePOS() {
         billedKotItems = billed.items;
         const settlePayload: PosOrderSettle = buildV2SettlePayload({
           orderMeta,
+          defaultEmployeeId,
           paymentMode,
           bankId,
           shiftId: currentShift?.id,
@@ -1576,6 +1584,7 @@ export default function RestaurantCafePOS() {
         const items: InvoiceItemCreate[] = buildLegacyInvoiceItems(latestCart);
         const payload: InvoiceCreate = buildLegacyInvoicePayload({
           orderMeta,
+          defaultEmployeeId,
           paymentMode,
           bankId,
           shiftId: currentShift?.id,
@@ -1682,6 +1691,7 @@ export default function RestaurantCafePOS() {
     canSettleBill,
     settling,
     orderMeta,
+    defaultEmployeeId,
     cart,
     itemStatusById,
     cartSubtotal,

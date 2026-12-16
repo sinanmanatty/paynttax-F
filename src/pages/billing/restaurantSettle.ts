@@ -114,6 +114,8 @@ export function buildBilledKotItems(
 
 type PaymentFields = {
   orderMeta: OrderMeta;
+  /** The account's own default employee: the bill is attributed to it when no waiter is picked (the server requires one). */
+  defaultEmployeeId?: number | null;
   paymentMode: PayMode;
   bankId: number | null;
   shiftId?: number | null;
@@ -130,7 +132,7 @@ function commonBillFields(p: PaymentFields) {
     customer_id: orderMeta.customerId ?? undefined,
     customer_name: orderMeta.customerName ?? undefined,
     phone: orderMeta.customerPhone || undefined,
-    employee_id: orderMeta.waiterId ?? undefined,
+    employee_id: orderMeta.waiterId ?? p.defaultEmployeeId ?? undefined,
     discount_amount: orderMeta.discountAmount || undefined,
     auto_round_off: true as const,
     payment_method: p.paymentMode,
