@@ -78,4 +78,30 @@ describe("buildKotTicketsHtml", () => {
     expect(pages(html)).toBe(1);
     expect(html).toContain("No items");
   });
+
+  it("puts the quantity first on every item line, with a unit other than Nos", () => {
+    const html = buildKotTicketsHtml({ ...kot, items: [{ product_name: "Tikka", qty: 2, unit: "Nos" }, { product_name: "Rice", qty: 1.5, unit: "Kg" }] }, DEFAULT_KOT_PRINT);
+    expect(html).toContain("2 x</b> Tikka");
+    expect(html).toContain("1.50 Kg x</b> Rice");
+  });
+
+  it("uses the custom title", () => {
+    const html = buildKotTicketsHtml(kot, { ...DEFAULT_KOT_PRINT, title: "ORDER SLIP" }, stations);
+    expect(html).toContain("ORDER SLIP");
+    expect(html).not.toContain("KITCHEN ORDER TICKET");
+  });
+
+  it("leaves out the lines the shop turned off but never the KOT number, table, station or items", () => {
+    const full: KotPrintData = { ...kot, order_type_name: "Dine In", customer_name: "Ravi", waiter_name: "Anil", narration: "no onion",
+      items: [{ product_name: "Tikka", qty: 2, kitchen_id: 1, specification: "spicy" }] };
+    const on = buildKotTicketsHtml(full, DEFAULT_KOT_PRINT, stations);
+    for (const text of ["Dine In", "Ravi", "Anil", "spicy", "no onion", "Printed at"]) expect(on).toContain(text);
+    const off = buildKotTicketsHtml(full, { ...DEFAULT_KOT_PRINT, show_order_type: false, show_customer: false, show_waiter: false, show_notes: false, show_printed_at: false }, stations);
+    for (const text of ["Dine In", "Ravi", "Anil", "spicy", "no onion", "Printed at"]) expect(off).not.toContain(text);
+    for (const text of ["KOT No: KOT-0007", "Table: T4", "Station: Grill", "Tikka"]) expect(off).toContain(text);
+  });
+
+  it("does not print a Cash Sale customer line when there is no customer", () => {
+    expect(buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, stations)).not.toContain("Customer:");
+  });
 });

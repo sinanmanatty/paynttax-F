@@ -77,4 +77,28 @@ describe("KotPrintSettings", () => {
     render(<KotPrintSettings search="kitchen" />);
     expect(screen.getByLabelText("Kitchen ticket settings")).toBeDefined();
   });
+
+  it("shows the content switches on by default and saves a switch turned off", () => {
+    render(<KotPrintSettings />);
+    const customer = screen.getByText("Customer name").closest("div")!.querySelector('[role="switch"]') as HTMLElement;
+    expect(customer.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(customer);
+    expect(updateSetting).toHaveBeenCalledWith("kotShowCustomer", false);
+  });
+
+  it("a saved off switch hides that line in the preview", () => {
+    settings = { ...settings, kotShowWaiter: false };
+    render(<KotPrintSettings />);
+    const text = screen.getByLabelText("Kitchen ticket preview").textContent ?? "";
+    expect(text).not.toContain("Waiter");
+    expect(text).toContain("Customer");
+  });
+
+  it("saves the ticket title and previews it", () => {
+    settings = { ...settings, kotTitle: "ORDER SLIP" };
+    render(<KotPrintSettings />);
+    expect(screen.getByLabelText("Kitchen ticket preview").textContent).toContain("ORDER SLIP");
+    fireEvent.change(screen.getByLabelText("KOT title"), { target: { value: "KOT" } });
+    expect(updateSetting).toHaveBeenCalledWith("kotTitle", "KOT");
+  });
 });

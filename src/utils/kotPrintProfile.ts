@@ -21,6 +21,13 @@ export type KotPrintConfig = {
   footer: string;
   /** Header of the ticket; empty falls back to the app name. */
   company_name: string;
+  /** Title line under the header. */
+  title: string;
+  show_order_type: boolean;
+  show_customer: boolean;
+  show_waiter: boolean;
+  show_notes: boolean;
+  show_printed_at: boolean;
 };
 
 export type SavedKotSettings = {
@@ -32,7 +39,15 @@ export type SavedKotSettings = {
   kotCopies?: string | number;
   kotFontSize?: string;
   kotFooterText?: string;
+  kotTitle?: string;
+  kotShowOrderType?: boolean;
+  kotShowCustomer?: boolean;
+  kotShowWaiter?: boolean;
+  kotShowNotes?: boolean;
+  kotShowPrintedAt?: boolean;
 };
+
+export const DEFAULT_KOT_TITLE = "KITCHEN ORDER TICKET";
 
 export const DEFAULT_KOT_PRINT: KotPrintConfig = {
   model: "same",
@@ -43,6 +58,12 @@ export const DEFAULT_KOT_PRINT: KotPrintConfig = {
   font_size: "normal",
   footer: "",
   company_name: "",
+  title: DEFAULT_KOT_TITLE,
+  show_order_type: true,
+  show_customer: true,
+  show_waiter: true,
+  show_notes: true,
+  show_printed_at: true,
 };
 
 /** Normalised KOT print config: an unsupported model / paper / width falls back to the nearest supported value. */
@@ -66,5 +87,11 @@ export function resolveKotPrint(saved: SavedKotSettings | null | undefined): Kot
     font_size: (["small", "normal", "large"].includes(String(s.kotFontSize)) ? s.kotFontSize : "normal") as TokenFontSize,
     footer: String(s.kotFooterText || "").trim().slice(0, 160),
     company_name: String(s.thermalHeaderText || "").trim(),
+    title: String(s.kotTitle || "").trim().slice(0, 40) || DEFAULT_KOT_TITLE,
+    show_order_type: s.kotShowOrderType !== false,
+    show_customer: s.kotShowCustomer !== false,
+    show_waiter: s.kotShowWaiter !== false,
+    show_notes: s.kotShowNotes !== false,
+    show_printed_at: s.kotShowPrintedAt !== false,
   };
 }

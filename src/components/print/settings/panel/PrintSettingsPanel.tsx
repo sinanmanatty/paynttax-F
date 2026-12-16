@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Printer, Receipt, Grid3x3 } from "lucide-react";
+import { Search, Printer, Receipt, Grid3x3, ChefHat } from "lucide-react";
 
 import {
   usePrintSettings,
@@ -16,6 +16,18 @@ import KotPrintSettings from "../thermal/KotPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
 import { useAuthStore } from "../../../../store/authStore";
 
+// The kitchen ticket is not a printer type of its own (it prints on the thermal printer); it is its own view
+// so the kitchen slip and the customer bill are never mixed on one page. View-only: never the default mode.
+const KOT_TAB = {
+  value: "kot" as const,
+  icon: ChefHat,
+  title: "Kitchen Ticket",
+  description: "KOT slip for the kitchen",
+  sectionLabel: "KITCHEN TICKET (KOT)",
+  sectionDescription: "The slip the kitchen cooks from. The customer bill is under Thermal Print.",
+};
+type ViewTab = PrintMode | "kot";
+
 const MODES = [
   {
     value: "regular" as const,
@@ -31,7 +43,7 @@ const MODES = [
     title: "Thermal Print",
     description: "Receipt printers",
     sectionLabel: "THERMAL PRINT (SALES / POS BILLS)",
-    sectionDescription: "Sales bill printer (POS / invoices). The laundry receipt and bag copy have their own section below.",
+    sectionDescription: "Sales bill printer (POS / invoices). The laundry receipt, bag copy and kitchen ticket have their own sections.",
   },
   {
     value: "dot_matrix" as const,
@@ -57,7 +69,7 @@ export default function PrintSettingsPanel() {
   // default print mode used for real printing elsewhere in the app):
   // merely looking at a mode's panel must never change or save the
   // default. Only handleSetDefault below does that.
-  const [activeTab, setActiveTab] = useState<PrintMode>(settings.printMode);
+  const [activeTab, setActiveTab] = useState<ViewTab>(settings.printMode);
   const userPickedTab = useRef(false);
 
   // Follow the persisted default until the user explicitly views a
@@ -71,12 +83,13 @@ export default function PrintSettingsPanel() {
     }
   }, [settings.printMode]);
 
-  const foundMode = MODES.find((mode) => mode.value === activeTab) ?? MODES[1];
+  const shownTab: ViewTab = activeTab === "kot" && !hasKitchen ? settings.printMode : activeTab;
+  const foundMode = shownTab === "kot" ? KOT_TAB : MODES.find((mode) => mode.value === shownTab) ?? MODES[1];
   const activeMode = isLaundry && foundMode.value === "thermal"
     ? { ...foundMode, sectionLabel: "LAUNDRY RECEIPT AND BAG COPY", sectionDescription: "Customer receipt, bag copy and payment receipt for laundry orders" }
     : foundMode;
 
-  const handleSelectTab = (mode: PrintMode) => {
+  const handleSelectTab = (mode: ViewTab) => {
     userPickedTab.current = true;
     setActiveTab(mode);
   };
@@ -133,8 +146,20 @@ export default function PrintSettingsPanel() {
             onSetDefault={() => handleSetDefault(mode.value)}
           />
         ))}
+        {hasKitchen && (
+          <PrintModeCard
+            icon={KOT_TAB.icon}
+            title={KOT_TAB.title}
+            description={KOT_TAB.description}
+            selected={activeTab === "kot"}
+            isDefault={false}
+            hideDefault
+            onSelect={() => handleSelectTab("kot")}
+          />
+        )}
       </div>
 
+      {shownTab !== "kot" && (
       <PrintSettingsCard
         title="Printer Selection"
         description="Applies to Print buttons on report and history rows"
@@ -156,6 +181,7 @@ export default function PrintSettingsPanel() {
           />
         </div>
       </PrintSettingsCard>
+      )}
 
       {/* 3. Active-type section heading + 4/5. grouped configuration
           cards for the selected mode. */}
@@ -167,11 +193,11 @@ export default function PrintSettingsPanel() {
           {activeMode.sectionDescription}
         </p>
 
-        {activeTab === "regular" && <RegularPrintSettings search={search} />}
-        {activeTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
-        {activeTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
-        {activeTab === "thermal" && hasKitchen && <KotPrintSettings search={search} />}
-        {activeTab === "dot_matrix" && (
+        {shownTab === "regular" && <RegularPrintSettings search={search} />}
+        {shownTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
+        {shownTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
+        {shownTab === "kot" && <KotPrintSettings search={search} />}
+        {shownTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}
       </div>

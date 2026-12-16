@@ -193,6 +193,12 @@ export type PrintSettings = {
   kotCopies: "1" | "2" | "3";
   kotFontSize: TokenFontSize;
   kotFooterText: string;
+  kotTitle: string;
+  kotShowOrderType: boolean;
+  kotShowCustomer: boolean;
+  kotShowWaiter: boolean;
+  kotShowNotes: boolean;
+  kotShowPrintedAt: boolean;
 };
 
 type PrintSettingsContextType = {
@@ -292,6 +298,12 @@ const defaultSettings: PrintSettings = {
   kotCopies: "1",
   kotFontSize: "normal",
   kotFooterText: "",
+  kotTitle: "KITCHEN ORDER TICKET",
+  kotShowOrderType: true,
+  kotShowCustomer: true,
+  kotShowWaiter: true,
+  kotShowNotes: true,
+  kotShowPrintedAt: true,
 };
 
 // Edits made before the tenant's settings have been loaded from the

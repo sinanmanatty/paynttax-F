@@ -37,4 +37,18 @@ describe("resolveKotPrint", () => {
     expect(r.company_name).toBe("Spice Hub");
     expect(r.footer).toHaveLength(160);
   });
+
+  it("shows every content line and the standard title unless the shop turns them off", () => {
+    expect(resolveKotPrint({})).toMatchObject({
+      title: "KITCHEN ORDER TICKET", show_order_type: true, show_customer: true, show_waiter: true, show_notes: true, show_printed_at: true,
+    });
+    const off = resolveKotPrint({ kotShowOrderType: false, kotShowCustomer: false, kotShowWaiter: false, kotShowNotes: false, kotShowPrintedAt: false });
+    expect(off).toMatchObject({ show_order_type: false, show_customer: false, show_waiter: false, show_notes: false, show_printed_at: false });
+  });
+
+  it("takes a custom title, trimmed and capped, and falls back to the standard one when blank", () => {
+    expect(resolveKotPrint({ kotTitle: "  KOT  " }).title).toBe("KOT");
+    expect(resolveKotPrint({ kotTitle: "x".repeat(80) }).title).toHaveLength(40);
+    expect(resolveKotPrint({ kotTitle: "   " }).title).toBe("KITCHEN ORDER TICKET");
+  });
 });

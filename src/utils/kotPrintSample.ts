@@ -7,7 +7,7 @@ export const SAMPLE_KOT: KotPrintData = {
   order_type_name: "Dine In",
   table_name: "T4",
   waiter_name: "Anil",
-  customer_name: "Cash Sale",
+  customer_name: "Ravi Kumar",
   items: [
     { product_name: "Chicken Tikka", qty: 2, unit: "Nos", kitchen_id: 1, specification: "less spicy" },
     { product_name: "Butter Naan", qty: 3, unit: "Nos", kitchen_id: 1 },

@@ -91,43 +91,55 @@ const KOT_FONT_PX = {
 } as const;
 
 export const kotCss = (cfg: KotPrintConfig) => `
-  .kot { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; }
+  .kot { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; font-weight: 500; }
   .kot .c { text-align: center; }
+  .kot .b { font-weight: 800; }
+  .kot .meta { font-size: ${KOT_FONT_PX[cfg.font_size].row}px; }
+  .kot .meta .k { font-weight: 500; }
   .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: ${KOT_FONT_PX[cfg.font_size].row}px; }
-  .kot .row > span:last-child { white-space: nowrap; }
+  .kot .name { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; font-weight: 800; line-height: 1.25; }
+  .kot .note { font-size: ${KOT_FONT_PX[cfg.font_size].row}px; font-weight: 500; padding-left: 4mm; font-style: italic; }
   .kot .big { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
+  .kot .tag { border: 2px solid #000; text-align: center; font-weight: 800; padding: 0.6mm 1mm; margin: 1mm 0; font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
+  .kot hr { border-top: 1px dashed #000; margin: 1.5mm 0; }
+  .kot hr.solid { border-top: 2px solid #000; }
   .kot-page { break-after: page; page-break-after: always; }
   .kot-page:last-child { break-after: auto; page-break-after: auto; }
 `;
 
 // One station's ticket. `station` null = items with no kitchen station (or a single-station KOT with none).
+// Layout follows kitchen-ticket practice: big KOT number and table up top, order details in a compact block,
+// then the items with the quantity first and the item name large so it can be read across the pass.
 function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | null, cfg: KotPrintConfig): string {
   const table = [kot.floor_name, kot.section_name, kot.table_name || kot.table_no].filter(Boolean).join(" / ");
   const waiter = kot.employee_name || kot.waiter_name || "";
   const note = [kot.packaging_note, kot.preparation_note || kot.narration].filter(Boolean).join(" | ");
-  const line = (text: string) => `<div>${escapeHtml(text)}</div>`;
-  const rows = items.map((item, index) => {
+  const line = (label: string, value: string) => `<div class="meta"><span class="k">${escapeHtml(label)}:</span> <b>${escapeHtml(value)}</b></div>`;
+  const rows = items.map((item) => {
     const extra = item.specification || item.preparation_note || item.preparation_message || item.note || "";
-    return `<div class="row b"><span>${index + 1}. ${escapeHtml(item.product_name || "Item")}</span><span>${escapeHtml(formatQty(item.qty) + (item.unit || ""))}</span></div>`
-      + (item.bundle_name ? line(`[Combo: ${item.bundle_name}]`) : "")
-      + (extra ? line(`Note: ${extra}`) : "");
+    const unit = item.unit && item.unit !== "Nos" ? ` ${item.unit}` : "";
+    return `<div class="name"><b>${escapeHtml(formatQty(item.qty) + unit)} x</b> ${escapeHtml(item.product_name || "Item")}</div>`
+      + (item.bundle_name ? `<div class="note">[Combo: ${escapeHtml(item.bundle_name)}]</div>` : "")
+      + (cfg.show_notes && extra ? `<div class="note">Note: ${escapeHtml(extra)}</div>` : "");
   }).join("");
+  const details = [
+    cfg.show_order_type && kot.order_type_name ? line("Order Type", kot.order_type_name) : "",
+    cfg.show_customer && kot.customer_name ? line("Customer", kot.customer_name) : "",
+    cfg.show_waiter && waiter ? line("Waiter", waiter) : "",
+    line("Date", formatDate(kot.kot_date)),
+  ].join("");
   return `<div class="kot">
-    <div class="c b big">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
-    <div class="c">KITCHEN ORDER TICKET</div><hr/>
+    <div class="c b">${escapeHtml(cfg.company_name || kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
+    <div class="c">${escapeHtml(cfg.title)}</div><hr class="solid"/>
     <div class="b big">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
     ${station ? `<div class="b big">Station: ${escapeHtml(station)}</div>` : ""}
-    ${line(`Date: ${formatDate(kot.kot_date)}`)}
-    ${line(`Status: ${String(kot.status || "new").replace(/_/g, " ").toUpperCase()}`)}
-    ${kot.mode_tag ? `<div class="c b big">${escapeHtml(kot.mode_tag)}</div>` : ""}<hr/>
-    ${kot.order_type_name ? line(`Order Type: ${kot.order_type_name}`) : ""}
+    ${kot.mode_tag ? `<div class="tag">${escapeHtml(kot.mode_tag)}</div>` : ""}
     ${table ? `<div class="b big">Table: ${escapeHtml(table)}</div>` : ""}
-    ${line(`Customer: ${kot.customer_name || "Cash Sale"}`)}
-    ${waiter ? line(`Waiter: ${waiter}`) : ""}<hr/>
-    ${rows || line("No items")}
-    ${note ? `<hr/>${line(`Note: ${note}`)}` : ""}<hr/>
-    ${cfg.footer ? `<div class="c">${escapeHtml(cfg.footer)}</div>` : ""}
-    <div class="c">Printed at ${escapeHtml(formatDate(new Date().toISOString()))}</div>
+    ${details}<hr class="solid"/>
+    ${rows || `<div class="meta">No items</div>`}
+    ${cfg.show_notes && note ? `<hr/><div class="meta">Note: <b>${escapeHtml(note)}</b></div>` : ""}<hr class="solid"/>
+    ${cfg.footer ? `<div class="c meta">${escapeHtml(cfg.footer)}</div>` : ""}
+    ${cfg.show_printed_at ? `<div class="c meta">Printed at ${escapeHtml(formatDate(new Date().toISOString()))}</div>` : ""}
   </div>`;
 }
 
