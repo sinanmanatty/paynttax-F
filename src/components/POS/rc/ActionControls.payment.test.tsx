@@ -67,10 +67,12 @@ describe("ActionControls kitchen and more menus", () => {
 });
 
 describe("ActionControls KOT blocked reason", () => {
-  it("explains why KOT is disabled", () => {
+  it("keeps the reason in the KOT button tooltip, with no warning text in the panel", () => {
     render(<ActionControls {...props({ canSendToKot: false, kotBlockedReason: "Pick a table to send to the kitchen" })} />);
-    expect(screen.getByTestId("kot-blocked-reason").textContent).toContain("Pick a table");
-    expect((screen.getByRole("button", { name: "KOT" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId("kot-blocked-reason")).toBeNull();
+    const kot = screen.getByRole("button", { name: "KOT" }) as HTMLButtonElement;
+    expect(kot.disabled).toBe(true);
+    expect(kot.title).toContain("Pick a table");
   });
   it("names the bank parts of a split in the chip", () => {
     render(<ActionControls {...props({
