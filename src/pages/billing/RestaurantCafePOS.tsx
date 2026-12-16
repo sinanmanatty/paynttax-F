@@ -38,6 +38,7 @@ import {
 } from "../../services/billing/restaurantMenuService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getAllCustomers } from "../../services/creations/customerService";
+import { getPaymentModes } from "../../services/creations/paymentModeService";
 import { getEmployeeSelection, getEmployees } from "../../services/creations/employeeService";
 import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
@@ -545,6 +546,10 @@ export default function RestaurantCafePOS() {
   // Due(Credit). No split-payment UI, no cash-tendered validation; just
   // enough for the cashier to record how this bill was paid.
   const [paymentMode, setPaymentMode] = useState<"CASH" | "BANK" | "CREDIT">("CASH");
+  // The company's active Payment Modes with a bank (Card, GPay, PhonePe...): each is a button in the payment row and
+  // settles into its own bank, so no bank dropdown. The invoice still carries BANK + that bank.
+  const [payModes, setPayModes] = useState<{ id: number; name: string; bank_id: number }[]>([]);
+  const [payModeId, setPayModeId] = useState<number | null>(null);
   const [banks, setBanks] = useState<{ id: number; name: string; is_primary: boolean; is_default: boolean }[]>([]);
   const [bankId, setBankId] = useState<number | null>(null);
   // Split-tender (2026-09-03): Cash + Card + Due combined on one bill.
@@ -1010,6 +1015,16 @@ export default function RestaurantCafePOS() {
         ),
       )
       .catch(() => setBanks([]));
+
+    getPaymentModes()
+      .then((res) =>
+        setPayModes(
+          extractRows(res)
+            .filter((m: any) => m.is_active && m.bank_id && !["CASH", "OTHER"].includes(String(m.mode_type).toUpperCase()))
+            .map((m: any) => ({ id: m.id, name: m.name, bank_id: m.bank_id })),
+        ),
+      )
+      .catch(() => setPayModes([]));
   }, []);
 
   // Card should always show a bank, not a blank "Default bank" placeholder
@@ -1034,6 +1049,7 @@ export default function RestaurantCafePOS() {
     if (!shouldResetPaymentSelection(prev, next)) return;
     setPaymentMode("CASH");
     setBankId(null);
+    setPayModeId(null);
     setSplitMode(false);
     setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
   }, [orderMeta.activeKotIds, orderMeta.tableId]);
@@ -1655,6 +1671,7 @@ export default function RestaurantCafePOS() {
       }
       setPaymentMode("CASH");
       setBankId(null);
+      setPayModeId(null);
       setSplitMode(false);
       setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
     } catch (err: unknown) {
@@ -2312,6 +2329,15 @@ export default function RestaurantCafePOS() {
             banks={banks}
             bankId={bankId}
             onBankChange={setBankId}
+            payModes={payModes}
+            payModeId={payModeId}
+            onPayModeSelect={(id) => {
+              const mode = payModes.find((m) => m.id === id);
+              if (!mode) return;
+              setPayModeId(id);
+              setBankId(mode.bank_id);
+              setPaymentMode("BANK");
+            }}
             splitMode={splitMode}
             splitAmounts={splitAmounts}
             onEditSplit={handleEditSplit}

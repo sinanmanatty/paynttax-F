@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
 import Select from "../../common/Select";
@@ -12,6 +14,8 @@ type BankOption = { id: number; name: string };
 // values so an input can sit empty instead of forcing "0".
 export type SplitAmounts = Record<PaymentMode, string>;
 
+export type PayModeOption = { id: number; name: string; bank_id: number };
+
 type Props = {
   activeRole: ActiveRole;
   canSendToKot: boolean;
@@ -23,6 +27,11 @@ type Props = {
   banks: BankOption[];
   bankId: number | null;
   onBankChange: (id: number | null) => void;
+  // The company's active Payment Modes (Settings > Payment Modes: Card, GPay, PhonePe...). Each is tied to its own bank, so
+  // picking one needs no bank dropdown. Empty: the old single "Card" button with a bank dropdown.
+  payModes?: PayModeOption[];
+  payModeId?: number | null;
+  onPayModeSelect?: (id: number) => void;
   // Split toggle button itself lives in CartPanel.tsx (same row as
   // Total, 2026-09-03) -- this component only reads the mode to decide
   // tabs vs. the split summary chip. Actual amount entry moved into
@@ -94,6 +103,9 @@ export default function ActionControls({
   banks,
   bankId,
   onBankChange,
+  payModes = [],
+  payModeId = null,
+  onPayModeSelect,
   splitMode,
   splitAmounts,
   onEditSplit,
@@ -112,6 +124,8 @@ export default function ActionControls({
   onCancelKot,
 }: Props) {
   const settleBlocked = Boolean(settlementUnavailableReason);
+  const [menu, setMenu] = useState<null | "kot" | "more">(null);
+  const useModes = payModes.length > 0 && Boolean(onPayModeSelect);
   // Waiter/Kitchen Staff structure (2026-09-01): a waiter punches orders
   // and sends them to the kitchen but never touches money -- Payment
   // Method and Settle Bill are cashier/admin-only actions (also enforced
@@ -157,33 +171,32 @@ export default function ActionControls({
         <div>
           {!splitMode && (
             <>
-              {/* Cash / Card / Due / Other -- one row. Other has no real
-                  channel behind it yet (deferred 2026-09-03, see project
-                  memory), shown disabled so the row reads complete without
-                  wiring a dead button live. */}
-              <div className="flex gap-2">
-                {MODE_TABS.map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => onPaymentModeChange(tab.key)}
-                    className={`h-11 flex-1 rounded-md text-xs font-bold uppercase tracking-wide transition active:scale-95 ${
-                      paymentMode === tab.key ? TAB_ACTIVE : TAB_INACTIVE
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  disabled
-                  title="Not set up yet"
-                  className="h-11 flex-1 cursor-not-allowed rounded-md border border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-400"
-                >
-                  Other
+              {/* Cash, then the company's Payment Modes (each with its own bank), then Due. With no modes set up: Cash,
+                  Card (bank dropdown below) and Due. */}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => onPaymentModeChange("CASH")}
+                  className={`h-10 min-w-[64px] flex-1 rounded-md text-xs font-bold uppercase tracking-wide transition active:scale-95 ${paymentMode === "CASH" ? TAB_ACTIVE : TAB_INACTIVE}`}>
+                  Cash
+                </button>
+                {useModes
+                  ? payModes.map((m) => (
+                    <button key={m.id} type="button" onClick={() => onPayModeSelect?.(m.id)}
+                      className={`h-10 min-w-[64px] flex-1 truncate rounded-md px-2 text-xs font-bold uppercase tracking-wide transition active:scale-95 ${paymentMode === "BANK" && payModeId === m.id ? TAB_ACTIVE : TAB_INACTIVE}`}>
+                      {m.name}
+                    </button>
+                  ))
+                  : (
+                    <button type="button" onClick={() => onPaymentModeChange("BANK")}
+                      className={`h-10 min-w-[64px] flex-1 rounded-md text-xs font-bold uppercase tracking-wide transition active:scale-95 ${paymentMode === "BANK" ? TAB_ACTIVE : TAB_INACTIVE}`}>
+                      Card
+                    </button>
+                  )}
+                <button type="button" onClick={() => onPaymentModeChange("CREDIT")}
+                  className={`h-10 min-w-[64px] flex-1 rounded-md text-xs font-bold uppercase tracking-wide transition active:scale-95 ${paymentMode === "CREDIT" ? TAB_ACTIVE : TAB_INACTIVE}`}>
+                  Due
                 </button>
               </div>
-              {paymentMode === "BANK" && (
+              {paymentMode === "BANK" && !useModes && (
                 <Select
                   value={bankId ?? ""}
                   onChange={(e) => onBankChange(e.target.value ? Number(e.target.value) : null)}
@@ -239,13 +252,14 @@ export default function ActionControls({
         </div>
       )}
       {!isWaiter && (
-        <div className="flex gap-1.5">
+        <div className="relative flex gap-1.5">
+          {menu && <div className="fixed inset-0 z-10" aria-hidden onClick={() => setMenu(null)} />}
           <button
             type="button"
             title={settlementUnavailableReason}
             onClick={onSettleBill}
             disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
-            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {settling ? "Saving…" : "Save"}
           </button>
@@ -254,45 +268,74 @@ export default function ActionControls({
             title={settlementUnavailableReason}
             onClick={onSettleBillAndPrint}
             disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
-            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Print
           </button>
-          <button
-            type="button"
-            disabled
-            title="Email delivery not set up yet -- needs a backend email/PDF endpoint"
-            className="h-11 flex-1 cursor-not-allowed rounded-md bg-slate-100 text-[10px] font-bold uppercase sm:text-[11px] text-slate-400"
-          >
-            EBill
-          </button>
           {kotVisible && (
-            <>
+            <div className="relative z-20 flex min-w-0 flex-[1.4]">
               <button
                 type="button"
                 onClick={onSendToKot}
                 disabled={!canSendToKot || sending}
-                className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#1565C0] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 min-w-0 flex-1 rounded-l-md px-0.5 bg-[#1565C0] text-[11px] font-bold uppercase text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? "Sending…" : "KOT"}
               </button>
               <button
                 type="button"
-                onClick={onSendToKotAndPrint}
+                aria-label="More KOT options"
+                aria-expanded={menu === "kot"}
+                onClick={() => setMenu(menu === "kot" ? null : "kot")}
                 disabled={!canSendToKot || sending}
-                className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#1565C0] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 w-8 shrink-0 rounded-r-md border-l border-white/40 bg-[#1565C0] text-white transition hover:bg-[#0d4e9e] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                KOT+Print
+                ▾
               </button>
-            </>
+              {menu === "kot" && (
+                <div className="absolute bottom-12 right-0 w-40 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
+                  <button type="button" onClick={() => { setMenu(null); onSendToKotAndPrint(); }}
+                    className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-slate-700 hover:bg-slate-100">
+                    KOT + Print
+                  </button>
+                </div>
+              )}
+            </div>
           )}
+          <div className="relative z-20">
+            <button
+              type="button"
+              aria-label="More actions"
+              aria-expanded={menu === "more"}
+              onClick={() => setMenu(menu === "more" ? null : "more")}
+              className="h-11 w-11 rounded-md border border-slate-300 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50"
+            >
+              ⋯
+            </button>
+            {menu === "more" && (
+              <div className="absolute bottom-12 right-0 w-44 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
+                <button type="button" onClick={() => { setMenu(null); onHold(); }} disabled={Boolean(holdUnavailableReason)} title={holdUnavailableReason}
+                  className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50">
+                  Hold
+                </button>
+                <button type="button" onClick={() => { setMenu(null); onDiscard(); }}
+                  className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-red-600 hover:bg-red-50">
+                  Discard
+                </button>
+                {canCancelKot && onCancelKot && (
+                  <button type="button" onClick={() => { setMenu(null); onCancelKot(); }}
+                    title="Cancel active kitchen order ticket (requires manager authorization)"
+                    className="h-9 w-full rounded px-2 text-start text-[12px] font-semibold text-red-700 hover:bg-red-50">
+                    Cancel KOT
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Discard / Hold -- small, secondary. Relabelled from a big CANCEL
-          block (2026-09-03). Discard's handler was fixed 2026-09-04 -- it
-          no longer calls cancel_kot on already-sent KOTs, see onDiscard's
-          doc comment above; Hold is unchanged. */}
+      {/* Discard's handler never calls cancel_kot on already-sent KOTs, see onDiscard's doc comment above. */}
       {holdUnavailableReason && (
         <div
           role="status"
@@ -302,36 +345,20 @@ export default function ActionControls({
           {holdUnavailableReason}
         </div>
       )}
-      <div className="flex justify-center gap-3">
-        <button
-          type="button"
-          onClick={onHold}
-          disabled={Boolean(holdUnavailableReason)}
-          title={holdUnavailableReason}
-          className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Hold
-        </button>
-        {!isWaiter && (
+      {/* A waiter has only Hold; the cashier's Hold, Discard and Cancel KOT sit in the More menu above. */}
+      {isWaiter && (
+        <div className="flex justify-center">
           <button
             type="button"
-            onClick={onDiscard}
-            className="h-11 rounded-md bg-[#DC2626] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#c11f1f] active:bg-[#a91b1b]"
+            onClick={onHold}
+            disabled={Boolean(holdUnavailableReason)}
+            title={holdUnavailableReason}
+            className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Discard
+            Hold
           </button>
-        )}
-        {!isWaiter && canCancelKot && onCancelKot && (
-          <button
-            type="button"
-            onClick={onCancelKot}
-            className="h-11 rounded-md border border-red-300 bg-red-50 px-4 text-[11px] font-bold uppercase text-red-700 transition hover:bg-red-100 active:bg-red-200"
-            title="Cancel active kitchen order ticket (requires manager authorization)"
-          >
-            Cancel KOT
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
