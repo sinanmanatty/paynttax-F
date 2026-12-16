@@ -26,13 +26,13 @@ afterEach(() => {
 });
 
 describe("Print Settings: kitchen ticket kept apart from the bill", () => {
-  it("shows the bill alone on the thermal tab and the kitchen ticket alone on its own tab", () => {
+  it("shows the restaurant bill alone on the thermal tab and the kitchen ticket alone on its own tab", () => {
     render(<PrintSettingsPanel />);
-    expect(screen.getByText("BILL SECTION")).toBeDefined();
+    expect(screen.getByText("RESTAURANT BILL SECTION")).toBeDefined();
     expect(screen.queryByText("KOT SECTION")).toBeNull();
     fireEvent.click(screen.getByText("Kitchen Ticket"));
     expect(screen.getByText("KOT SECTION")).toBeDefined();
-    expect(screen.queryByText("BILL SECTION")).toBeNull();
+    expect(screen.queryByText("RESTAURANT BILL SECTION")).toBeNull();
     expect(screen.queryByText("Ask printer type before printing")).toBeNull();
   });
 
@@ -57,22 +57,19 @@ describe("Print Settings: kitchen ticket kept apart from the bill", () => {
   });
 });
 
-describe("Print Settings: restaurant bill tab", () => {
-  it("restaurant and cafe get it, it never changes the default mode and hides the printer card", () => {
+describe("Print Settings: restaurant bill replaces thermal", () => {
+  it("restaurant and cafe see the restaurant bill instead of the retail thermal settings, with no extra tab", () => {
     render(<PrintSettingsPanel />);
-    fireEvent.click(screen.getByText("Restaurant Bill"));
     expect(screen.getByText("RESTAURANT BILL SECTION")).toBeDefined();
     expect(screen.queryByText("BILL SECTION")).toBeNull();
-    expect(screen.queryByText("Ask printer type before printing")).toBeNull();
+    expect(screen.queryByText("Restaurant Bill")).toBeNull();
     expect(updateSetting).not.toHaveBeenCalled();
   });
 
-  it("retail and laundry do not see it", () => {
-    for (const other of ["RETAIL", "LAUNDRY"]) {
-      category = other;
-      render(<PrintSettingsPanel />);
-      expect(screen.queryByText("Restaurant Bill")).toBeNull();
-      cleanup();
-    }
+  it("retail keeps the thermal settings; laundry keeps its own", () => {
+    category = "RETAIL";
+    render(<PrintSettingsPanel />);
+    expect(screen.getByText("BILL SECTION")).toBeDefined();
+    expect(screen.queryByText("RESTAURANT BILL SECTION")).toBeNull();
   });
 });

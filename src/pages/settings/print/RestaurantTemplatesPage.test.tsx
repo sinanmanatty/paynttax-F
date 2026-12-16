@@ -22,16 +22,16 @@ const mount = (settings: Record<string, unknown>) => {
 afterEach(() => { cleanup(); state.updateSetting.mockReset(); });
 
 describe("RestaurantTemplatesPage", () => {
-  it("marks classic in use by default and picks a preset", () => {
+  it("marks the Dine-in preset in use by default and picks another", () => {
     mount({});
     expect(screen.getAllByText("In use")).toHaveLength(1);
     fireEvent.click(screen.getAllByText("Use this")[0]);
     expect(state.updateSetting).toHaveBeenCalledWith("restaurantBillLayout", expect.any(String));
-    expect(state.updateSetting).not.toHaveBeenCalledWith("restaurantBillLayout", "classic");
+    expect(screen.queryByText("Classic")).toBeNull();
   });
 
   it("lists own layouts, picks one as custom and deletes after confirm", () => {
-    mount({ restaurantBillLayout: "classic", restaurantBillTemplates: [own] });
+    mount({ restaurantBillTemplates: [own] });
     expect(screen.getByText("Mine")).toBeDefined();
     fireEvent.click(screen.getAllByText("Use this")[0]);
     expect(state.updateSetting).toHaveBeenCalledWith("restaurantBillTemplateId", "r1");

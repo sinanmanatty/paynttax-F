@@ -9,15 +9,19 @@ type Saved = {
   restaurantBillTemplates?: unknown;
 };
 
-/** Blocks of the chosen layout, or null for "classic" (the shared thermal receipt) and for a pick that
- *  can no longer be found (a deleted own layout), so a bill always prints. */
-export function resolveRestaurantBillBlocks(saved: Saved | null | undefined): LayoutBlock[] | null {
+export const DEFAULT_BILL_PRESET = "dine_in";
+
+/** Blocks of the chosen layout. Nothing saved (or the old "classic" value), a deleted own layout or an unknown
+ *  id fall back to the Dine-in preset, so a restaurant bill always prints with a restaurant layout. */
+export function resolveRestaurantBillBlocks(saved: Saved | null | undefined): LayoutBlock[] {
   const layout = saved?.restaurantBillLayout;
-  if (!layout || layout === "classic") return null;
   if (layout === "custom") {
-    return cleanRestaurantTemplates(saved?.restaurantBillTemplates).find((t) => t.id === saved?.restaurantBillTemplateId)?.blocks ?? null;
+    const own = cleanRestaurantTemplates(saved?.restaurantBillTemplates).find((t) => t.id === saved?.restaurantBillTemplateId);
+    if (own) return own.blocks;
+  } else if (layout && RESTAURANT_PRESETS.some((p) => p.value === layout)) {
+    return restaurantPresetBlocks(layout);
   }
-  return RESTAURANT_PRESETS.some((p) => p.value === layout) ? restaurantPresetBlocks(layout) : null;
+  return restaurantPresetBlocks(DEFAULT_BILL_PRESET);
 }
 
 /** Only a restaurant bill (the snapshot carries an order type) uses the restaurant layout. */
@@ -25,17 +29,19 @@ export function usesRestaurantBillLayout(
   saved: Saved | null | undefined,
   data: Pick<Partial<InvoiceTemplateProps>, "orderTypeLabel"> | null | undefined,
 ): boolean {
-  return Boolean(data?.orderTypeLabel) && resolveRestaurantBillBlocks(saved) !== null;
+  void saved;
+  return Boolean(data?.orderTypeLabel);
 }
-
-export const CLASSIC_BILL_LABEL = "Classic (shared thermal receipt)";
 
 /** Name of the layout a restaurant bill prints with, for the settings rows. */
 export function restaurantBillLayoutName(saved: Saved | null | undefined): string {
   const layout = saved?.restaurantBillLayout;
-  if (!layout || layout === "classic") return CLASSIC_BILL_LABEL;
   if (layout === "custom") {
-    return cleanRestaurantTemplates(saved?.restaurantBillTemplates).find((t) => t.id === saved?.restaurantBillTemplateId)?.name ?? CLASSIC_BILL_LABEL;
+    const own = cleanRestaurantTemplates(saved?.restaurantBillTemplates).find((t) => t.id === saved?.restaurantBillTemplateId);
+    if (own) return own.name;
+  } else if (layout) {
+    const preset = RESTAURANT_PRESETS.find((p) => p.value === layout);
+    if (preset) return preset.label;
   }
-  return RESTAURANT_PRESETS.find((p) => p.value === layout)?.label ?? CLASSIC_BILL_LABEL;
+  return RESTAURANT_PRESETS.find((p) => p.value === DEFAULT_BILL_PRESET)?.label ?? "Dine-in bill";
 }

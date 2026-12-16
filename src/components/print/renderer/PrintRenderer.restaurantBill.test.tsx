@@ -36,12 +36,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("restaurant bill layout in the print renderer", () => {
-  it("classic: the shared thermal receipt (no block slip)", async () => {
+  it("nothing chosen (old classic value): a restaurant bill still prints the Dine-in slip", async () => {
     const onReady = vi.fn();
     const { container } = render(<PrintRenderer printType="invoice" printData={{ ...bill, orderTypeLabel: "Dine In", tableName: "T4" }} onReady={onReady} />);
     await waitFor(() => expect(onReady).toHaveBeenCalled());
-    expect(container.querySelector('[data-restaurant-bill="slip"]')).toBeNull();
-    expect(container.textContent).toContain("INV-0042");
+    expect(container.querySelector('[data-restaurant-bill="slip"]')).not.toBeNull();
   });
 
   it("a chosen preset prints the block slip for a restaurant bill", async () => {

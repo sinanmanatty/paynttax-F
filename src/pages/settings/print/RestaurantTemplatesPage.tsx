@@ -1,5 +1,5 @@
 // Print Settings > Restaurant Bill > Select: the template gallery for the restaurant / cafe customer bill.
-// "Classic" is the shared thermal receipt; the presets are block layouts made for restaurants; the shop's own named
+// The presets are block layouts made for restaurants; the shop's own named
 // layouts (made in the Restaurant Bill Studio) sit above them. "Use this" picks the layout that prints.
 import { useMemo, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
@@ -10,6 +10,7 @@ import LaundryConfirmDialog, { type ConfirmRequest } from "../../../components/p
 import SlipPreview from "../../../components/print/settings/thermal/SlipPreview";
 import { restaurantSlipPaper } from "../../../components/print/templates/thermal/RestaurantBillSlip";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
+import { DEFAULT_BILL_PRESET } from "../../../utils/restaurantBillLayout";
 import { RESTAURANT_SAMPLE_KINDS, restaurantSampleBill, type RestaurantSampleKind } from "../../../utils/restaurantBillSample";
 import {
   RESTAURANT_BILL_CSS, RESTAURANT_PRESETS, buildRestaurantBillHtml, cleanRestaurantTemplates, restaurantPresetBlocks,
@@ -26,7 +27,7 @@ export default function RestaurantTemplatesPage() {
   const paper = restaurantSlipPaper(settings);
   const companyName = settings.thermalHeaderText || "Your Restaurant";
   const sample = useMemo(() => restaurantSampleBill(kind, companyName), [kind, companyName]);
-  const layout = settings.restaurantBillLayout || "classic";
+  const layout = RESTAURANT_PRESETS.some((p) => p.value === settings.restaurantBillLayout) || settings.restaurantBillLayout === "custom" ? settings.restaurantBillLayout : DEFAULT_BILL_PRESET;
 
   const html = (blocks: RestaurantBillTemplate["blocks"]) => buildRestaurantBillHtml(sample, blocks, { logo: settings.thermalLogo });
 
@@ -35,10 +36,6 @@ export default function RestaurantTemplatesPage() {
     window.setTimeout(() => setToast(""), 2200);
   };
 
-  const useClassic = () => {
-    updateSetting("restaurantBillLayout", "classic");
-    flash("Classic bill selected");
-  };
   const usePreset = (preset: string) => {
     updateSetting("restaurantBillLayout", preset);
     flash("Layout selected");
@@ -55,7 +52,7 @@ export default function RestaurantTemplatesPage() {
         updateSetting("restaurantBillTemplates", templates.filter((t) => t.id !== template.id));
         if (settings.restaurantBillTemplateId === template.id) {
           updateSetting("restaurantBillTemplateId", null);
-          updateSetting("restaurantBillLayout", "classic");
+          updateSetting("restaurantBillLayout", DEFAULT_BILL_PRESET);
         }
         flash("Layout deleted");
       },
@@ -133,10 +130,6 @@ export default function RestaurantTemplatesPage() {
             <h2 className="text-[20px] font-semibold text-slate-900">Professional Presets</h2>
           </div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {card("classic", "Classic", "The shared thermal receipt (Thermal Print settings)",
-              <div className="flex h-[300px] w-[260px] items-center justify-center rounded border border-dashed border-slate-300 p-6 text-center text-[13px] font-semibold text-slate-500">
-                Same receipt as retail bills. Set its look under Thermal Print.
-              </div>, layout === "classic", useClassic)}
             {RESTAURANT_PRESETS.map((p) => card(p.value, p.label, p.hint, slip(restaurantPresetBlocks(p.value)), layout === p.value, () => usePreset(p.value)))}
           </div>
         </div>

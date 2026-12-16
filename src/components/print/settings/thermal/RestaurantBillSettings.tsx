@@ -1,25 +1,27 @@
-// Print Settings > Restaurant Bill: which layout the restaurant / cafe customer bill prints with, kept apart
-// from the retail thermal receipt. Layouts are picked in Select Restaurant Template (presets and the shop's own).
-// Paper width and font follow the Thermal Print settings.
+// Print Settings > Thermal for restaurants and cafes: replaces the retail thermal receipt settings. Paper, font,
+// logo and footer for the customer bill, and which layout it prints with (picked in Select Restaurant Template).
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import { printHtmlDocument } from "../../../../utils/printHtml";
 import { slipCss } from "../../../../utils/laundryPrint";
+import { resizeLogo } from "../../../../utils/resizeLogo";
 import { restaurantBillLayoutName, resolveRestaurantBillBlocks } from "../../../../utils/restaurantBillLayout";
 import { RESTAURANT_SAMPLE_KINDS, restaurantSampleBill, type RestaurantSampleKind } from "../../../../utils/restaurantBillSample";
-import { RESTAURANT_BILL_CSS, buildRestaurantBillHtml, restaurantPresetBlocks } from "../../../../utils/restaurantBillSlip";
+import { RESTAURANT_BILL_CSS, buildRestaurantBillHtml } from "../../../../utils/restaurantBillSlip";
 import PrintSettingsCard from "../cards/PrintSettingsCard";
 import SettingsField from "../cards/SettingsField";
 import { restaurantSlipPaper } from "../../templates/thermal/RestaurantBillSlip";
 import SlipPreview from "./SlipPreview";
 
-const SEARCH_TERMS = ["restaurant", "cafe", "bill", "restaurant bill", "template", "designer", "layout", "token", "table", "dine in", "delivery"];
+const inputClass = "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
+const selectClass = "h-9 w-[220px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
+const SEARCH_TERMS = ["receipt width", "font size", "logo", "footer", "paper", "restaurant", "cafe", "bill", "restaurant bill", "template", "designer", "layout", "token", "table", "dine in", "delivery"];
 
 export default function RestaurantBillSettings({ search = "" }: { search?: string }) {
   const navigate = useNavigate();
-  const { settings } = usePrintSettings();
+  const { settings, updateSetting } = usePrintSettings();
   const query = search.trim().toLowerCase();
   const visible = !query || SEARCH_TERMS.some((label) => label.includes(query));
   const [kind, setKind] = useState<RestaurantSampleKind>("dine_in");
@@ -29,10 +31,9 @@ export default function RestaurantBillSettings({ search = "" }: { search?: strin
   const blocks = useMemo(() => resolveRestaurantBillBlocks(settings), [settings]);
   const sample = useMemo(() => restaurantSampleBill(kind, companyName), [kind, companyName]);
   const layoutName = restaurantBillLayoutName(settings);
-  // Classic shows the Dine-in preset as a stand-in only for the paper preview; the card says it is the shared receipt.
   const previewHtml = useMemo(
-    () => buildRestaurantBillHtml(sample, blocks ?? restaurantPresetBlocks("dine_in"), { logo: settings.thermalLogo }),
-    [sample, blocks, settings.thermalLogo],
+    () => buildRestaurantBillHtml(sample, blocks, { logo: settings.thermalLogo, footer: settings.thermalFooterText }),
+    [sample, blocks, settings.thermalLogo, settings.thermalFooterText],
   );
 
   if (!visible) return null;
@@ -45,14 +46,12 @@ export default function RestaurantBillSettings({ search = "" }: { search?: strin
     <section className="mt-2 rounded-xl border-2 border-[#0073c8]/30 bg-blue-50/30 p-4" aria-label="Restaurant bill settings">
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-[15px] font-bold text-slate-800">Restaurant Bill</h2>
+          <h2 className="text-[15px] font-bold text-slate-800">Restaurant Bill (Thermal)</h2>
           <p className="mt-0.5 text-[12px] text-slate-500">
             The customer bill for dine-in, takeaway, delivery and online orders. It is separate from the kitchen ticket and from the retail receipt.
           </p>
         </div>
-        <button type="button" onClick={testPrint} disabled={!blocks}
-          title={blocks ? "" : "Pick a layout first: the classic bill prints from Thermal Print"}
-          className="h-9 shrink-0 rounded-lg bg-[#0073c8] px-3 text-[13px] font-semibold text-white hover:bg-[#005fa6] disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" onClick={testPrint} className="h-9 shrink-0 rounded-lg bg-[#0073c8] px-3 text-[13px] font-semibold text-white hover:bg-[#005fa6]">
           Test print restaurant bill
         </button>
       </div>
@@ -69,15 +68,40 @@ export default function RestaurantBillSettings({ search = "" }: { search?: strin
               </div>
             </SettingsField>
             <div className="py-1 text-[12px] text-slate-500">
-              {blocks
-                ? "Restaurant and cafe bills print with this layout. Retail bills are not affected."
-                : "Classic prints the shared thermal receipt (set under Thermal Print). Pick a restaurant layout to get table, token, platform and Due lines laid out for restaurants."}
+              Restaurant and cafe bills print with this layout. Retail bills are not affected.
             </div>
           </PrintSettingsCard>
-          <PrintSettingsCard title="Paper and font">
-            <div className="py-1 text-[12px] text-slate-500">
-              Prints {paper.printable_mm} mm wide on {settings.thermalReceiptWidth || "80mm"} paper, {paper.font_size} font. Change these under Thermal Print.
-            </div>
+          <PrintSettingsCard title="Receipt Setup">
+            <SettingsField label="Receipt Width">
+              <select value={settings.thermalReceiptWidth} className={selectClass}
+                onChange={(e) => updateSetting("thermalReceiptWidth", e.target.value as typeof settings.thermalReceiptWidth)}>
+                {["58mm", "80mm"].map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+            </SettingsField>
+            <SettingsField label="Font Size">
+              <select value={settings.thermalFontSize} className={selectClass}
+                onChange={(e) => updateSetting("thermalFontSize", e.target.value as typeof settings.thermalFontSize)}>
+                {["small", "normal", "large"].map((f) => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
+              </select>
+            </SettingsField>
+            <SettingsField label="Logo Image">
+              <div className="flex flex-wrap items-center gap-2">
+                {settings.thermalLogo && <img src={settings.thermalLogo} alt="" className="max-h-12 max-w-[120px] border border-gray-200" />}
+                <input type="file" accept="image/png,image/jpeg" aria-label="Upload logo" className="text-[12px]"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void resizeLogo(file).then((logo) => updateSetting("thermalLogo", logo)).catch(() => {});
+                  }} />
+                {settings.thermalLogo && (
+                  <button type="button" className="text-[12px] text-red-600" onClick={() => updateSetting("thermalLogo", "")}>Remove</button>
+                )}
+              </div>
+            </SettingsField>
+            <SettingsField label="Footer Text">
+              <input type="text" value={settings.thermalFooterText} className={inputClass}
+                onChange={(e) => updateSetting("thermalFooterText", e.target.value)} />
+            </SettingsField>
           </PrintSettingsCard>
         </div>
 
@@ -96,7 +120,6 @@ export default function RestaurantBillSettings({ search = "" }: { search?: strin
               <SlipPreview html={previewHtml} cfg={paper} />
             </div>
           </div>
-          {!blocks && <div className="mt-2 text-[12px] text-slate-500">Preview shows the Dine-in layout. Classic is not changed.</div>}
         </PrintSettingsCard>
       </div>
     </section>
