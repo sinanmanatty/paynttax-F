@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Minus, Plus, Trash2, User } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
@@ -310,6 +310,14 @@ export default function CartPanel({
                         <span className={`font-medium ${isComboParent ? "font-bold text-[#081b3f]" : isComboComponent ? "text-slate-700 text-xs" : ""}`}>
                           {line.product_name}
                         </span>
+                      {!isComboComponent && !line.isFeeLine && (
+                        <LineNote
+                          name={line.product_name}
+                          note={line.specification ?? ""}
+                          editable={!line.sentToKot && Boolean(onLineNoteChange)}
+                          onChange={(text) => onLineNoteChange?.(line.line_key, text)}
+                        />
+                      )}
                         {line.isComboParent && (
                           <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-orange-700">
                             Combo
@@ -358,14 +366,6 @@ export default function CartPanel({
                         )}
                       </div>
 
-                      {!isComboComponent && !line.isFeeLine && (
-                        <LineNote
-                          name={line.product_name}
-                          note={line.specification ?? ""}
-                          editable={!line.sentToKot && Boolean(onLineNoteChange)}
-                          onChange={(text) => onLineNoteChange?.(line.line_key, text)}
-                        />
-                      )}
                       {!line.sentToKot && !isComboParent && !isComboComponent && line.product_id && onSaleUnitChange &&
                         <PosSalesUnitSelector productId={line.product_id}
                           selectedId={line.sales_unit_id} qty={line.qty} content={line.package_content_qty}
@@ -554,55 +554,82 @@ export default function CartPanel({
 
 const NOTE_CHIPS = ["Cold", "Hot", "No ice", "No sugar", "Less spicy", "Extra spicy", "Takeaway pack"];
 
-/** One item's kitchen note: a "+ Note" button that opens quick chips and a text box; a sent line only shows its note. */
+/**
+ * One item's kitchen note, kept out of the way: a small note icon beside the name. Tap it for a pop-up bar with
+ * quick chips and a text box. Once a note is typed the bar closes and only the filled amber icon stays (hover shows
+ * the text). A sent line shows the icon read-only.
+ */
 function LineNote({ name, note, editable, onChange }: { name: string; note: string; editable: boolean; onChange: (text: string) => void }) {
-  const [open, setOpen] = useState(false);
-  if (!editable) {
-    return note ? <div className="mt-0.5 text-[11px] italic text-amber-700" data-testid="line-note">Note: {note}</div> : null;
-  }
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`${note ? "Edit note" : "Add note"} ${name}`}
-        className={`mt-0.5 text-[11px] font-medium ${note ? "italic text-amber-700" : "text-slate-400 hover:text-[#0146AD]"}`}
-        data-testid="line-note"
-      >
-        {note ? `Note: ${note}` : "+ Note"}
-      </button>
-    );
-  }
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = () => setPos(null);
+  useEffect(() => {
+    if (!pos) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pos]);
+  if (!editable && !note) return null;
+  const has = Boolean(note);
+  const icon = (
+    <button
+      ref={btn}
+      type="button"
+      disabled={!editable}
+      title={has ? `Note: ${note}` : "Add kitchen note"}
+      aria-label={`${has ? "Edit note" : "Add note"} ${name}`}
+      data-testid="line-note"
+      onClick={() => {
+        const r = btn.current?.getBoundingClientRect();
+        setPos(r ? { left: Math.max(8, Math.min(r.left, window.innerWidth - 300)), top: r.bottom + 4 } : { left: 8, top: 8 });
+      }}
+      className={`flex h-6 w-6 items-center justify-center rounded ${has ? "bg-amber-100 text-amber-700" : "text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"}`}
+    >
+      {has ? <MessageSquareText size={14} /> : <MessageSquarePlus size={14} />}
+    </button>
+  );
   return (
-    <div className="mt-1 space-y-1" data-testid="line-note-editor">
-      <div className="flex flex-wrap gap-1">
-        {NOTE_CHIPS.map((chip) => {
-          const on = note.split(", ").includes(chip);
-          return (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => onChange(on ? note.split(", ").filter((c) => c !== chip).join(", ") : [note, chip].filter(Boolean).join(", "))}
-              className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
-            >
-              {chip}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center gap-1">
-        <input
-          autoFocus
-          aria-label={`Note for ${name}`}
-          value={note}
-          maxLength={120}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") setOpen(false); }}
-          placeholder="Kitchen note"
-          className="h-7 flex-1 rounded border border-slate-300 px-2 text-xs"
-        />
-        <button type="button" onClick={() => setOpen(false)} className="h-7 rounded bg-[#0146AD] px-2 text-xs font-medium text-white">Done</button>
-      </div>
-    </div>
+    <>
+      {icon}
+      {pos && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={close} />
+          <div
+            data-testid="line-note-editor"
+            style={{ left: pos.left, top: pos.top }}
+            className="fixed z-50 w-72 space-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-xl"
+          >
+            <div className="flex flex-wrap gap-1">
+              {NOTE_CHIPS.map((chip) => {
+                const on = note.split(", ").includes(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => onChange(on ? note.split(", ").filter((c) => c !== chip).join(", ") : [note, chip].filter(Boolean).join(", "))}
+                    className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                aria-label={`Note for ${name}`}
+                value={note}
+                maxLength={120}
+                onChange={(e) => onChange(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") close(); }}
+                placeholder="Kitchen note"
+                className="h-8 flex-1 rounded border border-slate-300 px-2 text-xs"
+              />
+              <button type="button" onClick={close} className="h-8 rounded bg-[#0146AD] px-3 text-xs font-medium text-white">Done</button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
   );
 }
