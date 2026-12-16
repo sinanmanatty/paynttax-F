@@ -1,16 +1,18 @@
-// Print Settings > Thermal for restaurants and cafes: the customer bill and the kitchen ticket, side by side as two
+// Print Settings > Thermal for restaurants and cafes: the customer bill, the kitchen ticket and the delivery slip, side by side as two
 // views of the one thermal printer section (like the laundry receipt and bag copy). Each has its own layouts,
 // picked in its Select page and built in its Studio.
 import { useState } from "react";
 
+import DeliverySlipSettings from "./DeliverySlipSettings";
 import KotPrintSettings from "./KotPrintSettings";
 import RestaurantBillSettings from "./RestaurantBillSettings";
 
-type View = "bill" | "kot";
+type View = "bill" | "kot" | "delivery";
 
 const VIEWS: { value: View; label: string }[] = [
   { value: "bill", label: "Customer Bill" },
   { value: "kot", label: "Kitchen Ticket" },
+  { value: "delivery", label: "Delivery Slip" },
 ];
 
 export default function RestaurantThermalSettings({ search = "" }: { search?: string }) {
@@ -25,7 +27,7 @@ export default function RestaurantThermalSettings({ search = "" }: { search?: st
           </button>
         ))}
       </div>
-      {view === "bill" ? <RestaurantBillSettings search={search} /> : <KotPrintSettings search={search} />}
+      {view === "bill" ? <RestaurantBillSettings search={search} /> : view === "kot" ? <KotPrintSettings search={search} /> : <DeliverySlipSettings search={search} />}
     </div>
   );
 }

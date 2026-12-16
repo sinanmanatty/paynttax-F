@@ -28,6 +28,7 @@ import {
 import { useAuthStore } from "../store/authStore";
 import type { RestaurantBillTemplate } from "../utils/restaurantBillSlip";
 import type { KotTemplate } from "../utils/kotSlip";
+import type { DeliveryTemplate } from "../utils/deliverySlip";
 import {
   clearPrintTenantCache,
   readCachedPrintSettings,
@@ -204,6 +205,10 @@ export type PrintSettings = {
   kotLayout: string;
   kotTemplateId: string | null;
   kotTemplates: KotTemplate[];
+  // Delivery slip (rider copy) layout: "standard" (default) | another preset id | "custom" (the own layout deliveryTemplateId).
+  deliveryLayout: string;
+  deliveryTemplateId: string | null;
+  deliveryTemplates: DeliveryTemplate[];
   kotFontSize: TokenFontSize;
   kotFooterText: string;
   kotTitle: string;
@@ -316,6 +321,9 @@ const defaultSettings: PrintSettings = {
   kotLayout: "standard",
   kotTemplateId: null,
   kotTemplates: [],
+  deliveryLayout: "standard",
+  deliveryTemplateId: null,
+  deliveryTemplates: [],
   kotFontSize: "normal",
   kotFooterText: "",
   kotTitle: "KITCHEN ORDER TICKET",

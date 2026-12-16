@@ -196,6 +196,8 @@ import LaundryDesignerPage from "../pages/settings/print/LaundryDesignerPage";
 import RestaurantTemplatesPage from "../pages/settings/print/RestaurantTemplatesPage";
 import RestaurantDesignerPage from "../pages/settings/print/RestaurantDesignerPage";
 import KotTemplatesPage from "../pages/settings/print/KotTemplatesPage";
+import DeliveryTemplatesPage from "../pages/settings/print/DeliveryTemplatesPage";
+import DeliveryDesignerPage from "../pages/settings/print/DeliveryDesignerPage";
 import KotDesignerPage from "../pages/settings/print/KotDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
@@ -1541,6 +1543,30 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <KotDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/delivery-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <DeliveryTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/delivery-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <DeliveryDesignerPage />
           </ProtectedRoute>
         }
       />

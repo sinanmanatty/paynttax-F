@@ -78,7 +78,6 @@ import {
   type RestaurantInvoice,
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
-import { printDeliverySlip } from "../../utils/kotPrint";
 import { useKotPrint } from "../../hooks/useKotPrint";
 import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 
@@ -625,7 +624,7 @@ export default function RestaurantCafePOS() {
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
   // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
   const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
-  const { printKot } = useKotPrint(kotStations);
+  const { printKot, printDelivery } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
@@ -1234,7 +1233,7 @@ export default function RestaurantCafePOS() {
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
     const { totals } = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount);
-    printDeliverySlip({
+    void printDelivery({
       kot_no: lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
       mode_tag: buildKotModeTag(),
@@ -1252,7 +1251,7 @@ export default function RestaurantCafePOS() {
       grand_total: totals.grand_total,
       item_count: cart.filter((l) => !l.isFeeLine).length,
     });
-  }, [cart, pricingCart, orderMeta, lastKot, buildKotModeTag]);
+  }, [cart, pricingCart, orderMeta, lastKot, buildKotModeTag, printDelivery]);
 
   const sendToKot = useCallback(
     async (silent = false) => {

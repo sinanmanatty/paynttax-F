@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { usePrintSettings } from "../context/PrintSettingsContext";
 import { getKitchens } from "../services/creations/kotMasterService";
-import { printKotTicket, type KotPrintData } from "../utils/kotPrint";
+import { resolveDeliverySlip } from "../utils/deliveryLayout";
+import { printDeliverySlip, printKotTicket, type DeliverySlipData, type KotPrintData } from "../utils/kotPrint";
 import { resolveKotPrint } from "../utils/kotPrintProfile";
 
 /** Kitchen station id -> name from the kitchen master rows. */
@@ -17,7 +18,7 @@ export function stationNames(rows: unknown): Record<number, string> {
 }
 
 /**
- * Prints a KOT with the tenant's kitchen-ticket print settings (paper, font, copies, header, footer) and one ticket
+ * Prints a KOT (and the rider's delivery slip) with the tenant's kitchen-ticket print settings (paper, font, copies, header, footer) and one ticket
  * per kitchen station. `stations` (id -> name) can be passed when the screen already has the kitchens; otherwise
  * they are loaded once.
  */
@@ -44,5 +45,8 @@ export function useKotPrint(stations?: Record<number, string>) {
 
   const names = stations ?? loaded;
   const printKot = useCallback((kot: KotPrintData) => printKotTicket(kot, cfg, names), [cfg, names]);
-  return { printKot, config: cfg };
+  const slipCfg = useMemo(() => resolveDeliverySlip(settings), [settings]);
+  /** The rider's slip, with the shop's delivery-slip layout. */
+  const printDelivery = useCallback((data: DeliverySlipData) => printDeliverySlip(data, slipCfg), [slipCfg]);
+  return { printKot, printDelivery, config: cfg };
 }
