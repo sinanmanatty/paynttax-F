@@ -581,11 +581,11 @@ function LineNote({ name, note, editable, onChange }: { name: string; note: stri
       data-testid="line-note"
       onClick={() => {
         const r = btn.current?.getBoundingClientRect();
-        setPos(r ? { left: Math.max(8, Math.min(r.left, window.innerWidth - 300)), top: r.bottom + 4 } : { left: 8, top: 8 });
+        setPos(r ? { left: Math.max(8, Math.min(r.left, window.innerWidth - 400)), top: r.bottom + 4 } : { left: 8, top: 8 });
       }}
-      className={`flex h-6 w-6 items-center justify-center rounded ${has ? "bg-amber-100 text-amber-700" : "text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"}`}
+      className={`flex h-8 w-8 items-center justify-center rounded ${has ? "bg-amber-100 text-amber-700" : "text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"}`}
     >
-      {has ? <MessageSquareText size={14} /> : <MessageSquarePlus size={14} />}
+      {has ? <MessageSquareText size={18} /> : <MessageSquarePlus size={18} />}
     </button>
   );
   return (
@@ -597,9 +597,9 @@ function LineNote({ name, note, editable, onChange }: { name: string; note: stri
           <div
             data-testid="line-note-editor"
             style={{ left: pos.left, top: pos.top }}
-            className="fixed z-50 w-72 space-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-xl"
+            className="fixed z-50 w-96 max-w-[calc(100vw-16px)] space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
           >
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-2">
               {NOTE_CHIPS.map((chip) => {
                 const on = note.split(", ").includes(chip);
                 return (
@@ -607,7 +607,7 @@ function LineNote({ name, note, editable, onChange }: { name: string; note: stri
                     key={chip}
                     type="button"
                     onClick={() => onChange(on ? note.split(", ").filter((c) => c !== chip).join(", ") : [note, chip].filter(Boolean).join(", "))}
-                    className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+                    className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
                   >
                     {chip}
                   </button>
@@ -623,9 +623,9 @@ function LineNote({ name, note, editable, onChange }: { name: string; note: stri
                 onChange={(e) => onChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") close(); }}
                 placeholder="Kitchen note"
-                className="h-8 flex-1 rounded border border-slate-300 px-2 text-xs"
+                className="h-11 flex-1 rounded border border-slate-300 px-3 text-sm"
               />
-              <button type="button" onClick={close} className="h-8 rounded bg-[#0146AD] px-3 text-xs font-medium text-white">Done</button>
+              <button type="button" onClick={close} className="h-11 rounded bg-[#0146AD] px-5 text-sm font-medium text-white">Done</button>
             </div>
           </div>
         </>
