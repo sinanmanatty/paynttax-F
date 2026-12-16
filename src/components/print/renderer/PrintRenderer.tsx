@@ -29,6 +29,8 @@ import ClassicTemplate from "../templates/invoice/ClassicTemplate";
 import ModernTemplate from "../templates/invoice/ModernTemplate";
 import CompactTemplate from "../templates/invoice/CompactTemplate";
 import ThermalReceiptPreview from "../templates/thermal/ThermalReceiptPreview";
+import RestaurantBillSlip from "../templates/thermal/RestaurantBillSlip";
+import { usesRestaurantBillLayout } from "../../../utils/restaurantBillLayout";
 import DotMatrixPrintPreview from "../templates/dotMatrix/DotMatrixPrintPreview";
 import DesignerCanvas from "../templateDesigner/DesignerCanvas";
 import AccountingVoucherPrintTemplate from "../templates/voucher/AccountingVoucherPrintTemplate";
@@ -506,6 +508,10 @@ function PrintRendererInner({
   }
 
   if (invoicePrintTypes.includes(printType)) {
+    if (effectivePrintMode === "thermal" && usesRestaurantBillLayout(settings, printData as { orderTypeLabel?: string })) {
+      return <RestaurantBillSlip printData={printData as never} settings={settings} />;
+    }
+
     if (effectivePrintMode === "thermal") {
       return (
         <ThermalReceiptPreview

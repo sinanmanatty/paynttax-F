@@ -26,6 +26,7 @@ import {
   type ModeTemplates,
 } from "../utils/printTemplateResolution";
 import { useAuthStore } from "../store/authStore";
+import type { RestaurantBillTemplate } from "../utils/restaurantBillSlip";
 import {
   clearPrintTenantCache,
   readCachedPrintSettings,
@@ -185,6 +186,13 @@ export type PrintSettings = {
   tokenTemplateId: string | null;
   timeFormat: "12h" | "24h";
 
+  // Restaurant bill layout (Print Settings > Restaurant Bill). "classic" = the shared thermal receipt as
+  // always; a preset id (dine_in / counter / delivery / compact) or "custom" (the shop's own layout, picked by
+  // restaurantBillTemplateId) prints the block layout for restaurant and cafe bills.
+  restaurantBillLayout: string;
+  restaurantBillTemplateId: string | null;
+  restaurantBillTemplates: RestaurantBillTemplate[];
+
   // Kitchen ticket (KOT) printer, see utils/kotPrintProfile.ts. Saved in global_settings like the thermal
   // fields; nothing saved prints the ticket as it always did (72 mm, normal font, one copy).
   kotPrinterModel: TokenPrinterModel;
@@ -291,6 +299,10 @@ const defaultSettings: PrintSettings = {
   receiptTemplateId: null,
   tokenTemplateId: null,
   timeFormat: "12h",
+
+  restaurantBillLayout: "classic",
+  restaurantBillTemplateId: null,
+  restaurantBillTemplates: [],
 
   kotPrinterModel: "same",
   kotPaperWidth: "80mm",
