@@ -1180,17 +1180,31 @@ export default function RestaurantCafePOS() {
     };
   }, [chargesV2, posOrder, orderMeta.activeKotIds, todayKots]);
 
+  // Order type before a tab click opened the details dialog; Cancel puts it back (a Delivery tab with no customer
+  // or address behind it is not a usable state). modeConfirmed tells Confirm's own close apart from Cancel.
+  const typeBeforeModal = useRef<typeof orderMeta.orderType>(null);
+  const modeConfirmed = useRef(false);
   const handleOrderTypeChange = useCallback(
     (ot: (typeof orderTypes)[number]) => {
-      setOrderMeta({ orderType: ot });
       const kind = orderModeForMode(ot.order_mode);
-      if (kind && kind !== "DINE_IN") {
+      const needsDetails = !!kind && kind !== "DINE_IN";
+      if (needsDetails) {
+        typeBeforeModal.current = orderMeta.orderType ?? null;
+        modeConfirmed.current = false;
+      }
+      setOrderMeta({ orderType: ot });
+      if (needsDetails && kind) {
         setModeModalKind(kind);
         setModeModalOpen(true);
       }
     },
-    [setOrderMeta],
+    [setOrderMeta, orderMeta.orderType],
   );
+  const handleCancelOrderMode = useCallback(() => {
+    setModeModalOpen(false);
+    if (modeConfirmed.current) return;
+    if (typeBeforeModal.current) setOrderMeta({ orderType: typeBeforeModal.current });
+  }, [setOrderMeta]);
 
   const orderModeInitial: OrderModePayload = {
     tableId: orderMeta.tableId,
@@ -1253,6 +1267,7 @@ export default function RestaurantCafePOS() {
         setFeeLine("delivery", "Delivery Charge", modeModalKind === "DELIVERY" ? posFeeRates.delivery_fee : null);
       }
 
+      modeConfirmed.current = true;
       setModeModalOpen(false);
     },
     [customers, orderMeta.customerId, orderMeta.customerName, orderMeta.tokenNumber, modeModalKind, posFeeRates, setOrderMeta, setFeeLine, chargesV2, ensurePosOrder, posOrder],
@@ -2180,7 +2195,7 @@ export default function RestaurantCafePOS() {
         drivers={employees}
         initial={orderModeInitial}
         onConfirm={handleConfirmOrderMode}
-        onClose={() => setModeModalOpen(false)}
+        onClose={handleCancelOrderMode}
         // (2026-09-04: no longer passing onSwitchMode -- OrderModeModal's
         // in-modal tab strip was removed. Switching order type now only
         // happens via CartPanel's own tabs below, which already call
@@ -2381,7 +2396,8 @@ export default function RestaurantCafePOS() {
             canCancelKot={hasKotMasters && orderMeta.activeKotIds.length > 0}
             onCancelKot={handleCancelActiveKot}
             showDeliverySlip={
-              orderMeta.orderType?.order_mode === "Delivery" || orderMeta.orderType?.order_mode === "Online"
+              pricedCart.some((l) => !l.isFeeLine) &&
+              (orderMeta.orderType?.order_mode === "Delivery" || orderMeta.orderType?.order_mode === "Online")
             }
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}

@@ -243,7 +243,7 @@ export default function CartPanel({
         </button>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-[112px] flex-1 overflow-y-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase text-slate-500">
@@ -474,7 +474,7 @@ export default function CartPanel({
         </button>
       )}
       {showDetails && (
-      <div className="space-y-1 border-t border-slate-200 px-4 py-2 text-sm">
+      <div className="max-h-[30vh] space-y-1 overflow-y-auto border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
           <span>{currencySign()}{formatMoney(totals.sub_total)}</span>

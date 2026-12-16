@@ -27,3 +27,16 @@ describe("TopNav transfer entry", () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("TopNav Active Orders popover", () => {
+  it("closes on Escape and on an outside click", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /Active Orders/ }));
+    expect(screen.getByText("No active tickets right now.")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("No active tickets right now.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Active Orders/ }));
+    fireEvent.click(document.querySelector("div.fixed.inset-0.z-20") as Element);
+    expect(screen.queryByText("No active tickets right now.")).toBeNull();
+  });
+});

@@ -45,3 +45,13 @@ describe("SplitPaymentModal with Payment Modes", () => {
     expect(screen.queryByRole("button", { name: "GPay" })).toBeNull();
   });
 });
+
+describe("SplitPaymentModal layout", () => {
+  it("keeps the rows area a fixed height so the Add button does not move as rows are added", () => {
+    const { container } = render(
+      <SplitPaymentModal open total={100} splitAmounts={{ CASH: "", BANK: "", CREDIT: "" }} payModes={modes}
+        bankLegs={[]} onBankLegsChange={() => {}} onAmountChange={() => {}} onClose={() => {}} onConfirm={() => {}} />,
+    );
+    expect(container.ownerDocument.querySelector(".h-\\[132px\\]")).not.toBeNull();
+  });
+});

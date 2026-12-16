@@ -117,6 +117,17 @@ export default function TopNav({
 }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  // Escape closes whichever dropdown is open (Active Orders, POS options).
+  useEffect(() => {
+    if (!ordersOpen && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOrdersOpen(false);
+      setSettingsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [ordersOpen, settingsOpen]);
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
   // Cashier-facing language switch lives here (POS Options), not the
   // global Header dropdown -- same underlying i18n/index.ts store either
@@ -235,6 +246,7 @@ export default function TopNav({
           )}
         </button>
 
+        {ordersOpen && <div className="fixed inset-0 z-20" aria-hidden onClick={() => setOrdersOpen(false)} />}
         {ordersOpen && (
           <div className="absolute inset-x-2 top-full z-30 mt-2 overflow-hidden sm:inset-x-auto sm:start-0 sm:w-80 rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
             <div className="border-b border-slate-100 px-4 py-2.5">

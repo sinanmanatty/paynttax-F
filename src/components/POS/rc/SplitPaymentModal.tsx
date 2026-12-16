@@ -219,7 +219,7 @@ export default function SplitPaymentModal({
           </div>
         )}
 
-        <div className="min-h-[44px] max-h-[160px] space-y-1.5 overflow-y-auto">
+        <div className="h-[132px] space-y-1.5 overflow-y-auto">
           {rows.length === 0 && (
             <p className="px-1 py-2 text-center text-xs text-slate-400">No splits added yet</p>
           )}

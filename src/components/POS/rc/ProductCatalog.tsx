@@ -637,7 +637,11 @@ function ProductCard({
         <p className="line-clamp-1 text-sm font-bold text-slate-900">
           {name}
         </p>
-        <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(Number(product.price || 0))}</p>
+        {Number(product.price || 0) > 0 ? (
+          <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(Number(product.price || 0))}</p>
+        ) : (
+          <p className="text-sm font-bold text-amber-600" data-testid="price-not-set">Price not set</p>
+        )}
       </div>
     </button>
   );
