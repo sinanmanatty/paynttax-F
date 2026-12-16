@@ -19,6 +19,8 @@ export type PayModeOption = { id: number; name: string; bank_id: number };
 type Props = {
   activeRole: ActiveRole;
   canSendToKot: boolean;
+  // Why KOT is disabled, shown to the cashier (undefined: nothing to explain).
+  kotBlockedReason?: string;
   canSettleBill: boolean;
   sending: boolean;
   settling: boolean;
@@ -39,6 +41,8 @@ type Props = {
   // instead of swapping this panel into inline rows.
   splitMode: boolean;
   splitAmounts: SplitAmounts;
+  // Bank parts of a split by Payment Mode; the summary chip names them (GPay 100) instead of one "Card" part.
+  splitBankLegs?: { payModeId: number; amount: number }[];
   // Reopens SplitPaymentModal with the current amounts, for the cashier
   // to adjust a split they already entered.
   onEditSplit: () => void;
@@ -95,6 +99,7 @@ const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n))}`;
 export default function ActionControls({
   activeRole,
   canSendToKot,
+  kotBlockedReason,
   canSettleBill,
   sending,
   settling,
@@ -108,6 +113,7 @@ export default function ActionControls({
   onPayModeSelect,
   splitMode,
   splitAmounts,
+  splitBankLegs = [],
   onEditSplit,
   total,
   onSendToKot,
@@ -140,8 +146,13 @@ export default function ActionControls({
     0,
   );
   const splitRemaining = roundNearest(total - splitEntered);
-  const splitBreakdown = MODE_TABS.filter((tab) => (parseFloat(splitAmounts[tab.key]) || 0) > 0)
-    .map((tab) => `${tab.label} ${money(parseFloat(splitAmounts[tab.key]) || 0)}`)
+  const splitLabel = (key: PaymentMode) =>
+    key === "BANK" && splitBankLegs.length > 0
+      ? splitBankLegs.map((l) => `${payModes.find((m) => m.id === l.payModeId)?.name ?? "Bank"} ${money(l.amount)}`).join(" + ")
+      : null;
+  const splitBreakdown = (["CASH", "BANK", "CREDIT"] as PaymentMode[])
+    .filter((key) => (parseFloat(splitAmounts[key]) || 0) > 0)
+    .map((key) => splitLabel(key) ?? `${MODE_TABS.find((t) => t.key === key)?.label} ${money(parseFloat(splitAmounts[key]) || 0)}`)
     .join(" + ");
 
   const kotVisible = activeRole === "RESTAURANT";
@@ -242,6 +253,9 @@ export default function ActionControls({
           44px touch target holds, just narrower each. Short labels here
           on purpose (no "Save &amp;" / "&amp;" spelled out) so 5 fit without
           wrapping. */}
+      {!isWaiter && kotVisible && !canSendToKot && kotBlockedReason && (
+        <p role="status" data-testid="kot-blocked-reason" className="text-[11px] text-amber-700">{kotBlockedReason}</p>
+      )}
       {!isWaiter && settleBlocked && (
         <div
           role="status"
@@ -277,6 +291,7 @@ export default function ActionControls({
               <button
                 type="button"
                 onClick={onSendToKot}
+                title={kotBlockedReason}
                 disabled={!canSendToKot || sending}
                 className="h-11 min-w-0 flex-1 rounded-l-md px-0.5 bg-[#1565C0] text-[11px] font-bold uppercase text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
               >

@@ -117,6 +117,22 @@ describe("checkSettlePreconditions", () => {
     expect((r as any).message).toMatch(/^Split payments \(.*50.*\) must equal total \(.*100.*\)$/);
   });
 
+  it("split by Payment Mode makes one BANK part per bank, each through its own bank", () => {
+    const r = checkSettlePreconditions({
+      ...base, splitMode: true, currentShift: { status: "open" }, cartPayable: 100,
+      splitAmounts: { CASH: "40", BANK: "60", CREDIT: "" },
+      splitBankLegs: [{ payModeId: 1, bank_id: 2, amount: 35 }, { payModeId: 2, bank_id: 1, amount: 25 }],
+    });
+    expect(r).toEqual({
+      ok: true, hasCashLeg: true,
+      splitPayments: [
+        { mode: "CASH", amount: 40, bank_id: null },
+        { mode: "BANK", amount: 35, bank_id: 2 },
+        { mode: "BANK", amount: 25, bank_id: 1 },
+      ],
+    });
+  });
+
   it("split with every part empty fails the total check", () => {
     const r = checkSettlePreconditions({ ...base, splitMode: true, currentShift: null });
     expect(r.ok).toBe(false);

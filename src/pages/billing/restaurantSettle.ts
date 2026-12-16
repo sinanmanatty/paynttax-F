@@ -6,6 +6,8 @@ import { paymentSlack, roundNearest } from "../../utils/money";
 import type { KitchenMode } from "../../utils/kitchenMode";
 
 export type PayMode = "CASH" | "BANK" | "CREDIT";
+/** A part of a split bill paid through one Payment Mode (GPay, Card...): settles into that mode's own bank. */
+export type SplitBankLeg = { payModeId: number; bank_id: number; amount: number };
 export type SplitPayment = { mode: PayMode; amount: number; bank_id: number | null };
 
 type SettleCheckInput = {
@@ -18,6 +20,8 @@ type SettleCheckInput = {
   itemStatusById: Record<number, string | undefined>;
   splitMode: boolean;
   splitAmounts: Record<PayMode, string>;
+  /** Bank parts of the split by Payment Mode. When present they replace the single BANK part. */
+  splitBankLegs?: SplitBankLeg[];
   paymentMode: PayMode;
   currentShift: { status?: string } | null;
   customerId: number | null;
@@ -38,7 +42,7 @@ export type SettleCheck =
  * re-validates the rest.
  */
 export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
-  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, paymentMode, currentShift, customerId, bankId, cartPayable } = input;
+  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, currentShift, customerId, bankId, cartPayable } = input;
 
   // Kitchen screen only: lines the kitchen has not marked ready. Warn, let the cashier bill anyway
   // (guests leave, kitchens forget to tap). Printer/counter-only tenants have nothing to tap.
@@ -68,12 +72,17 @@ export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
   if (splitMode) {
     // The single BANK part settles through the POS-selected bank; the backend requires a bank on
     // every BANK split and never substitutes the primary bank.
+    const legs = (splitBankLegs ?? []).filter((l) => l.amount > 0);
     splitPayments = (["CASH", "BANK", "CREDIT"] as const)
-      .map((mode) => ({
-        mode,
-        amount: parseFloat(splitAmounts[mode]) || 0,
-        bank_id: mode === "BANK" ? bankId ?? null : null,
-      }))
+      .flatMap((mode): SplitPayment[] => {
+        if (mode === "BANK" && legs.length > 0) {
+          // One BANK part per Payment Mode, each through its own bank (legs of one bank are added together).
+          const byBank = new Map<number, number>();
+          legs.forEach((l) => byBank.set(l.bank_id, roundNearest((byBank.get(l.bank_id) ?? 0) + l.amount)));
+          return [...byBank].map(([bank_id, amount]) => ({ mode, amount, bank_id }));
+        }
+        return [{ mode, amount: parseFloat(splitAmounts[mode]) || 0, bank_id: mode === "BANK" ? bankId ?? null : null }];
+      })
       .filter((p) => p.amount > 0);
     if (splitPayments.some((p) => p.mode === "BANK" && p.bank_id == null)) {
       return { ok: false, message: "Select a bank before billing part of the amount by Bank" };

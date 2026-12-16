@@ -103,6 +103,7 @@ import {
   buildLegacyKotItems,
   buildV2SettlePayload,
   checkSettlePreconditions,
+  type SplitBankLeg,
 } from "./restaurantSettle";
 import { roundNearest } from "../../utils/money";
 import { extractRows, getCategoryId, getCategoryName } from "../../utils/catalogRows";
@@ -568,6 +569,7 @@ export default function RestaurantCafePOS() {
   // just turns split off again (no modal, matches the old toggle). The
   // "Tap to edit" chip in ActionControls.tsx reopens it to adjust amounts
   // already entered.
+  const [splitBankLegs, setSplitBankLegs] = useState<SplitBankLeg[]>([]);
   const [splitModalOpen, setSplitModalOpen] = useState(false);
 
   // Cash-drawer / shift state -- see ShiftModal.tsx and
@@ -580,6 +582,7 @@ export default function RestaurantCafePOS() {
     if (splitMode) {
       setSplitMode(false);
       setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+      setSplitBankLegs([]);
     } else {
       setSplitModalOpen(true);
     }
@@ -1052,6 +1055,7 @@ export default function RestaurantCafePOS() {
     setPayModeId(null);
     setSplitMode(false);
     setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+      setSplitBankLegs([]);
   }, [orderMeta.activeKotIds, orderMeta.tableId]);
 
   // Default order type once the tenant's real order types are loaded --
@@ -1479,6 +1483,7 @@ export default function RestaurantCafePOS() {
       itemStatusById,
       splitMode,
       splitAmounts,
+      splitBankLegs,
       paymentMode,
       currentShift,
       customerId: orderMeta.customerId ?? null,
@@ -1674,6 +1679,7 @@ export default function RestaurantCafePOS() {
       setPayModeId(null);
       setSplitMode(false);
       setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+      setSplitBankLegs([]);
     } catch (err: unknown) {
       console.error(err);
       if ((err as any)?.kotWarning || (err as any)?.kotUncertain) {
@@ -2134,6 +2140,9 @@ export default function RestaurantCafePOS() {
         open={splitModalOpen}
         total={cartPayable}
         splitAmounts={splitAmounts}
+        payModes={payModes}
+        bankLegs={splitBankLegs}
+        onBankLegsChange={setSplitBankLegs}
         onAmountChange={handleSplitAmountChange}
         onClose={() => setSplitModalOpen(false)}
         onConfirm={handleConfirmSplit}
@@ -2321,6 +2330,11 @@ export default function RestaurantCafePOS() {
           <ActionControls
             activeRole={activeRole}
             canSendToKot={canSendToKot}
+            kotBlockedReason={
+              canSendToKot ? undefined
+                : !tableSatisfied ? "Pick a table to send to the kitchen"
+                  : !hasSendableUnsentLines(cart) ? "No new items to send" : undefined
+            }
             canSettleBill={canSettleBill}
             sending={sending}
             settling={settling}
@@ -2340,6 +2354,7 @@ export default function RestaurantCafePOS() {
             }}
             splitMode={splitMode}
             splitAmounts={splitAmounts}
+            splitBankLegs={splitBankLegs}
             onEditSplit={handleEditSplit}
             total={cartPayable}
             onSendToKot={handleSendToKot}

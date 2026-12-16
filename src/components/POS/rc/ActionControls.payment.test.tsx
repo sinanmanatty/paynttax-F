@@ -64,3 +64,18 @@ describe("ActionControls kitchen and more menus", () => {
     expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
   });
 });
+
+describe("ActionControls KOT blocked reason", () => {
+  it("explains why KOT is disabled", () => {
+    render(<ActionControls {...props({ canSendToKot: false, kotBlockedReason: "Pick a table to send to the kitchen" })} />);
+    expect(screen.getByTestId("kot-blocked-reason").textContent).toContain("Pick a table");
+    expect((screen.getByRole("button", { name: "KOT" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("names the bank parts of a split in the chip", () => {
+    render(<ActionControls {...props({
+      splitMode: true, splitAmounts: { CASH: "40", BANK: "60", CREDIT: "" }, total: 100,
+      payModes: [{ id: 1, name: "GPay", bank_id: 2 }], splitBankLegs: [{ payModeId: 1, amount: 60 }],
+    })} />);
+    expect(screen.getByText(/Cash .*40.* \+ GPay .*60/)).toBeDefined();
+  });
+});
