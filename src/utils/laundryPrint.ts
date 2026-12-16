@@ -215,7 +215,7 @@ function tokenText(r: Any): string {
   return r.token || "";
 }
 
-const SLIP_CSS = (cfg: TokenPrintConfig) => `
+const SLIP_CSS = (cfg: Pick<TokenPrintConfig, "font_size">) => `
       .slip { font-size: ${TOKEN_FONT_PX[cfg.font_size] || 12}px; line-height: 1.3; padding: 1mm 0 6mm; page-break-after: always; break-after: page; }
       .slip:last-child { page-break-after: auto; break-after: auto; }
       .slip .shop { font-size: 1.5em; text-align: center; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
@@ -693,7 +693,7 @@ function blockHtml(b: LayoutBlock, payload: Any, slip: "receipt" | "bag"): strin
 }
 
 /** The part with its own size / alignment / weight (nothing added when all are automatic), then its lines. */
-function withDividers(b: LayoutBlock, body: string): string {
+export function withDividers(b: LayoutBlock, body: string): string {
   const cls = [b.textAlign ? `al-${b.textAlign}` : "", b.weight ? `w-${b.weight}` : ""].filter(Boolean).join(" ");
   const size = Number(b.fontSize) > 0 ? ` style="font-size:${Number(b.fontSize)}px"` : "";
   const part = body && (cls || size) ? `<div class="part${cls ? ` ${cls}` : ""}"${size}>${body}</div>` : body;
@@ -704,7 +704,7 @@ function withDividers(b: LayoutBlock, body: string): string {
 export const STRETCH_TYPES = new Set(["items", "line", "totals", "totals_short", "tax_lines", "tax_short", "grand_total", "total_short",
   "payment", "paid_line", "balance_line", "pay_stamp", "details", "order_row", "name_row", "mobile_row", "received_row", "delivery_row", "terms"]);
 
-type PartBox = { className: string; style: { marginTop?: string; marginLeft?: string; width?: string; maxWidth?: string } };
+export type PartBox = { className: string; style: { marginTop?: string; marginLeft?: string; width?: string; maxWidth?: string } };
 
 /** Where a part sits. Only margins and flex lines are used, so parts can never overlap however long the bill is. */
 export function partBox(b: LayoutBlock, inRow: boolean): PartBox {
@@ -736,7 +736,7 @@ export function layoutRows(blocks: LayoutBlock[], bodyOf: (b: LayoutBlock) => st
   return rows;
 }
 
-const boxHtml = (body: string, box: PartBox) => {
+export const boxHtml = (body: string, box: PartBox) => {
   const style = Object.entries(box.style).map(([key, value]) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${value}`).join(";");
   return box.className || style ? `<div${box.className ? ` class="${box.className}"` : ""}${style ? ` style="${style}"` : ""}>${body}</div>` : body;
 };
@@ -795,7 +795,7 @@ export async function printPaymentReceipt(payload: Any, payment: Any, reprint = 
 }
 
 /** CSS for the on-screen preview of a slip (same rules as on paper). */
-export function slipCss(cfg: TokenPrintConfig): string {
+export function slipCss(cfg: Pick<TokenPrintConfig, "font_size">): string {
   return SLIP_CSS(cfg);
 }
 

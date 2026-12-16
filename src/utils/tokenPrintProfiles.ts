@@ -204,11 +204,11 @@ const cleanLabels = (value: unknown): Record<string, string> => {
 };
 
 /** Saved blocks, cleaned the same way as the backend (laundryMasterService._clean_blocks). */
-export function cleanBlocks(value: unknown): LayoutBlock[] {
+export function cleanBlocks(value: unknown, allowed: ReadonlySet<string> = BLOCK_TYPES): LayoutBlock[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, MAX_BLOCKS).flatMap((raw): LayoutBlock[] => {
     const b = (raw || {}) as Record<string, unknown>;
-    if (typeof b.type !== "string" || !BLOCK_TYPES.has(b.type)) return [];
+    if (typeof b.type !== "string" || !allowed.has(b.type)) return [];
     return [{
       id: String(b.id || b.type).slice(0, 40),
       type: b.type,
