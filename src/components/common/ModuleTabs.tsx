@@ -111,6 +111,9 @@ const kotTabs: ModuleTab[] = [
     path: "/kot-masters/menu",
     permission: "KOT_MASTERS",
   },
+  { name: "Branch Items", path: "/kot-masters/branch-items", permission: "ITEM" },
+  { name: "Kitchen Display", path: "/kds", permission: "KDS_SCREEN" },
+  { name: "Waiter Screen", path: "/waiter", permission: "WAITER_SCREEN" },
 ];
 
 // Last horizontal scroll offset per tab set; survives page (re)mounts.

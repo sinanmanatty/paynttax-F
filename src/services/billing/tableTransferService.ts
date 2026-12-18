@@ -33,10 +33,12 @@ export type TransferRequest = {
   destination_table_id: number;
   expected_kot_ids: number[];
   expected_order_ids: number[];
+  merge?: boolean;
 };
 
 export type TransferResult = {
   batch_id: string;
+  merged?: boolean;
   source_table_id: number;
   destination_table_id: number;
   kot_ids: number[];
@@ -45,13 +47,14 @@ export type TransferResult = {
 };
 
 export async function transferTableKots(req: TransferRequest): Promise<TransferResult> {
-  // Only the four contract fields are ever sent: no items, prices, charges or
+  // Only the contract fields are ever sent: no items, prices, charges or
   // kitchen data -- nothing that could re-create or re-send a kitchen order.
   const body: TransferRequest = {
     source_table_id: req.source_table_id,
     destination_table_id: req.destination_table_id,
     expected_kot_ids: req.expected_kot_ids,
     expected_order_ids: req.expected_order_ids,
+    ...(req.merge ? { merge: true } : {}),
   };
   const res = await api.post("/kot/table-transfer", body);
   return (res?.data?.data ?? res?.data) as TransferResult;

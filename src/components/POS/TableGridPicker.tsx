@@ -14,6 +14,7 @@
 // returned by GET /tables -- just wasn't wired through to this grid or
 // its callers' row-mapping until now). Each table card stays a single
 // button -- no sub-buttons -- so it remains one massive touch target.
+import { useState } from "react";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import type { LoadStatus } from "../../utils/loadStatus";
 import { currencySign } from "../../utils/currency";
@@ -97,6 +98,12 @@ type Props = {
   // it passes a wider ladder. Callers own their own breakpoints instead of
   // this component guessing available width from a media query.
   columnsClassName?: string;
+  // "stacked" (default): every section is a heading above its own grid. "rail": sections become a left-hand
+  // list (All + one entry per section) and the grid shows the picked section only. Only applies when there is
+  // more than one section.
+  sectionLayout?: "stacked" | "rail";
+  // Shorter table cards (phones / dense floors). Default keeps the original card height.
+  compact?: boolean;
 };
 
 export default function TableGridPicker({
@@ -109,24 +116,15 @@ export default function TableGridPicker({
   onRetry,
   className = "",
   columnsClassName = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4",
+  sectionLayout = "stacked",
+  compact = false,
 }: Props) {
   const groups = groupBySection(tables);
+  const [activeSection, setActiveSection] = useState<string>("all");
+  const railMode = sectionLayout === "rail" && groups.length > 1;
+  const pickedSection = railMode && groups.some(([name]) => name === activeSection) ? activeSection : "all";
 
-  return (
-    <div className={className}>
-      {groups.map(([sectionName, sectionTables]) => (
-        <div key={sectionName} className="mb-4 last:mb-0">
-          {/* Only worth a header when there's more than one bucket --
-              a single-section floor (or a caller that already filters to
-              one section, e.g. OrderModeModal's pill filter) shouldn't
-              show a redundant heading above every card. */}
-          {groups.length > 1 && (
-            <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-              {sectionName}
-            </h3>
-          )}
-          <div className={`grid ${columnsClassName} gap-4`}>
-            {sectionTables.map((table) => {
+  const renderTable = (table: TableGridRow) => {
               const running = kotsForTable(activeKots, table.id);
               const occupied = running.length > 0;
               const total = running.reduce((sum, k) => sum + kotOpenAmount(k), 0);
@@ -147,12 +145,12 @@ export default function TableGridPicker({
                   // 2026-09-04: slightly denser (was min-h-112/p-3) -- more
                   // tables fit per screen on NewOrderModal.tsx's full-screen
                   // grid_cols-8 desktop layout without scrolling.
-                  className={`relative flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-2xl border-t-4 bg-white p-3 text-center shadow-sm transition active:scale-95 ${
+                  className={`relative flex flex-col items-center justify-center text-center shadow-sm transition active:scale-95 border-t-4 bg-white ${compact ? "min-h-[76px] gap-0.5 rounded-xl p-2 lg:min-h-[112px] lg:gap-1 lg:p-3.5" : "min-h-[104px] gap-1 rounded-2xl p-3"} ${
                     occupied ? "border-t-red-500" : "border-t-emerald-500"
                   } ${selected ? "ring-4 ring-[#0D47A1] ring-offset-2" : "ring-1 ring-slate-100"}`}
                 >
                   <span
-                    className={`absolute end-2 top-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`absolute flex items-center gap-1 rounded-full font-bold ${compact ? "end-1.5 top-1.5 px-1.5 py-px text-[9px] lg:end-2 lg:top-2 lg:px-2 lg:py-0.5 lg:text-xs" : "end-2 top-2 px-2 py-0.5 text-[10px]"} ${
                       occupied ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
                     }`}
                   >
@@ -162,9 +160,9 @@ export default function TableGridPicker({
                   {/* Table number is the dominant element on the card --
                       seats/floor are secondary context, dimmed and shrunk
                       so the number wins the eye. */}
-                  <span className="mt-3 text-2xl font-extrabold text-slate-900">{table.name}</span>
+                  <span className={`font-extrabold text-slate-900 ${compact ? "mt-3 text-xl lg:mt-4 lg:text-[27px]" : "mt-3 text-2xl"}`}>{table.name}</span>
                   {(table.number_of_chairs != null || table.floor_name) && (
-                    <span className="text-[11px] font-medium text-slate-400">
+                    <span className={`font-medium text-slate-400 ${compact ? "text-[10px] lg:text-[13px]" : "text-[11px]"}`}>
                       {table.number_of_chairs != null
                         ? `${table.number_of_chairs} Seat${table.number_of_chairs === 1 ? "" : "s"}`
                         : ""}
@@ -173,13 +171,67 @@ export default function TableGridPicker({
                     </span>
                   )}
                   {occupied && (
-                    <span className="text-xs font-semibold text-slate-500">
+                    <span className={`font-semibold text-slate-500 ${compact ? "text-[11px] lg:text-[13px]" : "text-xs"}`}>
                       {running.length} KOT{running.length > 1 ? "s" : ""} · {currencySign()}{total.toFixed(0)}
                     </span>
                   )}
                 </button>
               );
-            })}
+  };
+
+  const railNav = (
+    <nav
+      aria-label="Table sections"
+      className="sticky top-16 flex max-h-[calc(100dvh-5rem)] w-24 shrink-0 flex-col gap-1 self-start overflow-y-auto rounded-xl bg-white p-1.5 shadow-sm sm:w-32 md:w-40 lg:w-52 lg:p-2.5"
+    >
+      {[["all", "All", tables.length] as const, ...groups.map(([name, ts]) => [name, name, ts.length] as const)].map(
+        ([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActiveSection(key)}
+            className={`flex min-h-11 flex-col items-start justify-center rounded-lg px-2 py-1.5 text-left text-xs font-bold sm:text-sm lg:min-h-[60px] lg:px-3.5 lg:text-[17px] ${
+              pickedSection === key ? "bg-[#0D47A1] text-white" : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span className="line-clamp-2 break-words">{label}</span>
+            <span className={`text-[10px] font-semibold lg:text-[13px] ${pickedSection === key ? "text-white/80" : "text-slate-400"}`}>
+              {count} table{count === 1 ? "" : "s"}
+            </span>
+          </button>
+        ),
+      )}
+    </nav>
+  );
+  const railTables =
+    pickedSection === "all"
+      ? groups.flatMap(([, ts]) => ts)
+      : groups.find(([name]) => name === pickedSection)?.[1] ?? [];
+
+  if (railMode) {
+    return (
+      <div className={`flex items-start gap-2 ${className}`}>
+        {railNav}
+        <div className={`grid min-w-0 flex-1 gap-2 lg:gap-3 ${columnsClassName}`}>{railTables.map(renderTable)}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={className}>
+      {groups.map(([sectionName, sectionTables]) => (
+        <div key={sectionName} className="mb-4 last:mb-0">
+          {/* Only worth a header when there's more than one bucket --
+              a single-section floor (or a caller that already filters to
+              one section, e.g. OrderModeModal's pill filter) shouldn't
+              show a redundant heading above every card. */}
+          {groups.length > 1 && (
+            <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+              {sectionName}
+            </h3>
+          )}
+          <div className={`grid ${columnsClassName} gap-4`}>
+            {sectionTables.map(renderTable)}
           </div>
         </div>
       ))}

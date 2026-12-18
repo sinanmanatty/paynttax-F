@@ -1,5 +1,5 @@
 import { pickDefaultOrderType } from "./defaultOrderType";
-import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage, loadRestaurantCatalogSafe } from "./restaurantMenuEligibility";
+import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage } from "./restaurantMenuEligibility";
 import { orderIdentity, shouldResetPaymentSelection } from "./paymentModeReset";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -23,39 +23,25 @@ import DiscountModal from "../../components/POS/rc/DiscountModal";
 import SplitPaymentModal from "../../components/POS/rc/SplitPaymentModal";
 import OrderModeModal, { type OrderMode, type OrderModePayload, type CustomerOption, type DriverOption } from "../../components/POS/rc/OrderModeModal";
 import TableTransferModal from "../../components/POS/rc/TableTransferModal";
-import { getTableTransferCapability, TRANSFER_DISABLED, type TransferCapability } from "../../services/billing/tableTransferService";
 
-import { getProducts } from "../../services/creations/productService";
 import {
-  getRestaurantCatalog,
-  getRestaurantMenuConfig,
-  getRestaurantFavorites,
-  getRestaurantPopular,
-  getMenuSections,
   type PopularItem,
   type MenuSection,
 } from "../../services/billing/restaurantMenuService";
-import { getCategories } from "../../services/creations/categoryService";
-import { getAllCustomers } from "../../services/creations/customerService";
-import { getPaymentModes } from "../../services/creations/paymentModeService";
-import { getEmployeeSelection, getEmployees } from "../../services/creations/employeeService";
-import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
+import { getEmployeeSelection } from "../../services/creations/employeeService";
+import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
-import { getBanks } from "../../services/creations/bankService";
-import { getPosSettings } from "../../services/creations/posSettingsService";
-import { shouldAutoPrintKot, toKitchenMode, type KitchenMode } from "../../utils/kitchenMode";
+import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
-import { getAllBundles, type Bundle } from "../../services/inventory/bundleService";
+import { type Bundle } from "../../services/inventory/bundleService";
 import {
   changePosOrderMode,
   createPosOrder,
   discardPosOrder,
   getPosOrder,
-  settlePosOrder,
   type PosOrder,
   type PosOrderMode,
-  type PosOrderSettle,
 } from "../../services/billing/posOrderService";
 import {
   createGuardedOrder,
@@ -65,7 +51,6 @@ import {
   withKnownKot,
 } from "./posChargesGuards";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
-import { createInvoice, getInvoiceById, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
@@ -78,10 +63,15 @@ import {
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
 import { useKotPrint } from "../../hooks/useKotPrint";
-import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
+import { useRestaurantScreenData } from "./useRestaurantScreenData";
+import { useRestaurantHeldOrders } from "./useRestaurantHeldOrders";
+import { useKotItemStatusPolling } from "./useKotItemStatusPolling";
+import { useTableTransfer } from "./useTableTransfer";
+import { useSettleBill } from "./useSettleBill";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
-import { calcPreviewSalesInvoice, calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
 import { handleButtonTapSound } from "../../utils/clickSound";
@@ -95,18 +85,10 @@ import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep"
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import {
-  buildBilledKotItems,
-  buildLegacyInvoiceItems,
-  buildLegacyInvoicePayload,
-  buildLegacyKotItems,
-  buildV2SettlePayload,
-  checkSettlePreconditions,
   type SplitBankLeg,
 } from "./restaurantSettle";
 import { roundNearest } from "../../utils/money";
-import { buildHeldBody, holdBlockedReason as holdBlockedReasonFor, restoreHeld } from "../../utils/heldOrder";
-import { deleteHeldOrder, getHeldOrder, listHeldOrders, saveHeldOrder, type HeldOrderRow } from "../../services/billing/posHeldOrderService";
-import { extractRows, getCategoryId, getCategoryName } from "../../utils/catalogRows";
+import { extractRows } from "../../utils/catalogRows";
 import {
   buildKotItems,
   buildKotModeTag as kotModeTagFor,
@@ -116,38 +98,6 @@ import {
   orderModeForMode,
 } from "./restaurantOrderMeta";
 
-const normalizeProduct = (product: any) => {
-  const price =
-    Number(
-      product.price ??
-        product.selling_price_exc_tax ??
-        product.selling_price_inc_tax ??
-        product.min_selling_rate ??
-        product.sales_price ??
-        product.sale_price ??
-        product.rate ??
-        product.mrp ??
-        0,
-    ) || 0;
-
-  return {
-    ...product,
-    id: product.id,
-    name: product.name ?? product.product_name ?? product.item_name ?? "",
-    product_code: product.product_code ?? product.code ?? "",
-    price,
-    category_id: getCategoryId(product),
-    unit: product.unit_name ?? product.unit ?? "Nos",
-    tax_pct: Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? 0) || 0,
-    // Backend's live stock field is stock_qty (repository/inventory/
-    // productRepository.py), null when not inventory-tracked -- normalize
-    // to .stock, the field name every isOutOfStock/getStockStatus helper
-    // in this codebase (ProductCatalog.tsx, pos.tsx, WaiterOrderScreen.tsx)
-    // actually reads. Without this every tracked product silently read as
-    // 0 stock and showed permanently "Out of stock" (2026-09-08 fix).
-    stock: product.stock_qty ?? product.stock ?? 0,
-  };
-};
 
 
 export default function RestaurantCafePOS() {
@@ -460,8 +410,6 @@ export default function RestaurantCafePOS() {
   // Multi-KOT table transfer: offered ONLY when the backend capability probe
   // says the branch-table feature is on and this user may manage. Fails closed
   // (disabled) on any error; no frontend env flag is consulted.
-  const [transferCapability, setTransferCapability] = useState<TransferCapability>(TRANSFER_DISABLED);
-  const [transferModalOpen, setTransferModalOpen] = useState(false);
   // V2 settlement is Batch B. With the flag on, every new order is a V2
   // order (Send to KOT links it), so Save/Print would only fail -- or, for
   // cafe pay-first, fire a kitchen ticket and THEN hit the server's 409.
@@ -622,6 +570,7 @@ export default function RestaurantCafePOS() {
   const settleStoreRef = useRef(createCheckoutStore<any>());
   const [settling, setSettling] = useState(false);
   const [lastKot, setLastKot] = useState<any>(null);
+  const clearLastKot = useCallback(() => setLastKot(null), []);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [narrationModalOpen, setNarrationModalOpen] = useState(false);
   // Which mode's OrderModeModal is open, if any -- opened from the
@@ -639,7 +588,7 @@ export default function RestaurantCafePOS() {
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
   // KDSPage.tsx / WaiterOrderScreen.tsx's own 15s poll rather than adding
   // a new websocket/SSE channel for one badge.
-  const [itemStatusById, setItemStatusById] = useState<Record<number, string>>({});
+  const [itemStatusById, setItemStatusById] = useKotItemStatusPolling(orderMeta.activeKotIds);
 
   // Business category (from the logged-in Admin, see [[project_role_categorization_pos_kot_rebuild]])
   // drives Restaurant vs Cafe. Anything other than RESTAURANT (no category
@@ -737,34 +686,9 @@ export default function RestaurantCafePOS() {
   // this screen as the live order (see posOrderStore.resumeKot) -- refuses
   // when the cashier already has something in progress here so a stray
   // tap can't silently discard an unsent/unsettled order.
-  useEffect(() => {
-    let alive = true;
-    getTableTransferCapability().then((cap) => alive && setTransferCapability(cap));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const canTransferTables =
-    activeRole === "RESTAURANT" && transferCapability.enabled && transferCapability.can_transfer;
-
-  const handleOpenTransfer = useCallback(async () => {
-    // Unsent lines are never discarded: send or hold them first.
-    if (cart.some((l) => !l.sentToKot)) {
-      toast.error("Send or hold the unsent items before transferring tables");
-      return;
-    }
-    // Fully-sent order: leave the screen only. Sent KOTs stay on the server
-    // and can be reopened from the table / active orders. Unsent V2 drafts
-    // go through the normal guarded discard (kept on failure).
-    if (cart.length > 0 || orderMeta.activeKotIds.length > 0) {
-      if (!(await discardDraftIfAny())) return;
-      resetOrder();
-      setLastKot(null);
-    }
-    loadTodayKots();
-    setTransferModalOpen(true);
-  }, [cart, orderMeta.activeKotIds, loadTodayKots, discardDraftIfAny, resetOrder]);
+  const { canTransferTables, handleOpenTransfer, transferModalOpen, setTransferModalOpen } = useTableTransfer({
+    activeRole, cart, activeKotIds: orderMeta.activeKotIds, discardDraftIfAny, resetOrder, clearLastKot, loadTodayKots,
+  });
 
   const handleResumeOrder = useCallback(
     (id: number) => {
@@ -817,7 +741,7 @@ export default function RestaurantCafePOS() {
   const loadTables = useCallback(async () => {
     setTablesStatus("loading");
     try {
-      const res = await readWithRetry(() => getTables());
+      const res = await readWithRetry(() => getTables({ forPos: true }));
       setTables(
         extractRows(res).map((t: any) => ({
           id: t.id,
@@ -853,165 +777,11 @@ export default function RestaurantCafePOS() {
     }
   }, []);
 
-  useEffect(() => {
-    // Fail CLOSED when curation is on: a catalog error must not expose
-    // the whole ERP product list. Without curation the old fallback stays.
-    const catalogPromise = loadRestaurantCatalogSafe<any>({
-      getCatalog: getRestaurantCatalog,
-      getConfig: getRestaurantMenuConfig,
-      getAllProducts: getProducts,
-      emptyRows: { data: { data: [] } },
-    }).catch((err) => {
-      console.error(err);
-      return { rows: { data: { data: [] } }, curationEnabled: true, catalogFailed: true };
-    });
-    void catalogPromise.then((res) => {
-      const rows = extractRows(res.rows).map(normalizeProduct);
-      setMenuCuration({ enabled: res.curationEnabled, catalogFailed: res.catalogFailed });
-      registerMarginProducts(rows);
-      setProducts(rows);
-      setCatalogStatus(res.catalogFailed ? "error" : "ready");
-    });
-    // Tables and order types each own their request + status so a slow or
-    // failed one shows a loading/error state (never "No tables configured")
-    // and never blocks the rest of the screen.
-    void loadTables();
-    void loadOrderTypes();
-    (async () => {
-      try {
-        const [
-          categoriesRes,
-          employeesRes,
-          customersRes,
-          kitchensRes,
-          posSettingsRes,
-          bundlesRes,
-          favoritesRes,
-          popularRes,
-          sectionsRes,
-          menuConfigRes,
-        ] = await Promise.all([
-          getCategories(),
-          getEmployees(),
-          getAllCustomers(),
-          getKitchens(),
-          // Isolated fallback -- a POS Settings hiccup shouldn't fail the
-          // whole screen load the way a products/tables/etc failure
-          // should; posFeeRates just stays at its config/posFees.ts
-          // default when this comes back null.
-          getPosSettings().catch(() => null),
-          getAllBundles().catch(() => null),
-          getRestaurantFavorites().catch(() => ({ data: { data: [] } })),
-          getRestaurantPopular(12).catch(() => ({ data: { data: [] } })),
-          getMenuSections(false).catch(() => ({ data: { data: [] } })),
-          getRestaurantMenuConfig().catch(() => null),
-        ]);
-
-        // Menu-config may also report curation ON; only ever tighten.
-        if (menuConfigRes?.data?.data?.enabled) {
-          setMenuCuration((prev) => (prev.enabled ? prev : { ...prev, enabled: true }));
-        }
-        const catalogLoad = await catalogPromise;
-        const loadedProducts = extractRows(catalogLoad.rows).map(normalizeProduct);
-
-        const secRows = sectionsRes?.data?.data ?? sectionsRes?.data ?? [];
-        if (Array.isArray(secRows)) {
-          setMenuSections(secRows);
-        }
-
-        const favRows = favoritesRes?.data?.data ?? favoritesRes?.data ?? [];
-        if (Array.isArray(favRows)) {
-          setFavorites(favRows);
-        }
-
-        const popRows = popularRes?.data?.data ?? popularRes?.data ?? [];
-        if (Array.isArray(popRows)) {
-          setPopularItems(popRows);
-        }
-
-        const bundlesData = extractRows(bundlesRes);
-        const activeBundles = (Array.isArray(bundlesData) ? bundlesData : [])
-          .filter((b: any) => b.is_active && b.items && b.items.length > 0)
-          .map((b: any) => ({
-            ...b,
-            items: (b.items || []).map((bi: any) => ({
-              ...bi,
-              product_name:
-                bi.product_name ||
-                loadedProducts.find((p: any) => p.id === bi.product_id)?.name ||
-                `Product #${bi.product_id}`,
-            })),
-          }));
-        setBundles(activeBundles);
-        setCategories(
-          extractRows(categoriesRes).map((c: any) => ({ id: c.id, name: getCategoryName(c) })),
-        );
-        setKitchens(extractRows(kitchensRes).map((k: any) => ({ id: k.id, name: k.name })));
-        const posSettingsRow = posSettingsRes?.data?.data ?? posSettingsRes?.data;
-        if (posSettingsRow) {
-          setChargesV2(Boolean(posSettingsRow.charges_v2_enabled));
-          setKitchenMode(toKitchenMode(posSettingsRow.kitchen_mode));
-          setPosFeeRates({
-            packaging_fee: Number(posSettingsRow.packaging_fee ?? PACKAGING_FEE_RATE),
-            delivery_fee: Number(posSettingsRow.delivery_fee ?? DELIVERY_FEE_RATE),
-          });
-        }
-        setEmployees(
-          extractRows(employeesRes).map((e: any) => ({
-            id: e.id,
-            name: e.name || e.employee_name || "",
-          })),
-        );
-        // getAllCustomers already unwraps response.data itself (unlike the
-        // other services above), so it IS the rows array/object already.
-        const customerRows = Array.isArray(customersRes)
-          ? customersRes
-          : customersRes?.data ?? customersRes?.items ?? [];
-        setCustomers(
-          customerRows.map((c: any) => ({
-            id: c.id,
-            name: c.name || c.ledger_name || "Cash Sale",
-            phone: c.phone_number || c.phone || undefined,
-            address: c.address || c.local_address || undefined,
-          })),
-        );
-      } catch (err) {
-        console.error(err);
-        toast.error("Failed to load POS data");
-      }
-    })();
-
-    // Banks are only needed if the cashier picks BANK at Settle Bill --
-    // best-effort, separate from the critical POS data load above so a
-    // bank-fetch failure never blocks the screen from opening.
-    getBanks()
-      .then((res) =>
-        setBanks(
-          extractRows(res).map((b: any) => ({
-            id: b.id,
-            name: b.name,
-            is_primary: !!b.is_primary,
-            is_default: !!b.is_default,
-          })),
-        ),
-      )
-      .catch(() => setBanks([]));
-
-    getPaymentModes()
-      .then((res) =>
-        setPayModes(
-          extractRows(res)
-            .filter((m: any) => m.is_active && m.bank_id && !["CASH", "OTHER"].includes(String(m.mode_type).toUpperCase()))
-            .map((m: any) => ({
-              id: m.id,
-              // The cashier-facing name of the plain "Card" mode is Bank (the money goes into its bank).
-              name: String(m.name).trim().toLowerCase() === "card" ? "Bank" : m.name,
-              bank_id: m.bank_id,
-            })),
-        ),
-      )
-      .catch(() => setPayModes([]));
-  }, []);
+  useRestaurantScreenData({
+    loadTables, loadOrderTypes, setMenuCuration, setProducts, setCatalogStatus, setMenuSections, setFavorites,
+    setPopularItems, setBundles, setCategories, setKitchens, setChargesV2, setKitchenMode, setPosFeeRates,
+    setEmployees, setCustomers, setBanks, setPayModes,
+  });
 
   // Card should always show a bank, not a blank "Default bank" placeholder
   // -- pre-select the admin's primary Bank (falling back to is_default,
@@ -1470,376 +1240,14 @@ export default function RestaurantCafePOS() {
     [billToPrint, banks, openPrintForm, payModeNames],
   );
 
-  const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false) => {
-    if (!canSettleBill || settling || settleLockRef.current) return;
-    if (v2SettlementBlockedRef.current) {
-      toast.error(v2SettlementBlockedRef.current);
-      return;
-    }
+  const handleSettleBill = useSettleBill({
+    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal,
+  });
 
-    // Pre-checks (kitchen ready, customer for credit, split adds up) live in
-    // restaurantSettle.ts. itemStatusById is the live-polled map the ticket UI already uses.
-    const check = checkSettlePreconditions({
-      kitchenMode,
-      ignoreNotReady,
-      cart,
-      itemStatusById,
-      splitMode,
-      splitAmounts,
-      splitBankLegs,
-      paymentMode,
-      customerId: orderMeta.customerId ?? null,
-      bankId,
-      cartPayable,
-    });
-    if (!check.ok) {
-      if (check.needsConfirm) {
-        setNotReadyPrompt({ message: check.message, printAfter });
-        return;
-      }
-      toast.error(check.message);
-      return;
-    }
-    const { splitPayments } = check;
+  const { heldOrders, handleHold, handleResumeHeld, handleDeleteHeld } = useRestaurantHeldOrders({
+    cart, orderMeta, activeRole, holdBlockedReason: v2HoldBlockedReason, resetOrder, clearPosOrder, onOrderParked: clearLastKot,
+  });
 
-    let currentPosOrder = posOrder;
-    let invoiceRequestSent = false;
-    // UOM v3 S6: with a reserved key, both settle paths send it as the invoice idempotency key, so the server
-    // binds below-minimum approvals to this bill (key:<key>) and replays instead of duplicating a retried bill.
-    // The server-side rules (binding, exact price, one-time consumption) are in pricingService.
-    const sendKeyed = <T,>(content: unknown, body: any, send: (request: any) => Promise<T>): Promise<T> =>
-      sendWithReservedKey(settleStoreRef.current, content, body, send);
-    settleLockRef.current = true;
-    setSettling(true);
-    try {
-      let activeKotIds = orderMeta.activeKotIds;
-
-      // Cafe pay-first: nothing sent to the kitchen yet -- fire the KOT
-      // and the invoice together as one action (spec: "SETTLE BILL
-      // generates both the customer receipt and kitchen token").
-      if (activeKotIds.length === 0 && cart.some((l) => !l.sentToKot)) {
-        if (!hasSendableUnsentLines(cart)) {
-          toast.error("Add an item before billing -- charges alone cannot be settled");
-          return;
-        }
-        const kot = await sendToKot(true);
-        if (kot) {
-          activeKotIds = [...activeKotIds, kot.id];
-          if (chargesV2 && kot.pos_order_id) {
-            try {
-              currentPosOrder = await getPosOrder(kot.pos_order_id);
-              setPosOrder(currentPosOrder);
-            } catch {
-              /* keep going */
-            }
-          }
-        }
-      }
-
-      // POS-CHARGES-01: if V2 is active and posOrder was not yet in state (e.g. freshly resumed ticket),
-      // look up by linked KOT pos_order_id
-      if (chargesV2 && !currentPosOrder && activeKotIds.length > 0) {
-        const linked = (todayKots as Array<{ id: number; pos_order_id?: number | null }>).find(
-          (k) => activeKotIds.includes(k.id) && k.pos_order_id,
-        );
-        if (linked?.pos_order_id) {
-          try {
-            currentPosOrder = await getPosOrder(linked.pos_order_id);
-            setPosOrder(currentPosOrder);
-          } catch {
-            /* keep going */
-          }
-        }
-      }
-
-      // Billing a KOT requires the kitchen stage to be "completed" first
-      // (assert_kots_billable). This screen has no separate kitchen-display
-      // step, so Settle Bill completes them itself right before billing --
-      // best-effort per KOT, a KOT already completed/failed here doesn't
-      // block the others or the invoice.
-      if (activeKotIds.length > 0) {
-        await Promise.allSettled(activeKotIds.map((id) => updateKotStatus(id, "completed")));
-      }
-
-      let invoice: any;
-      let settledOrder: PosOrder | null = null;
-      let billedKotItems: { id: number; billed_qty: number }[] = [];
-
-      if (chargesV2 && currentPosOrder) {
-        // POS-CHARGES-01: V2 settlement via POST /pos-orders/{order_id}/settle
-        const latestCart = usePosOrderStore.getState().cart;
-        const sentLines = latestCart.filter((line) => line.kot_item_id != null);
-        const billed = buildBilledKotItems(sentLines, billQtyByKotItem);
-        if (!billed.ok) {
-          toast.error(billed.message);
-          return;
-        }
-        billedKotItems = billed.items;
-        const settlePayload: PosOrderSettle = buildV2SettlePayload({
-          orderMeta,
-          defaultEmployeeId,
-          paymentMode,
-          bankId,
-          splitMode,
-          splitPayments,
-          orderMetaJson: buildOrderMetaJsonWithNarration(),
-          activeKotIds,
-          expectedVersion: currentPosOrder.version,
-          kotItems: billedKotItems,
-        });
-
-        invoiceRequestSent = true;
-        const orderId = currentPosOrder.id;
-        const res = await sendKeyed(
-          { path: "v2", order: orderId, customer: settlePayload.customer_id ?? null,
-            discount: settlePayload.discount_amount ?? 0, kot_items: billedKotItems },
-          settlePayload, (body) => settlePosOrder(orderId, body));
-        invoice = res?.invoice ?? res;
-        settledOrder = res?.order ?? null;
-      } else {
-        // Legacy checkout flow preserved exactly
-        // sendToKot updates the store immediately; this callback's cart is
-        // the pre-send closure and does not contain generated rewards yet.
-        const latestCart = usePosOrderStore.getState().cart;
-
-        const items: InvoiceItemCreate[] = buildLegacyInvoiceItems(latestCart);
-        const payload: InvoiceCreate = buildLegacyInvoicePayload({
-          orderMeta,
-          defaultEmployeeId,
-          paymentMode,
-          bankId,
-          splitMode,
-          splitPayments,
-          orderMetaJson: buildOrderMetaJsonWithNarration(),
-          activeKotIds,
-          items,
-          kotItems: buildLegacyKotItems(latestCart),
-        });
-
-        invoiceRequestSent = true;
-        const res = await sendKeyed(
-          { path: "legacy", kots: activeKotIds, customer: payload.customer_id ?? null,
-            discount: payload.discount_amount ?? 0,
-            items: items.map((l) => [l.product_id, l.qty, l.rate, l.sales_unit_id, l.package_content_qty, l.kot_item_id]) },
-          payload, (body) => createInvoice(body));
-        invoice = (res as any)?.data?.data ?? (res as any)?.data;
-      }
-
-      toast.success(`${settledOrder?.status === "open" ? "Partial bill saved" : "Bill settled"} — Invoice ${invoice?.invoice_no ?? ""}`);
-
-      // Same "invoice" print type/template billingPage.tsx and
-      // POSPaymentPage.tsx already use (PrintModalContext -> whichever
-      // template the admin picked in Settings -> Print) -- built from the
-      // cart/orderMeta this settle just billed, snapshotted before
-      // resetOrder() below wipes both.
-      if (printAfter && invoice) {
-        // The bill prints from the invoice the server just persisted -- re-read
-        // by id so amounts, payments and lines are the saved ones (falls back
-        // to the settle response). Order mode / table are screen-only (not
-        // stored on the invoice), so capture them before the order resets.
-        let saved: RestaurantInvoice = invoice;
-        if (invoice.id != null) {
-          try {
-            const res = await getInvoiceById(invoice.id);
-            saved = res?.data?.data ?? invoice;
-          } catch {
-            /* keep the settle response */
-          }
-        }
-        setBillToPrint({
-          invoice: saved,
-          live: {
-            orderMode: orderMeta.orderType?.order_mode ?? null,
-            tableName: orderMeta.tableName ?? null,
-            tokenNumber: orderMeta.tokenNumber || null,
-            coverCount: orderMeta.coverCount ?? null,
-            deliveryAddress: orderMeta.deliveryAddress || null,
-            aggregatorPlatform: orderMeta.aggregatorPlatform || null,
-            platformOrderId: orderMeta.platformOrderId || null,
-            driverName: orderMeta.driverName || null,
-            isCod: orderMeta.isCod ?? null,
-          },
-        });
-      }
-
-      if (settledOrder?.status === "open") {
-        applyKotBilling(billedKotItems);
-        setPosOrder(settledOrder);
-        setBillQtyByKotItem({});
-        setOrderMeta({ discountAmount: 0 });
-        await loadTodayKots();
-      } else {
-        resetOrder();
-        setLastKot(null);
-      }
-      setPaymentMode("CASH");
-      setBankId(null);
-      setPayModeId(null);
-      setSplitMode(false);
-      setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
-      setSplitBankLegs([]);
-    } catch (err: unknown) {
-      console.error(err);
-      if ((err as any)?.kotWarning || (err as any)?.kotUncertain) {
-        toast.error(kotSendFailureMessage(err));
-        return;
-      }
-      if (invoiceRequestSent && isUncertainOutcome(err)) {
-        // Outcome unknown: the invoice may exist. Never auto-create another.
-        toast.error(
-          "Settlement not confirmed. Open Invoice History to check whether this bill was created before billing again.",
-          { duration: 10000 },
-        );
-        return;
-      }
-      const resErr = err as { response?: { status?: number; data?: { detail?: unknown } } };
-      if (resErr?.response?.status === 409 && currentPosOrder) {
-        try {
-          const fresh = await getPosOrder(currentPosOrder.id);
-          setPosOrder(fresh);
-        } catch {
-          /* keep current view */
-        }
-      }
-      const detail = resErr?.response?.data?.detail;
-      toast.error(typeof detail === "string" ? detail : "Failed to settle bill");
-    } finally {
-      settleLockRef.current = false;
-      setSettling(false);
-    }
-  }, [
-    kitchenMode,
-    canSettleBill,
-    settling,
-    orderMeta,
-    defaultEmployeeId,
-    cart,
-    itemStatusById,
-    cartSubtotal,
-    sendToKot,
-    buildOrderMetaJsonWithNarration,
-    resetOrder,
-    paymentMode,
-    bankId,
-    banks,
-    splitMode,
-    splitAmounts,
-    cartGrandTotal,
-    cartPayable,
-    chargesV2,
-    posOrder,
-    todayKots,
-    billQtyByKotItem,
-    applyKotBilling,
-    setOrderMeta,
-    loadTodayKots,
-  ]);
-
-  // Held (parked) orders live on the server per company, so any till can bring them back from Active Orders.
-  const [heldOrders, setHeldOrders] = useState<HeldOrderRow[]>([]);
-  const loadHeldOrders = useCallback(async () => {
-    try {
-      setHeldOrders(await listHeldOrders());
-    } catch {
-      /* the list just stays as it was; Hold itself reports its own errors */
-    }
-  }, []);
-  useEffect(() => {
-    void loadHeldOrders();
-  }, [loadHeldOrders]);
-
-  const handleHold = useCallback(async () => {
-    // POS-CHARGES-01: an unsent V2 draft owns server-side charges that a held copy
-    // cannot keep. Block BEFORE any reset/discard; Hold/Recall for V2
-    // drafts is intentionally not implemented.
-    if (v2HoldBlockedReason) {
-      toast.error(v2HoldBlockedReason);
-      return;
-    }
-    const blocked = holdBlockedReasonFor(cart, orderMeta);
-    if (blocked) {
-      if (cart.length > 0) toast.error(blocked);
-      return;
-    }
-    try {
-      await saveHeldOrder(buildHeldBody(cart, orderMeta, activeRole));
-    } catch (err: any) {
-      // Nothing was saved: the order stays on screen so the cashier does not lose it.
-      toast.error(err?.response?.data?.detail || "Could not hold the order. It is still on screen.");
-      return;
-    }
-    toast.success("Order held. Find it under Active Orders.");
-    resetOrder();
-    setLastKot(null);
-    void loadHeldOrders();
-  }, [cart, orderMeta, activeRole, resetOrder, v2HoldBlockedReason, loadHeldOrders]);
-
-  const handleResumeHeld = useCallback(
-    async (id: number) => {
-      if (cart.length > 0 || orderMeta.activeKotIds.length > 0) {
-        toast.error("Finish or hold the current order before opening a held one");
-        return;
-      }
-      try {
-        const held = await getHeldOrder(id);
-        const saved = held.payload;
-        clearPosOrder();
-        usePosOrderStore.setState((state: any) => ({
-          cart: saved.cart as CartLine[],
-          orderMeta: restoreHeld(state.orderMeta, saved.orderMeta as any),
-        }));
-        await deleteHeldOrder(id).catch(() => undefined);
-        toast.success("Held order restored");
-      } catch (err: any) {
-        toast.error(err?.response?.status === 404 ? "That held order is gone (resumed elsewhere or discarded)" : "Could not open the held order");
-      }
-      void loadHeldOrders();
-    },
-    [cart, orderMeta.activeKotIds, clearPosOrder, loadHeldOrders],
-  );
-
-  const handleDeleteHeld = useCallback(
-    async (id: number) => {
-      try {
-        await deleteHeldOrder(id);
-      } catch {
-        toast.error("Could not discard the held order");
-      }
-      void loadHeldOrders();
-    },
-    [loadHeldOrders],
-  );
-
-  useEffect(() => {
-    const activeKotIds = orderMeta.activeKotIds;
-    if (activeKotIds.length === 0) {
-      setItemStatusById({});
-      return;
-    }
-    let cancelled = false;
-    const load = () => {
-      Promise.allSettled(activeKotIds.map((id) => getKotById(id))).then((results) => {
-        if (cancelled) return;
-        const next: Record<number, string> = {};
-        for (const r of results) {
-          if (r.status !== "fulfilled") continue;
-          const k = (r.value as any)?.data?.data ?? (r.value as any)?.data;
-          for (const item of k?.items ?? []) {
-            next[item.id] = item.line_status;
-          }
-        }
-        setItemStatusById(next);
-        const failed = results.filter((r) => r.status === "rejected");
-        if (failed.length) console.error("Some KOTs failed to load for status polling:", failed);
-      });
-    };
-    load();
-    const interval = setInterval(load, 15000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [orderMeta.activeKotIds]);
 
   const handleAddOpenItem = useCallback(
     (input: OpenItemInput) => {
@@ -2096,13 +1504,24 @@ export default function RestaurantCafePOS() {
         e.preventDefault();
         handleSettleBill();
       } else if (e.key === "Escape") {
+        // Never wipe an active table or cart on an accidental Escape press;
+        // modals handle their own Escape/close, and clearing an order requires
+        // the explicit Clear/Discard button.
+        if (
+          e.defaultPrevented ||
+          cart.length > 0 ||
+          orderMeta.tableId != null ||
+          orderMeta.activeKotIds.length > 0
+        ) {
+          return;
+        }
         e.preventDefault();
         handleDiscard();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeRole, handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
+  }, [activeRole, cart.length, orderMeta.tableId, orderMeta.activeKotIds.length, handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
 
   const visibleFavorites = useMemo(() => eligibleFavoriteIds(favorites, products), [favorites, products]);
   const visibleSections = useMemo(() => eligibleSections(menuSections, products), [menuSections, products]);

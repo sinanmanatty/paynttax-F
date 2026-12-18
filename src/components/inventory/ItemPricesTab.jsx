@@ -8,6 +8,8 @@ import { getAllTaxes } from "../../services/creations/taxService";
 import { apiErrorMessage } from "../../utils/apiError";
 import { currencyDecimals, roundMoney } from "../../utils/money";
 import { calcMarginTaxAmounts } from "../../utils/taxCalculation";
+import { useAuthStore } from "../../store/authStore";
+import { PRICE_LOCKED_TITLE, canChangePrices } from "../../utils/pricePermission";
 
 const PAGE_SIZES = [10, 25, 50, 100];
 // Quick filters. "missing" is a figure nobody has entered yet.
@@ -80,6 +82,7 @@ const FILTER_COLUMNS = [
 ];
 
 export default function ItemPricesTab() {
+  const canPrice = canChangePrices(useAuthStore((s) => s.role), useAuthStore((s) => s.permissions));
   const [rows, setRows] = useState(null);
   const [taxes, setTaxes] = useState([]);
   const [error, setError] = useState("");
@@ -353,7 +356,8 @@ export default function ItemPricesTab() {
           ? <button type="button" className={button} disabled={saving} onClick={save}>
             {saving ? "Saving…" : `Yes, update ${changes.length}`}</button>
           : <button type="button" className={button} onClick={() => setConfirming(true)}
-            disabled={!changes.length || invalid.length > 0 || changes.length > MAX_SAVE}>Update</button>}
+            title={canPrice ? undefined : PRICE_LOCKED_TITLE}
+            disabled={!canPrice || !changes.length || invalid.length > 0 || changes.length > MAX_SAVE}>Update</button>}
       </div>
     </div>
 

@@ -20,6 +20,7 @@ import { formatMoney } from "../../utils/currency";
 import { tenantToday } from "../../utils/timezoneFormat";
 import { formatDisplayDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
+import { PRICE_LOCKED_TITLE, canChangePrices } from "../../utils/pricePermission";
 import { canWrite } from "../../utils/permissionAliases";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
@@ -580,6 +581,7 @@ export default function ProductForm({
   // staff_role==null (pre-existing accounts / non-User-tier logins) counts
   // as admin, matching backend roleGuard._staff_role() default.
   const staffRole = useAuthStore((state) => state.staffRole);
+  const canPrice = canChangePrices(useAuthStore((state) => state.role), useAuthStore((state) => state.permissions));
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canCreateCategory = useAuthStore((state) => canWrite(state.role, state.permissions, "CATEGORY"));
   const canUseElectronics = businessCategory === "HYPERMARKET";
@@ -1252,7 +1254,13 @@ export default function ProductForm({
           next = { ...next, default_sales_tax_id: resolvedId };
         }
       }
-      return calculatePricing(next, name);
+      const priced = calculatePricing(next, name);
+      // Without the Change Prices permission a cost/tax edit must not move the selling price: keep it and
+      // let the margin follow instead.
+      return canPrice ? priced : calculatePricing(
+        { ...priced, selling_price_exc_tax: prev.selling_price_exc_tax, mrp: prev.mrp },
+        "selling_price_exc_tax",
+      );
     });
   };
 
@@ -1751,6 +1759,8 @@ export default function ProductForm({
             <label className="label">Service Charge (Tax Inc)</label>
             <input
               name="selling_price_inc_tax"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1763,6 +1773,8 @@ export default function ProductForm({
             <label className="label">Service Charge (Tax Exc)</label>
             <input
               name="selling_price_exc_tax"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1775,6 +1787,8 @@ export default function ProductForm({
             <label className="label">Minimum Service Charge</label>
             <input
               name="min_selling_rate"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1787,6 +1801,8 @@ export default function ProductForm({
             <label className="label">Maximum Service Charge</label>
             <input
               name="max_selling_rate"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -2185,7 +2201,9 @@ export default function ProductForm({
                 Restricted to staff_role==admin -- cashier/waiter have ITEM
                 permission on this form too but should not be reassigning
                 kitchen routing. */}
-            {isAdminStaff && form.requires_kitchen && (
+            {/* A new item must get its station when saved (server refuses a kitchen item without one in a
+                Restaurant/Cafe), so whoever creates it may choose it; re-routing an existing item stays admin-only. */}
+            {(isAdminStaff || mode !== "edit") && form.requires_kitchen && (
               <div>
                 <label className="label">Kitchen Station</label>
                 <Select
@@ -2338,6 +2356,8 @@ export default function ProductForm({
               <label className="label">Margin %</label>
               <input
                 name="margin_percent"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2350,6 +2370,8 @@ export default function ProductForm({
               <label className="label">Margin Amount</label>
               <input
                 name="margin_amount"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2362,6 +2384,8 @@ export default function ProductForm({
               <label className="label">Selling Price (Tax Exc)</label>
               <input
                 name="selling_price_exc_tax"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2390,6 +2414,8 @@ export default function ProductForm({
               <label className="label">Selling Price (Tax Inc)</label>
               <input
                 name="selling_price_inc_tax"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2402,6 +2428,8 @@ export default function ProductForm({
               <label className="label">MRP (Tax Inc)</label>
               <input
                 name="mrp"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 min="0"
                 className="input"
@@ -2419,6 +2447,8 @@ export default function ProductForm({
               <label className="label">Maximum Selling Rate</label>
               <input
                 name="max_selling_rate"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"

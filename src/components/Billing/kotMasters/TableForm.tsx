@@ -5,6 +5,7 @@ import {
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
 import Select from "../../common/Select";
+import BranchSelect from "./BranchSelect";
 
 interface TableFormProps {
   mode?: "create" | "edit";
@@ -24,6 +25,7 @@ export default function TableForm({
     local_name: "",
     floor_id: "",
     section_id: "",
+    branch_id: "",
     number_of_chairs: 4,
   });
 
@@ -45,6 +47,7 @@ export default function TableForm({
         section_id: initialData.section_id
           ? String(initialData.section_id)
           : "",
+        branch_id: initialData.branch_id ? String(initialData.branch_id) : "",
         number_of_chairs: initialData.number_of_chairs ?? 4,
       });
     }
@@ -127,6 +130,13 @@ export default function TableForm({
             ))}
           </Select>
         </div>
+
+        <BranchSelect
+          value={form.branch_id}
+          onChange={handleChange}
+          emptyLabel="No branch (all branches)"
+          hint="Required when branch tables are enforced."
+        />
 
         <div>
           <label className="label">Number of Chairs</label>

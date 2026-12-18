@@ -20,6 +20,7 @@ import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
 import {
   getKitchenQueue,
+  getKitchens,
   updateKotItemStatus,
   setKotHold,
   getKdsSettings,
@@ -86,9 +87,18 @@ type KOT = {
   kot_date: string;
   table_name: string | null;
   order_type_name: string | null;
+  order_meta_json?: { token_number?: string | null } | null;
   narration: string | null;
   items: KOTItem[];
   is_held: boolean;
+};
+
+// Ticket heading: the table for dine-in; otherwise the order type with its token (e.g. "Takeaway · T-3"),
+// which is what the kitchen calls out at the counter.
+const ticketLabel = (k: KOT) => {
+  if (k.table_name) return k.table_name;
+  const token = k.order_meta_json?.token_number;
+  return [k.order_type_name, token].filter(Boolean).join(" · ") || "—";
 };
 
 const NEXT_STATUS: Record<string, LineStatus> = {
@@ -151,6 +161,8 @@ function formatElapsed(ms: number): string {
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
+  // A ticket left open for a day or more reads as days + hours ("24d 22h"), not "598:07:54".
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
@@ -167,6 +179,26 @@ export default function KDSPage() {
   const [busyHoldId, setBusyHoldId] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [layout, setLayout] = useState<Layout>(loadStoredLayout);
+
+  // An admin has no assigned kitchen, so the screen asks which station to show (remembered per terminal).
+  const needsKitchenPicker = !assignedKitchenId && role === "admin";
+  const [kitchens, setKitchens] = useState<{ id: number; name: string; branch_name?: string | null }[]>([]);
+  const [pickedKitchenId, setPickedKitchenId] = useState<number | null>(() => {
+    try {
+      return Number(localStorage.getItem("kds:pickedKitchen")) || null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!needsKitchenPicker) return;
+    getKitchens()
+      .then((res) => {
+        const rows = res.data?.data ?? res.data ?? [];
+        setKitchens(Array.isArray(rows) ? rows.map((k: any) => ({ id: k.id, name: k.name, branch_name: k.branch_name })) : []);
+      })
+      .catch(() => setKitchens([]));
+  }, [needsKitchenPicker]);
 
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
   const [showSettings, setShowSettings] = useState(false);
@@ -214,9 +246,15 @@ export default function KDSPage() {
 
   const load = useCallback(async () => {
     if (pollInFlightRef.current) return;
+    if (needsKitchenPicker && !pickedKitchenId) {
+      setKots([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     pollInFlightRef.current = true;
     try {
-      const res = await getKitchenQueue();
+      const res = await getKitchenQueue(needsKitchenPicker ? pickedKitchenId : null);
       const data: KOT[] = res.data?.data ?? [];
       setKots(data);
       setError(null);
@@ -258,7 +296,7 @@ export default function KDSPage() {
       pollInFlightRef.current = false;
       setLoading(false);
     }
-  }, [playNewOrder]);
+  }, [playNewOrder, needsKitchenPicker, pickedKitchenId]);
 
   const loadThresholds = useCallback(async () => {
     try {
@@ -382,6 +420,33 @@ export default function KDSPage() {
       <nav className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>
+          {needsKitchenPicker && (
+            <select
+              aria-label="Kitchen"
+              value={pickedKitchenId ?? ""}
+              onChange={(e) => {
+                const id = Number(e.target.value) || null;
+                knownIdsRef.current = null;
+                knownCancellationIdsRef.current = null;
+                setPickedKitchenId(id);
+                try {
+                  if (id) localStorage.setItem("kds:pickedKitchen", String(id));
+                  else localStorage.removeItem("kds:pickedKitchen");
+                } catch {
+                  /* per-terminal convenience only */
+                }
+              }}
+              className="rounded bg-neutral-800 px-2 py-1 text-sm text-white"
+            >
+              <option value="">Select kitchen…</option>
+              {kitchens.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                  {k.branch_name ? ` (${k.branch_name})` : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex items-center gap-2 text-xs font-semibold">
             <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-200">
               Total {kots.length}
@@ -424,7 +489,7 @@ export default function KDSPage() {
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium">{k.kot_no}</div>
                           <div className="text-xs text-neutral-400">
-                            {k.table_name || k.order_type_name || "—"}
+                            {ticketLabel(k)}
                           </div>
                         </div>
                         <button
@@ -568,7 +633,7 @@ export default function KDSPage() {
       )}
 
       {kots.length === 0 ? (
-        <div className="p-10 text-center text-neutral-400">Queue empty — nothing to prep.</div>
+        <div className="p-10 text-center text-neutral-400">{needsKitchenPicker && !pickedKitchenId ? "Select a kitchen to see its queue." : "Queue empty — nothing to prep."}</div>
       ) : (
         <div className={GRID_CLASS[layout]}>
           {kots.map((k) => {
@@ -591,7 +656,7 @@ export default function KDSPage() {
                 <div className="mb-2 flex items-center justify-between border-b border-neutral-700 pb-2">
                   <span className="font-semibold">{k.kot_no}</span>
                   <span className="text-xs text-neutral-400">
-                    {k.table_name || k.order_type_name || "—"}
+                    {ticketLabel(k)}
                   </span>
                 </div>
 

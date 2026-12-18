@@ -28,6 +28,7 @@ const config: CreationListPageConfig<Kitchen> = {
     local_name: form?.local_name || "",
     category: form?.category || "",
     order_type_id: form?.order_type_id ? Number(form.order_type_id) : null,
+    branch_id: form?.branch_id ? Number(form.branch_id) : null,
   }),
 };
 

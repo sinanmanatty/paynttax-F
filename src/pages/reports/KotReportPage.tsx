@@ -23,6 +23,8 @@ type KotApiRow = {
   table_no?: string | null;
   order_type_name?: string | null;
   status?: string | null;
+  is_cancelled?: boolean | null;
+  merged_into_kot_id?: number | null;
   customer_name?: string | null;
   phone?: string | null;
   employee_name?: string | null;
@@ -99,7 +101,9 @@ function normalizeKot(row: KotApiRow): KotReportRow {
   const createdTime = toTimeOnly(row.kot_date);
   const tableName = row.table_name || row.table_no || "-";
   const orderType = row.order_type_name || "-";
-  const kotStatus = row.status || "-";
+  // A cancelled (or merged-away) ticket keeps its kitchen-stage status underneath; the report shows what
+  // actually happened to it.
+  const kotStatus = row.is_cancelled ? "cancelled" : row.merged_into_kot_id ? "merged" : row.status || "-";
   const subTotal = toNumber(row.sub_total);
   const taxAmount = toNumber(row.tax_amount);
   const grandTotal = toNumber(row.grand_total);
@@ -166,18 +170,43 @@ export default function KotReportPage() {
   });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Server-side date window, every page of it (the list endpoint caps a page at 200), refetched whenever the
+  // dates change -- the report used to read only the newest 50 KOTs and filter those in the browser, so an
+  // older date or a busy day came back short.
+  const fromDate = activeFilters?.fromDate;
+  const toDate = activeFilters?.toDate;
   useEffect(() => {
+    let alive = true;
+    setLoading(true);
     setErrorMessage(null);
-    getKots()
-      .then((response) =>
-        setData(getResponseList<KotApiRow>(response).map(normalizeKot)),
-      )
+    const bounds: { from_date?: string; to_date?: string } = {};
+    if (fromDate) bounds.from_date = new Date(`${fromDate}T00:00:00`).toISOString();
+    if (toDate) {
+      const end = new Date(`${toDate}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      bounds.to_date = end.toISOString();
+    }
+    (async () => {
+      const PAGE = 200;
+      const rows: KotApiRow[] = [];
+      for (let offset = 0; offset < 50 * PAGE; offset += PAGE) {
+        const response = await getKots({ ...bounds, limit: PAGE, offset });
+        const page = getResponseList<KotApiRow>(response);
+        rows.push(...page);
+        const total = Number((response as any)?.data?.total ?? 0);
+        if (page.length < PAGE || (total && rows.length >= total)) break;
+      }
+      return rows;
+    })()
+      .then((rows) => { if (alive) setData(rows.map(normalizeKot)); })
       .catch((error) => {
+        if (!alive) return;
         setData([]);
         setErrorMessage(getReportErrorMessage(error, "Failed to load KOT report"));
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [fromDate, toDate]);
 
   const filteredData = useMemo(() => {
     if (!activeFilters?.fromDate && !activeFilters?.toDate) return data;

@@ -24,6 +24,8 @@ export interface DiningTable {
   number_of_chairs: number;
   floor_name?: string | null;
   section_name?: string | null;
+  branch_id?: number | null;
+  branch_name?: string | null;
 }
 
 export interface OrderType {
@@ -40,6 +42,8 @@ export interface Kitchen {
   name: string;
   local_name?: string | null;
   category?: string | null;
+  branch_id?: number | null;
+  branch_name?: string | null;
 }
 
 export interface PreparationMessage {

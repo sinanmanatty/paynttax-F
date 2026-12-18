@@ -309,11 +309,22 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     const lineKey = id != null ? `${id}::${product.product_code ?? ""}` : `adhoc::${name}::${Date.now()}`;
 
     set((state) => {
-      const existing = state.cart.find((line) => line.line_key === lineKey && !line.sentToKot);
+      const existing =
+        id != null
+          ? state.cart.find(
+              (line) =>
+                line.product_id === id &&
+                (line.product_code ?? "") === (product.product_code ?? "") &&
+                !line.sentToKot &&
+                !line.isComboParent &&
+                !line.bundle_id &&
+                !line.specification,
+            )
+          : undefined;
       if (existing) {
         return {
           cart: state.cart.map((line) =>
-            line.line_key === lineKey && !line.sentToKot
+            line.line_key === existing.line_key
               ? { ...line, qty: line.qty + 1 }
               : line,
           ),

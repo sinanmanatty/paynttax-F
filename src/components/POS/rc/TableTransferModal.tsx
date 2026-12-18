@@ -31,7 +31,8 @@ const money = (n: number) => `${currencySign()}${Number(n || 0).toFixed(0)}`;
 
 // Opened from TopNav's Transfer button (only offered when the BACKEND capability
 // probe says the feature is on and the caller may manage). Step 1: pick an
-// occupied source table. Step 2: pick an EMPTY table of the same branch.
+// occupied source table. Step 2: pick an empty table (transfer) or occupied
+// table (merge) of the same branch.
 // Step 3: confirmation dialog -> one atomic POST. On a conflict it refreshes
 // and asks the user to review again; it never resubmits on its own.
 export default function TableTransferModal({ open, tables, activeKots, onClose, onTransferred, onRefresh }: Props) {
@@ -91,13 +92,24 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
     setDestId(null);
   };
 
+  const destKots = useMemo(
+    () => (destId == null ? [] : kotsForTable(activeKots as never, destId)),
+    [activeKots, destId],
+  );
+  const isMerge = destKots.length > 0;
+
   const handlePickDest = (t: TableGridRow) => {
     setError(null);
-    if (kotsForTable(activeKots as never, t.id).length > 0) {
-      setHint(`${t.name} is occupied. Pick an empty table - orders are never merged.`);
+    const targetKots = kotsForTable(activeKots as never, t.id);
+    if (targetKots.some((k: any) => k.billing_state === "partially_billed")) {
+      setHint(`${t.name} has partially billed KOTs and cannot be merged.`);
       return;
     }
-    setHint(null);
+    setHint(
+      targetKots.length > 0
+        ? `${t.name} is occupied (${targetKots.length} KOT${targetKots.length === 1 ? "" : "s"}) — confirming will merge both tables.`
+        : null,
+    );
     setDestId(t.id);
   };
 
@@ -112,8 +124,11 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
         destination_table_id: dest.id,
         expected_kot_ids: plan.kotIds,
         expected_order_ids: plan.orderIds,
+        merge: isMerge,
       });
-      toast.success(`Moved ${result.kot_ids.length} KOT${result.kot_ids.length === 1 ? "" : "s"} from ${source.name} to ${dest.name}`);
+      const verb = result.merged || isMerge ? "Merged" : "Moved";
+      const prep = result.merged || isMerge ? "into" : "to";
+      toast.success(`${verb} ${result.kot_ids.length} KOT${result.kot_ids.length === 1 ? "" : "s"} from ${source.name} ${prep} ${dest.name}`);
       await onTransferred(result);
       onClose();
     } catch (err) {
@@ -133,7 +148,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
       inFlight.current = false;
       setSubmitting(false);
     }
-  }, [plan, source, dest, onTransferred, onRefresh, onClose]);
+  }, [plan, source, dest, isMerge, onTransferred, onRefresh, onClose]);
 
   if (!open) return null;
 
@@ -213,7 +228,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
             </div>
 
             <div>
-              <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">2. Pick an empty destination</h2>
+              <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">2. Pick a destination table (empty = transfer, occupied = merge)</h2>
               {source.branch_id == null ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm font-medium text-amber-800">
                   {source.name} is not assigned to a branch yet, so it cannot be transferred. Ask an administrator to assign it in Table Master.
@@ -236,7 +251,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                   onClick={() => setConfirming(true)}
                   className="h-11 rounded-md bg-[#1565C0] px-6 text-sm font-bold text-white transition hover:bg-[#0d4e9e] disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
-                  Review transfer
+                  {isMerge ? "Review merge" : "Review transfer"}
                 </button>
               </div>
             </div>
@@ -247,7 +262,9 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
       {confirming && source && dest && plan && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-label="Confirm transfer">
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-bold text-slate-900">Confirm table transfer</h3>
+            <h3 className="mb-4 text-lg font-bold text-slate-900">
+              {isMerge ? "Confirm table merge" : "Confirm table transfer"}
+            </h3>
             <div className="mb-4 flex items-center justify-center gap-3 text-xl font-extrabold text-slate-900">
               <span>{source.name}</span>
               <ArrowRight size={20} className="text-slate-400" />
@@ -255,9 +272,12 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
             </div>
             <p className="mb-1 text-center text-sm font-semibold text-slate-600">
               {plan.kots.length} KOT round{plan.kots.length === 1 ? "" : "s"} · {plan.orderIds.length} order{plan.orderIds.length === 1 ? "" : "s"}
+              {isMerge ? ` + ${destKots.length} existing on ${dest.name}` : ""}
             </p>
             <p className="mb-5 text-center text-xs text-slate-500">
-              Items, prices, charges and kitchen tickets stay exactly as they are - only the table changes.
+              {isMerge
+                ? `All KOTs from ${source.name} will merge into ${dest.name} for one combined bill. Kitchen tickets are not re-sent.`
+                : "Items, prices, charges and kitchen tickets stay exactly as they are - only the table changes."}
             </p>
             <div className="flex gap-3">
               <button
@@ -274,7 +294,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                 onClick={submit}
                 className="h-11 flex-1 rounded-md bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
-                {submitting ? "Transferring…" : "Confirm transfer"}
+                {submitting ? (isMerge ? "Merging…" : "Transferring…") : (isMerge ? "Confirm merge" : "Confirm transfer")}
               </button>
             </div>
           </div>

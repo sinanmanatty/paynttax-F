@@ -13,4 +13,14 @@ describe("line note", () => {
     usePosOrderStore.getState().setLineNote("k", " ");
     expect(usePosOrderStore.getState().cart[0].specification).toBeUndefined();
   });
+
+  it("addItem increments qty on existing unsent line instead of duplicating", () => {
+    usePosOrderStore.getState().resetOrder();
+    const burger = { id: 10, name: "Burger", product_code: "BGR", price: 250, tax_pct: 5 };
+    usePosOrderStore.getState().addItem(burger);
+    usePosOrderStore.getState().addItem(burger);
+    const cart = usePosOrderStore.getState().cart;
+    expect(cart).toHaveLength(1);
+    expect(cart[0].qty).toBe(2);
+  });
 });

@@ -34,6 +34,9 @@ export const removeRestaurantFavorite = (productId: number) =>
 export const getRestaurantPopular = (limit = 12) =>
   api.get("/restaurant-menu/popular", { params: { limit } });
 
+// Active combos for taking orders (KOT permission; GET /bundle needs the BUNDLE permission).
+export const getRestaurantCombos = () => api.get("/restaurant-menu/combos");
+
 // ─── Custom Menu Sections ──────────────────────────────────────────────────
 
 export interface MenuSectionItem {
@@ -106,3 +109,74 @@ export const reorderMenuSectionProducts = (
 ) =>
   api.put<{ success: boolean; message: string }>(`/restaurant-menu/sections/${sectionId}/products-reorder`, { orders });
 
+
+// ─── Branch item overrides ──────────────────────────────────────────────────
+// A branch can hide a shared item, sell it at its own price or send it to its own kitchen.
+export interface BranchItemOverride {
+  id: number;
+  branch_id: number;
+  product_id: number;
+  is_available: boolean | null;
+  selling_price_exc_tax: number | null;
+  selling_price_inc_tax: number | null;
+  kitchen_id: number | null;
+}
+
+export const getBranchItemOverrides = (branchId?: number | null) =>
+  api.get("/restaurant-menu/branch-overrides", { params: branchId ? { branch_id: branchId } : {} });
+
+export const getBranchOverrideKitchens = (branchId?: number | null) =>
+  api.get("/restaurant-menu/branch-override-kitchens", { params: branchId ? { branch_id: branchId } : {} });
+
+export const saveBranchItemOverride = (
+  productId: number,
+  payload: {
+    branch_id?: number | null;
+    is_available: boolean | null;
+    price: number | null;
+    price_mode?: "inc" | "exc";
+    kitchen_id: number | null;
+  }
+) => api.put(`/restaurant-menu/branch-overrides/${productId}`, payload);
+
+export const resetBranchItemOverride = (productId: number, branchId?: number | null) =>
+  api.delete(`/restaurant-menu/branch-overrides/${productId}`, { params: branchId ? { branch_id: branchId } : {} });
+
+export interface BranchItemHistoryRow {
+  id: number;
+  created_at: string | null;
+  action: "save" | "reset" | "lock" | "unlock";
+  branch_id: number | null;
+  branch_name: string | null;
+  product_id: number | null;
+  product_name: string | null;
+  actor_id: number | null;
+  actor_role: string | null;
+  before: Record<string, any> | null;
+  after: Record<string, any> | null;
+}
+
+export const getBranchPriceLocks = () => api.get("/restaurant-menu/branch-price-locks");
+
+export const setBranchPriceLocks = (productIds: number[], locked: boolean) =>
+  api.put("/restaurant-menu/branch-price-locks", { product_ids: productIds, locked });
+
+export const bulkSaveBranchItems = (payload: {
+  branch_ids: number[];
+  product_ids: number[];
+  fields: Array<"is_available" | "price" | "kitchen_id">;
+  is_available?: boolean | null;
+  price?: number | null;
+  price_mode?: "inc" | "exc";
+  kitchen_id?: number | null;
+}) => api.post("/restaurant-menu/branch-overrides-bulk", payload);
+
+export const copyBranchItems = (payload: {
+  from_branch_id: number;
+  to_branch_ids: number[];
+  product_ids?: number[] | null;
+  overwrite: boolean;
+}) => api.post("/restaurant-menu/branch-overrides-copy", payload);
+
+export const getBranchItemHistory = (params: { branch_id?: number | null; product_id?: number | null; limit?: number }) =>
+  api.get("/restaurant-menu/branch-overrides-history", { params });

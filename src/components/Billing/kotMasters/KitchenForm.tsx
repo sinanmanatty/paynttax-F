@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import BranchSelect from "./BranchSelect";
 
 interface KitchenFormProps {
   mode?: "create" | "edit";
@@ -15,6 +16,7 @@ export default function KitchenForm({
     name: "",
     local_name: "",
     category: "",
+    branch_id: "",
   });
 
   useEffect(() => {
@@ -23,6 +25,7 @@ export default function KitchenForm({
         name: initialData.name ?? "",
         local_name: initialData.local_name ?? "",
         category: initialData.category ?? "",
+        branch_id: initialData.branch_id ? String(initialData.branch_id) : "",
       });
     }
   }, [mode, initialData]);
@@ -31,7 +34,7 @@ export default function KitchenForm({
     setFormData?.(form);
   }, [form, setFormData]);
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
 
     setForm((prev) => ({
@@ -75,6 +78,13 @@ export default function KitchenForm({
             onChange={handleChange}
           />
         </div>
+
+        <BranchSelect
+          value={form.branch_id}
+          onChange={handleChange}
+          emptyLabel="Shared by all branches"
+          hint="Pick a branch to show this kitchen only there."
+        />
       </div>
     </div>
   );
