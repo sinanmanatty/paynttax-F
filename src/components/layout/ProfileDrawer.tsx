@@ -157,16 +157,16 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       return;
     }
     setSigningOut(true);
-    let everywhere = false;
     try {
-      everywhere = Boolean((await signOutEverywhere()).sessions_ended);
+      await signOutEverywhere();
     } catch {
       // Already invalid, refused or offline: sign out here anyway.
     }
     logout();
     setProfile(null);
     onClose();
-    leaveForPlatformLogin(everywhere ? "Signed out on every device." : "Signed out on this device.");
+    // No banner after a sign-out: the sign-in page just opens.
+    leaveForPlatformLogin("");
     setSigningOut(false);
   };
 
