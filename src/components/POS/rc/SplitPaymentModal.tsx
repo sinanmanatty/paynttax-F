@@ -4,6 +4,7 @@ import type { PayModeOption, PaymentMode, SplitAmounts } from "./ActionControls"
 import type { SplitBankLeg } from "../../../pages/billing/restaurantSettle";
 import { getFastCashOptions } from "../../../utils/fastCash";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { equalShare, nextEqualShare } from "../../../utils/equalSplit";
 import { currencyDecimals, moneyStep, moneyTolerance, paymentSlack, roundNearest } from "../../../utils/money";
 
 type Tab = { key: string; label: string; mode: PaymentMode; payModeId?: number; bank_id?: number };
@@ -64,6 +65,8 @@ export default function SplitPaymentModal({
   const [activeMode, setActiveMode] = useState<string>("CASH");
   const [amountInput, setAmountInput] = useState("");
   const [error, setError] = useState("");
+  // Equal split: number of guests sharing the bill (blank = off).
+  const [guestsInput, setGuestsInput] = useState("");
 
   // Re-seed the row list from whatever's already in splitAmounts (e.g. the
   // "Tap to edit" reopen) every time the modal opens -- same
@@ -80,6 +83,7 @@ export default function SplitPaymentModal({
       );
       setActiveMode("CASH");
       setAmountInput("");
+      setGuestsInput("");
       setError("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +139,24 @@ export default function SplitPaymentModal({
 
     setRows((prev) => [...prev, { id: Date.now(), tab: activeMode, amount }]);
     setAmountInput("");
+  };
+
+  const guests = Math.floor(Number(guestsInput));
+  const guestsValid = guests >= 2 && guests <= 50;
+  const shareAmount = guestsValid ? equalShare(total, guests, roundNearest) : 0;
+  const nextShare = guestsValid ? nextEqualShare(total, remaining, guests, roundNearest) : 0;
+  const sharesLeft = guestsValid && shareAmount > 0 ? (remaining > 0 ? Math.max(Math.round(remaining / shareAmount), 1) : 0) : 0;
+
+  // One guest's share goes on the selected mode, so each guest can pay their
+  // own way (Cash / UPI / Card ...). Last share takes any rounding remainder.
+  const handleAddShare = () => {
+    setError("");
+    if (!guestsValid) {
+      setError("Enter 2 to 50 guests");
+      return;
+    }
+    if (nextShare <= 0) return;
+    setRows((prev) => [...prev, { id: Date.now(), tab: activeMode, amount: nextShare }]);
   };
 
   const handleFastCash = (amount: number) => {
@@ -195,6 +217,33 @@ export default function SplitPaymentModal({
             className="h-11 shrink-0 rounded-md bg-[#0b74c4] px-4 text-sm font-bold text-white transition hover:bg-[#075f9f]"
           >
             Add
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="2"
+            max="50"
+            inputMode="numeric"
+            placeholder="Guests"
+            aria-label="Split equally between guests"
+            value={guestsInput}
+            onChange={(e) => {
+              setGuestsInput(e.target.value);
+              setError("");
+            }}
+            className="h-9 w-20 rounded-md border border-[#E0E0E0] px-2 text-sm outline-none focus:border-[#0D47A1]"
+          />
+          <button
+            type="button"
+            onClick={handleAddShare}
+            disabled={!guestsValid || nextShare <= 0}
+            className="h-9 flex-1 rounded-md border border-[#6D28D9] bg-violet-50 text-xs font-bold text-[#6D28D9] transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {guestsValid && nextShare > 0
+              ? `Add 1 share ${money(nextShare)} (${sharesLeft} left)`
+              : "Split equally"}
           </button>
         </div>
 
