@@ -4,13 +4,16 @@
 // phone/portrait-tablet viewport at all). Tap an available (green) table
 // to start a new ticket, tap an occupied (red) one to see/add to its
 // running order.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { RefreshCw } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
+import { useKotReadyAlerts } from "../../hooks/useKotReadyAlerts";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
+import { getPosSettings } from "../../services/creations/posSettingsService";
+import { toKitchenMode } from "../../utils/kitchenMode";
 import TableGridPicker, {
   kotsForTable,
   type TableGridRow as TableRow,
@@ -32,16 +35,26 @@ function todayWindow() {
   return { from_date: start.toISOString(), to_date: end.toISOString() };
 }
 
+// Same cadence as the kitchen screen and the waiter order screen.
+const POLL_MS = 15000;
+
 export default function WaiterTableGrid() {
-  const { playClick } = useUiClickSound();
+  const { playClick, playNewOrder } = useUiClickSound();
   const navigate = useNavigate();
   const userName = useAuthStore((state) => state.user);
+  const userId = useAuthStore((state) => state.userId);
+  const staffRole = useAuthStore((state) => state.staffRole);
 
   const [tables, setTables] = useState<TableRow[]>([]);
   const [activeKots, setActiveKots] = useState<ActiveKot[]>([]);
   const [loading, setLoading] = useState(true);
+  // Food-ready alerts only make sense when a kitchen screen marks lines Ready.
+  const [kitchenScreen, setKitchenScreen] = useState(false);
+  const inFlightRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
       const { from_date, to_date } = todayWindow();
       const [tablesRes, kotsRes] = await Promise.all([
@@ -60,17 +73,54 @@ export default function WaiterTableGrid() {
       setActiveKots(extractRows(kotsRes));
     } catch (err) {
       console.error(err);
-      toast.error("Failed to load tables");
+      // A background refresh that fails keeps the last good grid; only the first load and Refresh complain.
+      if (!silent) toast.error("Failed to load tables");
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
+    getPosSettings()
+      .then((res) => {
+        const row = res?.data?.data ?? res?.data;
+        setKitchenScreen(toKitchenMode(row?.kitchen_mode) === "screen");
+      })
+      .catch(() => setKitchenScreen(false));
+    const interval = setInterval(() => load(true), POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
+  const viewer = useMemo(() => ({ userId, staffRole }), [userId, staffRole]);
+  const tableNameById = useMemo(() => new Map(tables.map((t) => [t.id, t.name])), [tables]);
+  const { unseenByTable, acknowledgeTable } = useKotReadyAlerts({
+    kots: activeKots,
+    viewer,
+    // Not before the first list is in, or every KOT that is already ready would announce itself on load.
+    enabled: kitchenScreen && !loading,
+    onNewlyReady: (ready) => {
+      const labels = Array.from(new Set(ready.map((k) => tableNameById.get(k.table_id as number) ?? `Table ${k.table_id}`)));
+      toast.success(`Food ready: ${labels.join(", ")}`, { duration: 8000 });
+      playNewOrder();
+      try {
+        navigator.vibrate?.([200, 100, 200]);
+      } catch {
+        // Vibration is a nicety.
+      }
+    },
+  });
+
   const openTable = (table: TableRow) => {
+    acknowledgeTable(table.id);
     const running = kotsForTable(activeKots, table.id);
     navigate("/waiter/order", {
       state: {
@@ -95,7 +145,7 @@ export default function WaiterTableGrid() {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={load}
+            onClick={() => load()}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
             title="Refresh"
           >
@@ -109,6 +159,7 @@ export default function WaiterTableGrid() {
           tables={tables}
           activeKots={activeKots}
           onSelectTable={openTable}
+          readyCountByTable={unseenByTable}
           columnsClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7"
           sectionLayout="rail"
           compact

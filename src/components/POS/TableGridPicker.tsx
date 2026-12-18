@@ -39,7 +39,9 @@ export type ActiveKot = {
   grand_total: number;
   unbilled_grand_total?: number | null;
   // Present on the KOT list payload; used to ignore KOTs whose every line is cancelled.
-  items?: Array<{ line_status?: string | null; qty?: number | string | null }>;
+  items?: Array<{ line_status?: string | null; qty?: number | string | null; kitchen_id?: number | null }>;
+  // Staff login that rang the order in (null for the owner account / older KOTs); drives the waiter's ready alert.
+  created_by_user_id?: number | null;
 };
 
 export function kotsForTable(activeKots: ActiveKot[], tableId: number) {
@@ -104,6 +106,9 @@ type Props = {
   sectionLayout?: "stacked" | "rail";
   // Shorter table cards (phones / dense floors). Default keeps the original card height.
   compact?: boolean;
+  // table id -> number of KOTs whose food the kitchen has marked ready and the waiter has not opened yet.
+  // Shows a "Food ready" tag on that table's card (waiter screen only).
+  readyCountByTable?: ReadonlyMap<number, number>;
 };
 
 export default function TableGridPicker({
@@ -118,6 +123,7 @@ export default function TableGridPicker({
   columnsClassName = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4",
   sectionLayout = "stacked",
   compact = false,
+  readyCountByTable,
 }: Props) {
   const groups = groupBySection(tables);
   const [activeSection, setActiveSection] = useState<string>("all");
@@ -129,6 +135,7 @@ export default function TableGridPicker({
               const occupied = running.length > 0;
               const total = running.reduce((sum, k) => sum + kotOpenAmount(k), 0);
               const selected = selectedTableId === table.id;
+              const readyCount = readyCountByTable?.get(table.id) ?? 0;
 
               return (
                 <button
@@ -147,7 +154,7 @@ export default function TableGridPicker({
                   // grid_cols-8 desktop layout without scrolling.
                   className={`relative flex flex-col items-center justify-center text-center shadow-sm transition active:scale-95 border-t-4 bg-white ${compact ? "min-h-[76px] gap-0.5 rounded-xl p-2 lg:min-h-[112px] lg:gap-1 lg:p-3.5" : "min-h-[104px] gap-1 rounded-2xl p-3"} ${
                     occupied ? "border-t-red-500" : "border-t-emerald-500"
-                  } ${selected ? "ring-4 ring-[#0D47A1] ring-offset-2" : "ring-1 ring-slate-100"}`}
+                  } ${selected ? "ring-4 ring-[#0D47A1] ring-offset-2" : readyCount > 0 ? "ring-2 ring-emerald-500" : "ring-1 ring-slate-100"}`}
                 >
                   <span
                     className={`absolute flex items-center gap-1 rounded-full font-bold ${compact ? "end-1.5 top-1.5 px-1.5 py-px text-[9px] lg:end-2 lg:top-2 lg:px-2 lg:py-0.5 lg:text-xs" : "end-2 top-2 px-2 py-0.5 text-[10px]"} ${
@@ -168,6 +175,14 @@ export default function TableGridPicker({
                         : ""}
                       {table.number_of_chairs != null && table.floor_name ? " · " : ""}
                       {table.floor_name || ""}
+                    </span>
+                  )}
+                  {readyCount > 0 && (
+                    <span
+                      role="status"
+                      className={`animate-pulse rounded-full bg-emerald-600 font-bold text-white ${compact ? "px-2 py-0.5 text-[10px] lg:text-xs" : "px-2.5 py-0.5 text-xs"}`}
+                    >
+                      Food ready{readyCount > 1 ? ` · ${readyCount}` : ""}
                     </span>
                   )}
                   {occupied && (
