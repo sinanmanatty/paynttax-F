@@ -16,6 +16,7 @@
 // is a per-terminal preference kept in localStorage only, same convention
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { buildAllDaySummary } from "../../utils/kdsAllDay";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
 import {
@@ -411,6 +412,8 @@ export default function KDSPage() {
     return { activeCount: active, preparingCount: preparing, readyCount: ready, heldCount: held };
   }, [kots]);
 
+  const allDay = useMemo(() => buildAllDaySummary(kots), [kots]);
+
   if (loading) {
     return <div className="p-6 text-lg text-white">Loading kitchen queue…</div>;
   }
@@ -588,6 +591,20 @@ export default function KDSPage() {
       </nav>
 
       <main className="p-4">
+      {allDay.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-800 px-3 py-2" data-testid="kds-all-day">
+          <span className="text-xs font-semibold uppercase tracking-wide text-neutral-400">All day</span>
+          {allDay.map((r) => (
+            <span
+              key={`${r.name}|${r.unit}`}
+              className="rounded bg-neutral-700 px-2 py-1 text-sm font-semibold text-white"
+              title={r.preparing > 0 ? `${r.preparing} already preparing` : undefined}
+            >
+              {r.qty}× {r.name}
+            </span>
+          ))}
+        </div>
+      )}
       {error && (
         <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{error}</div>
       )}
