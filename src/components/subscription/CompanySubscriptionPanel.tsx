@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Receipt } from "lucide-react";
 import {
+  CASH_LIMIT_INR,
   PAYMENT_METHODS,
+  REFERENCE_HINTS,
   apiErrorMessage,
   formatDate,
   formatMoney,
@@ -129,6 +131,8 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
   const taxRate = data?.billing.tax_rate ?? 0;
   const tax = roundMoney((net * taxRate) / 100);
   const total = roundMoney(net + tax);
+  const referenceHint = REFERENCE_HINTS[method] ?? REFERENCE_HINTS.other;
+  const cashOverLimit = method === "cash" && currency === "INR" && total >= CASH_LIMIT_INR;
 
   // New paid period, same rule as the server: a renewal of the same plan
   // continues from the current end; anything else starts today.
@@ -188,7 +192,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
     if (unitPrice === undefined) return `${selectedPlan.name} has no ${interval} price in ${currency}. Add it under Plans.`;
     if (!(net > 0)) return "Enter the price before tax.";
     if (!paidOn || paidOn > todayIso()) return "Enter the date the payment was received (not in the future).";
-    if (!reference.trim()) return "Enter the payment reference (UTR, cheque or receipt number).";
+    if (referenceHint.required && !reference.trim()) return "Enter the payment reference.";
     return "";
   };
 
@@ -210,7 +214,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
         amount: net,
         method,
         paid_on: paidOn,
-        reference: reference.trim(),
+        reference: reference.trim() || undefined,
         note: note.trim() || undefined,
         plan_change_confirmed: confirmPlanChange,
         offer_id: activeOffer && offerTotal !== null && net <= offerTotal ? activeOffer.id : undefined,
@@ -478,9 +482,15 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
           </div>
 
           <div>
-            <label className={labelClass} htmlFor="sub-reference">Reference (UTR / cheque / receipt no.)</label>
+            <label className={labelClass} htmlFor="sub-reference">{referenceHint.label}</label>
             <input id="sub-reference" className={inputClass} value={reference} maxLength={120} disabled={busy}
+              placeholder={referenceHint.placeholder}
               onChange={(e) => setReference(e.target.value)} />
+            {cashOverLimit && (
+              <p className="mt-1 text-xs text-amber-700">
+                Cash of INR 2,00,000 or more in one day is restricted under Income-tax Act s.269ST. Prefer bank transfer or UPI.
+              </p>
+            )}
           </div>
           <div>
             <label className={labelClass} htmlFor="sub-note">Note (optional)</label>
