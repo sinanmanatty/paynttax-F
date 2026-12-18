@@ -25,6 +25,7 @@ import {
 import ModuleTabs from "../../../components/common/ModuleTabs";
 import Breadcrumb from "../../../components/common/Breadcrumb";
 import Layout from "../../../components/layout/Layout";
+import ItemAddonsPanel from "./ItemAddonsPanel";
 import { getProducts } from "../../../services/creations/productService";
 import { getCategories } from "../../../services/creations/categoryService";
 import { getAllBundles, type Bundle } from "../../../services/inventory/bundleService";
@@ -65,7 +66,7 @@ type CategoryItem = {
   name: string;
 };
 
-type SelectedSectionKey = "builtin-all" | "builtin-favorites" | "builtin-popular" | "builtin-combos" | number;
+type SelectedSectionKey = "builtin-all" | "builtin-favorites" | "builtin-popular" | "builtin-combos" | "builtin-addons" | number;
 
 const extractRows = (res: any) => {
   const data = res?.data?.data ?? res?.data ?? [];
@@ -784,6 +785,22 @@ export default function RestaurantMenuConfigPage() {
                   {combos.length}
                 </span>
               </button>
+
+              {/* Add-ons (paid extras offered with a dish) */}
+              <button
+                type="button"
+                onClick={() => setSelectedSectionKey("builtin-addons")}
+                className={`w-full flex items-center justify-between p-2.5 rounded-lg text-left transition ${
+                  selectedSectionKey === "builtin-addons"
+                    ? "bg-blue-50/80 border border-[#0D47A1] text-[#0D47A1] font-bold shadow-xs"
+                    : "text-slate-800 hover:bg-slate-50 font-medium border border-transparent"
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Plus size={16} className={selectedSectionKey === "builtin-addons" ? "text-[#0D47A1]" : "text-emerald-600"} />
+                  <span className="text-xs">Add-ons</span>
+                </div>
+              </button>
             </div>
 
             {/* Custom Sections Header */}
@@ -1247,6 +1264,9 @@ export default function RestaurantMenuConfigPage() {
                 </div>
               </div>
             )}
+
+            {/* Add-ons View */}
+            {selectedSectionKey === "builtin-addons" && <ItemAddonsPanel products={products} />}
 
             {/* 4. Combos View */}
             {selectedSectionKey === "builtin-combos" && (

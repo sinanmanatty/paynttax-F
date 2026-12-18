@@ -17,6 +17,8 @@ import OpenItemModal, { type OpenItemInput } from "../../components/POS/rc/OpenI
 import CategoryNav from "../../components/POS/rc/CategoryNav";
 import KeypadBar from "../../components/POS/rc/KeypadBar";
 import ProductCatalog from "../../components/POS/rc/ProductCatalog";
+import AddonPickerModal from "../../components/POS/AddonPickerModal";
+import { addonCartProduct, offeredAddons, type AddonOffer } from "../../utils/addons";
 import CartPanel from "../../components/POS/rc/CartPanel";
 import ActionControls from "../../components/POS/rc/ActionControls";
 import DiscountModal from "../../components/POS/rc/DiscountModal";
@@ -154,6 +156,25 @@ export default function RestaurantCafePOS() {
     const addedRate = Number((product as any).price) || 0;
     normalRates.current.set(productId, addedRate);
     applyListPriceFor(productId, addedRate);
+  };
+  // Paid add-ons: a dish that offers add-ons opens the picker first; each ticked add-on is then rung in as its own
+  // line of a normal product (own price, tax, stock, kitchen), right after the dish. `products` is declared further
+  // down; these run only from click handlers, after it exists.
+  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
+  const addCatalogItem = (product: any) => {
+    const offers = offeredAddons(product, products);
+    if (offers.length === 0) {
+      addItem(product);
+      return;
+    }
+    setAddonDish({ product, offers });
+  };
+  const confirmAddons = (chosen: AddonOffer[]) => {
+    const dish = addonDish;
+    setAddonDish(null);
+    if (!dish) return;
+    addItem(dish.product);
+    chosen.forEach((a) => addItem(addonCartProduct(a, products)));
   };
   // Customer changed after items were added: lines still at their normal or list price take the new customer's list
   // price (or go back to the normal price). Edited, batch, pack-unit and sent lines are left alone.
@@ -1605,6 +1626,14 @@ export default function RestaurantCafePOS() {
         onClose={() => setDiscountModalOpen(false)}
       />
 
+      <AddonPickerModal
+        open={addonDish !== null}
+        dishName={addonDish?.product?.name ?? ""}
+        offers={addonDish?.offers ?? []}
+        catalog={products}
+        onConfirm={confirmAddons}
+        onClose={() => setAddonDish(null)}
+      />
       <SplitPaymentModal
         open={splitModalOpen}
         total={cartPayable}
@@ -1704,7 +1733,7 @@ export default function RestaurantCafePOS() {
           <ProductCatalog
             products={products}
             categoryId={activeCategoryId}
-            onAddItem={addItem}
+            onAddItem={addCatalogItem}
             combos={bundles}
             onAddCombo={addCombo}
             showImages={showImages}

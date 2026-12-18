@@ -33,6 +33,8 @@ import { eligibleFavoriteIds, eligibleSections, loadRestaurantCatalogSafe } from
 import { getOrderTypes, createKot, getKotById } from "../../services/creations/kotMasterService";
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
+import AddonPickerModal from "../../components/POS/AddonPickerModal";
+import { addonCartProduct, offeredAddons, type AddonOffer } from "../../utils/addons";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
@@ -424,6 +426,25 @@ export default function WaiterOrderScreen() {
     });
   };
 
+  // Paid add-ons: a dish that offers them opens the picker first; each ticked add-on goes in as its own line
+  // of a normal product (own price, tax, stock, kitchen), same as the cashier POS.
+  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
+  const tapAdd = (p: any) => {
+    const offers = offeredAddons(p, products);
+    if (offers.length === 0) {
+      addOne(p);
+      return;
+    }
+    setAddonDish({ product: p, offers });
+  };
+  const confirmAddons = (chosen: AddonOffer[]) => {
+    const dish = addonDish;
+    setAddonDish(null);
+    if (!dish) return;
+    addOne(dish.product);
+    chosen.forEach((a) => addOne(addonCartProduct(a, products)));
+  };
+
   // Note icon on a product tile -- opens the same note editor whether or
   // not this product is already in the cart. Prefills from the existing
   // line's specification so re-tapping the icon edits, not overwrites.
@@ -439,7 +460,7 @@ export default function WaiterOrderScreen() {
     if (isVariantGroup(item)) {
       setPickerGroup(item);
     } else if (!isOutOfStock(item)) {
-      addOne(item);
+      tapAdd(item);
     }
   };
 
@@ -848,8 +869,17 @@ export default function WaiterOrderScreen() {
         open={Boolean(pickerGroup)}
         displayName={pickerGroup?.displayName ?? ""}
         variants={pickerGroup?.variants ?? []}
-        onSelect={addOne}
+        onSelect={tapAdd}
         onClose={() => setPickerGroup(null)}
+      />
+
+      <AddonPickerModal
+        open={addonDish !== null}
+        dishName={addonDish?.product?.name ?? ""}
+        offers={addonDish?.offers ?? []}
+        catalog={products}
+        onConfirm={confirmAddons}
+        onClose={() => setAddonDish(null)}
       />
     </div>
   );
