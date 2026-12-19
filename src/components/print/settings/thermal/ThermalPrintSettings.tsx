@@ -4,6 +4,7 @@ import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import CompactSettingToggle from "../cards/CompactSettingToggle";
 import PrintSettingsCard from "../cards/PrintSettingsCard";
 import SettingsField from "../cards/SettingsField";
+import { resizeLogo } from "../../../../utils/resizeLogo";
 
 // Every control below is wired straight to PrintSettingsContext and reads
 // back from it — no local label-keyed toggle state, no writes to the dead
@@ -185,6 +186,45 @@ export default function ThermalPrintSettings({
                 updateSetting("thermalShowLogo", !settings.thermalShowLogo)
               }
             />
+          )}
+
+          {!settings.hideThermalHeader && settings.thermalShowLogo && matches("Logo Image") && (
+            <SettingsField label="Logo Image">
+              <div className="flex flex-wrap items-center gap-2">
+                {settings.thermalLogo && (
+                  <img src={settings.thermalLogo} alt="" className="max-h-12 max-w-[120px] border border-gray-200" />
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  aria-label="Upload logo"
+                  className="text-[12px]"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void resizeLogo(file).then((logo) => updateSetting("thermalLogo", logo)).catch(() => {});
+                  }}
+                />
+                {settings.thermalLogo && (
+                  <button type="button" className="text-[12px] text-red-600" onClick={() => updateSetting("thermalLogo", "")}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </SettingsField>
+          )}
+
+          {!settings.hideThermalHeader && matches("Extra Header Lines") && (
+            <SettingsField label="Extra Header Lines">
+              <textarea
+                rows={2}
+                aria-label="Extra Header Lines"
+                placeholder={"FSSAI No: ...\nState Code: 32"}
+                value={settings.thermalHeaderLines}
+                onChange={(event) => updateSetting("thermalHeaderLines", event.target.value)}
+                className={`${inputClass} h-auto py-2`}
+              />
+            </SettingsField>
           )}
 
           {!settings.hideThermalHeader && matches("Header Text") && (

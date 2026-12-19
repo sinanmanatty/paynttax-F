@@ -9,6 +9,7 @@ export interface SummaryRow {
     | "taxableAmount"
     | "tax"
     | "taxAmt"
+    | "landedCost"
     | "adjustment"
     | "discount"
     | "offerDiscount"

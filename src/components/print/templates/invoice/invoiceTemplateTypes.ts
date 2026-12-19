@@ -1,4 +1,6 @@
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../../../utils/currencyFromCountry";
+import { currencyCode, numberLocale } from "../../../../utils/currency";
+import { currencyDecimals, moneyDigits } from "../../../../utils/money";
 
 export type InvoiceItemTaxComponent = {
   component_name: string;
@@ -11,6 +13,9 @@ export type InvoiceItem = {
   description: string;
   qty: number;
   price: number;
+  /** Saved product code and MRP per billed unit (supermarket bill). */
+  code?: string;
+  mrp?: number;
   tax: number;
   total: number;
   /** Saved line discount, when authoritative invoice data supplies it. */
@@ -95,6 +100,10 @@ export type InvoiceTemplateProps = {
   tokenNumber?: string;
   coverCount?: number;
   deliveryAddress?: string;
+  platformName?: string;
+  platformOrderId?: string;
+  driverName?: string;
+  isCod?: boolean;
   bankDetails?: {
     bankName?: string;
     accountName?: string;
@@ -104,6 +113,10 @@ export type InvoiceTemplateProps = {
     branch?: string;
   } | null;
   salesman: string;
+  /** Bill time, POS terminal and logged-in cashier, when known. */
+  invoiceTime?: string;
+  counterName?: string;
+  cashierName?: string;
   items: InvoiceItem[];
   subtotal: number;
   taxAmount: number;
@@ -157,10 +170,7 @@ export const formatMoney = (
   // last-resort neutral default.
   currency: string = NEUTRAL_FALLBACK_CURRENCY,
 ) =>
-  `${currency} ${(amount ?? 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  `${currency} ${(amount ?? 0).toLocaleString(numberLocale(currency), moneyDigits(currencyDecimals(currency || currencyCode())))}`;
 
 /**
  * Tax Component invoice display rule: instead of a single "GST 18%" figure,

@@ -1,6 +1,8 @@
 import React from "react";
 import { RotateCcw, AlertTriangle, AlertCircle, Loader2, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
 export interface UnclearChequeModalItem {
   id: string | number;
@@ -27,11 +29,6 @@ export interface UnclearChequeModalProps {
   errorMessage?: string | null;
 }
 
-const formatMoney = (val: unknown) =>
-  Number(val ?? 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 export default function UnclearChequeModal({
   open,
@@ -44,7 +41,7 @@ export default function UnclearChequeModal({
   if (!open || !item) return null;
 
   const isReceived = item.type === "Received";
-  const currency = item.currency || "INR";
+  const currency = item.currency || currencyCode();
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();

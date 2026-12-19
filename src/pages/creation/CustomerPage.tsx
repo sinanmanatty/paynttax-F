@@ -46,6 +46,7 @@ export function buildPayload(f: any) {
     opening_balance_date: openingBalanceDatePayload(f),
     phone_number: f?.phone_number || "",
     pricelist: f?.pricelist || "",
+    price_list_id: blankToNull(f?.price_list_id, Number),
     sub_ledger: f?.sub_ledger || false,
     address: f?.address || "",
     local_address: f?.local_address || "",

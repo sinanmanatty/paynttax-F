@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 
 import { getAllProformas, type ProformaOut } from "../../services/billing/proformaInvoiceService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatMoney } from "../../utils/currency";
 
 interface ProformaHistoryModalProps {
   open: boolean;
@@ -94,7 +95,7 @@ export default function ProformaHistoryModal({ open, onClose }: ProformaHistoryM
                     <td className="p-2.5 text-slate-600">{p.proforma_date}</td>
                     <td className="p-2.5 text-slate-600">{p.customer_name || "-"}</td>
                     <td className="p-2.5 text-slate-600 capitalize">{(p.status || "").replace(/_/g, " ")}</td>
-                    <td className="p-2.5 text-slate-700 text-right">{Number(p.grand_total || 0).toFixed(2)}</td>
+                    <td className="p-2.5 text-slate-700 text-right">{formatMoney(Number(p.grand_total || 0))}</td>
                   </tr>
                 ))}
               </tbody>

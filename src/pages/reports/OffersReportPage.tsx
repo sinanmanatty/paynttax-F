@@ -11,19 +11,10 @@ const localDate = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const emptySummary = {
-  totalOfferUses: 0,
-  totalGrossValue: 0,
-  totalDiscountGiven: 0,
-  totalNetSales: 0,
-  totalFreeQuantity: 0,
-};
-
 export default function OffersReportPage() {
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [rows, setRows] = useState<OffersReportRow[]>([]);
-  const [summary, setSummary] = useState(emptySummary);
   const [error, setError] = useState<string | null>(null);
   const [extra, setExtra] = useState({ campaignId: "", offerType: "", productId: "", customerId: "" });
   const [dates, setDates] = useState(initialFilters);
@@ -41,11 +32,9 @@ export default function OffersReportPage() {
     getOffersReport(filters)
       .then((data) => {
         setRows(Array.isArray(data?.rows) ? data.rows as OffersReportRow[] : []);
-        setSummary({ ...emptySummary, ...(data?.summary || {}) });
       })
       .catch((requestError) => {
         setRows([]);
-        setSummary(emptySummary);
         setError(getReportErrorMessage(requestError, "Failed to load offers report"));
       });
   };
@@ -74,30 +63,60 @@ export default function OffersReportPage() {
     load(dates, next);
   };
 
-  const filtersSlot = (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        {[
-          ["Offer Uses", summary.totalOfferUses],
-          ["Gross Value", summary.totalGrossValue],
-          ["Discount Given", summary.totalDiscountGiven],
-          ["Net Sales", summary.totalNetSales],
-          ["Free Products", summary.totalFreeQuantity],
-        ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2">
-            <div className="text-xs text-slate-500">{label}</div>
-            <div className="font-semibold text-[#102c57]">{Number(value || 0).toFixed(label === "Offer Uses" ? 0 : 2)}</div>
-          </div>
-        ))}
+  const summarizeRows = (visibleRows: OffersReportRow[]) => {
+    const uses = new Set<string>();
+    let totalGrossValue = 0;
+    let totalDiscountGiven = 0;
+    let totalNetSales = 0;
+    let totalFreeQuantity = 0;
+    for (const row of visibleRows as any[]) {
+      const cids = Array.isArray(row.campaignIds) && row.campaignIds.length > 0
+        ? row.campaignIds
+        : [row.campaignId];
+      for (const cid of cids) {
+        if (cid != null) uses.add(`${row.invoiceNo}:${cid}`);
+      }
+      totalGrossValue += Number(row.grossValue || 0);
+      totalDiscountGiven += Number(row.discountAmount || 0);
+      totalNetSales += Number(row.netValue || 0);
+      if (row.isFree) totalFreeQuantity += Number(row.quantity || 0);
+    }
+    return {
+      totalOfferUses: uses.size,
+      totalGrossValue,
+      totalDiscountGiven,
+      totalNetSales,
+      totalFreeQuantity,
+    };
+  };
+
+  const filtersSlot = (visibleRows: OffersReportRow[]) => {
+    const liveSummary = summarizeRows(visibleRows);
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          {[
+            ["Offer Uses", liveSummary.totalOfferUses],
+            ["Gross Value", liveSummary.totalGrossValue],
+            ["Discount Given", liveSummary.totalDiscountGiven],
+            ["Net Sales", liveSummary.totalNetSales],
+            ["Free Products", liveSummary.totalFreeQuantity],
+          ].map(([label, value]) => (
+            <div key={String(label)} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2">
+              <div className="text-xs text-slate-500">{label}</div>
+              <div className="font-semibold text-[#102c57]">{Number(value || 0).toFixed(label === "Offer Uses" ? 0 : 2)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
+          <SearchableSelect options={[{ value: "", label: "All campaigns" }, ...options.campaigns]} value={extra.campaignId} onChange={(value) => setFilter("campaignId", String(value ?? ""))} placeholder="All campaigns" showScrollbar />
+          <SearchableSelect options={[{ value: "", label: "All offer types" }, { value: "PRICE_DISCOUNT", label: "Product Discount" }, { value: "BUY_X_GET_Y", label: "Buy X Get Y" }, { value: "BILL_VALUE_DISCOUNT", label: "Bill Value Discount" }]} value={extra.offerType} onChange={(value) => setFilter("offerType", String(value ?? ""))} placeholder="All offer types" />
+          <SearchableSelect options={[{ value: "", label: "All products" }, ...options.products]} value={extra.productId} onChange={(value) => setFilter("productId", String(value ?? ""))} placeholder="All products" showScrollbar />
+          <SearchableSelect options={[{ value: "", label: "All customers" }, ...options.customers]} value={extra.customerId} onChange={(value) => setFilter("customerId", String(value ?? ""))} placeholder="All customers" showScrollbar />
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
-        <SearchableSelect options={[{ value: "", label: "All campaigns" }, ...options.campaigns]} value={extra.campaignId} onChange={(value) => setFilter("campaignId", String(value ?? ""))} placeholder="All campaigns" showScrollbar />
-        <SearchableSelect options={[{ value: "", label: "All offer types" }, { value: "PRICE_DISCOUNT", label: "Product Discount" }, { value: "BUY_X_GET_Y", label: "Buy X Get Y" }, { value: "BILL_VALUE_DISCOUNT", label: "Bill Value Discount" }]} value={extra.offerType} onChange={(value) => setFilter("offerType", String(value ?? ""))} placeholder="All offer types" />
-        <SearchableSelect options={[{ value: "", label: "All products" }, ...options.products]} value={extra.productId} onChange={(value) => setFilter("productId", String(value ?? ""))} placeholder="All products" showScrollbar />
-        <SearchableSelect options={[{ value: "", label: "All customers" }, ...options.customers]} value={extra.customerId} onChange={(value) => setFilter("customerId", String(value ?? ""))} placeholder="All customers" showScrollbar />
-      </div>
-    </div>
-  );
+    );
+  };
 
   const config: ReportPageConfig = {
     breadcrumbType: "offers_report",

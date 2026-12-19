@@ -105,6 +105,7 @@ const CATALOG_GROUPS: { label: string; permissions: string[] }[] = [
     label: "Inventory",
     permissions: [
       "ITEM",
+      "PRICE_CHANGE",
       "CUSTOMER",
       "SUPPLIER",
       "BRANCH",
@@ -178,6 +179,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   LEDGER_FUND: "Ledger Fund",
   KOT: "KOT",
   KOT_MASTERS: "KOT Masters",
+  KDS_SCREEN: "Kitchen display (KDS)",
+  WAITER_SCREEN: "Waiter screen",
 
   // Purchase
   PURCHASE: "Purchase",
@@ -201,6 +204,7 @@ const PERMISSION_LABELS: Record<string, string> = {
 
   // Inventory (masters)
   ITEM: "Item",
+  PRICE_CHANGE: "Change Prices",
   CUSTOMER: "Customer",
   SUPPLIER: "Supplier",
   BRANCH: "Branch",

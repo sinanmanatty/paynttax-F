@@ -1,3 +1,4 @@
+import { roundMoney } from "./money";
 export type TaxMode = "exclusive" | "inclusive";
 
 export type TaxLineInput = {
@@ -251,8 +252,8 @@ export function calcSalesInvoiceTotals(
     tax_amount: round4(rows.reduce((sum, r) => sum + r.tax_amt, 0)),
     discount_amount,
     adjustment_amount,
-    // Canonical payable at currency precision (backend money2).
-    grand_total: round2(lineTotal + adjustment_amount),
+    // Canonical payable at the company currency's decimals (backend round_money).
+    grand_total: roundMoney(lineTotal + adjustment_amount),
     taxable_amount: round4(rows.reduce((sum, r) => sum + r.taxable_base, 0)),
   };
 }

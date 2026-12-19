@@ -69,6 +69,7 @@ export interface InvoiceCreate {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  price_list_id?: number;
   stock_location_id?: number;
   stock_location?: string;
   store_location?: string;
@@ -118,6 +119,7 @@ export interface InvoiceItemOut {
   qty: number;
   unit: string;
   rate: number;
+  mrp?: number | null;          // saved MRP per billed unit
   entered_qty?: string | null;
   entered_unit_id?: number | null;
   entered_unit_name?: string | null;
@@ -170,6 +172,7 @@ export interface InvoiceOut {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  price_list_id?: number;
   stock_location_id?: number;
   stock_location?: string;
   store_location?: string;

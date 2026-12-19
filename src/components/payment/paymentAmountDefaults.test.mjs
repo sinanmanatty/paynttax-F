@@ -37,6 +37,7 @@ function modalHarness(initialPayments = [], billingPaymentUi = true, partyLabel 
       formatCustomerLedgerBalance: () => "CLOSING BALANCE: USD 300.00 Cr",
     },
     "./paymentAmountDefaults": module.exports,
+    "../../utils/currency": { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("./MultiplePaymentModal.tsx", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },

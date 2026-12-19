@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CommonModal from "./CommonModal";
+import { currencyDecimals } from "../../utils/money";
 
 interface DiscountModalProps {
   open: boolean;
@@ -16,23 +17,46 @@ export function DiscountModal({
 }: DiscountModalProps) {
   const [discountPercent, setDiscountPercent] = useState("");
   const [discountAmount, setDiscountAmount] = useState("");
+  const safeSubTotal = Math.max(Number(subTotal) || 0, 0);
+
+  useEffect(() => {
+    if (!open) return;
+    setDiscountPercent("");
+    setDiscountAmount("");
+  }, [open]);
 
   const handlePercentChange = (val: string) => {
-    setDiscountPercent(val);
-    const pct = parseFloat(val) || 0;
-    setDiscountAmount(((subTotal * pct) / 100).toFixed(2));
+    if (val === "") {
+      setDiscountPercent("");
+      setDiscountAmount("");
+      return;
+    }
+    const raw = parseFloat(val);
+    if (Number.isNaN(raw)) return;
+    const pct = Math.min(Math.max(raw, 0), 100);
+    setDiscountPercent(raw !== pct ? String(pct) : val);
+    setDiscountAmount(((safeSubTotal * pct) / 100).toFixed(currencyDecimals()));
   };
 
   const handleAmountChange = (val: string) => {
-    setDiscountAmount(val);
-    const amt = parseFloat(val) || 0;
+    if (val === "") {
+      setDiscountAmount("");
+      setDiscountPercent("");
+      return;
+    }
+    const raw = parseFloat(val);
+    if (Number.isNaN(raw)) return;
+    const amt = Math.min(Math.max(raw, 0), safeSubTotal);
+    setDiscountAmount(raw !== amt ? amt.toFixed(currencyDecimals()) : val);
     setDiscountPercent(
-      subTotal > 0 ? ((amt / subTotal) * 100).toFixed(2) : "0",
+      safeSubTotal > 0 ? ((amt / safeSubTotal) * 100).toFixed(2) : "0",
     );
   };
 
   const handleDone = () => {
-    onDone(parseFloat(discountPercent) || 0, parseFloat(discountAmount) || 0);
+    const pct = Math.min(Math.max(parseFloat(discountPercent) || 0, 0), 100);
+    const amt = Math.min(Math.max(parseFloat(discountAmount) || 0, 0), safeSubTotal);
+    onDone(pct, amt);
     onClose();
   };
 
@@ -46,6 +70,8 @@ export function DiscountModal({
           </label>
           <input
             type="number"
+            min="0"
+            max="100"
             value={discountPercent}
             onChange={(e) => handlePercentChange(e.target.value)}
             className="w-full text-sm focus:outline-none"
@@ -60,6 +86,8 @@ export function DiscountModal({
           </label>
           <input
             type="number"
+            min="0"
+            max={safeSubTotal}
             value={discountAmount}
             onChange={(e) => handleAmountChange(e.target.value)}
             className="w-full text-sm focus:outline-none"

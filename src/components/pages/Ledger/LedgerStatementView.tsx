@@ -20,6 +20,7 @@ import {
   formatPeriod,
   statementErrorMessage,
 } from "./ledgerStatementFormat";
+import { currencyMark } from "../../../utils/currency";
 
 type Party = { id: number; name: string };
 
@@ -31,7 +32,7 @@ interface Props {
 }
 
 const money = (amount: number | null | undefined, side?: GlStatement["closingSide"]) =>
-  `₹ ${formatAmountWithSide(amount, side)}`;
+  `${currencyMark()} ${formatAmountWithSide(amount, side)}`;
 
 export default function LedgerStatementView({ type, initialPartyId, initialPartyName, onPartyChange }: Props) {
   const isCustomer = type === "customer";

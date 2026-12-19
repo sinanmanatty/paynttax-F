@@ -61,6 +61,11 @@ export const tableColumns: Column<DiningTable>[] = [
     label: "CHAIRS",
     render: (row) => row.number_of_chairs ?? 0,
   },
+  {
+    key: "branch_name",
+    label: "BRANCH",
+    render: (row) => row.branch_name || <span className="text-xs text-gray-400">Not assigned</span>,
+  },
 ];
 
 // =====================================================================
@@ -79,6 +84,11 @@ export const kitchenColumns: Column<Kitchen>[] = [
     key: "category",
     label: "CATEGORY",
     render: (row) => row.category || <EmptyText />,
+  },
+  {
+    key: "branch_name",
+    label: "BRANCH",
+    render: (row) => row.branch_name || <span className="text-xs text-gray-400">Shared by all</span>,
   },
 ];
 

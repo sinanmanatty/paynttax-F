@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney } from "./invoiceTemplateTypes";
+import { restaurantExtraRows } from "../../../../utils/restaurantBillRows";
 
 /** Restaurant order rows for the A4 templates' details box. Renders nothing
  *  unless the snapshot carries restaurant fields, so retail is unchanged. */
@@ -11,6 +12,9 @@ export function RestaurantOrderRows(props: Partial<InvoiceTemplateProps>) {
       {props.tableName && <p>Table: {props.tableName}</p>}
       {props.orderTypeLabel === "Dine In" && Number(props.coverCount) > 0 && <p>Covers: {props.coverCount}</p>}
       {props.tokenNumber && <p>Token: {props.tokenNumber}</p>}
+      {restaurantExtraRows(props).map((r) => (
+        <p key={r.key}>{r.label}: {r.value}</p>
+      ))}
     </>
   );
 }

@@ -1,6 +1,7 @@
 // components/columns/ledgerVoucherColumns.ts
 
 import type { Column } from "../../Billing/NormalTable";
+import { currencyMark } from "../../../utils/currency";
 
 export const ledgerVoucherColumns: Column<any>[] = [
   {
@@ -26,6 +27,6 @@ export const ledgerVoucherColumns: Column<any>[] = [
   {
     key: "amount",
     label: "AMOUNT",
-    render: (row) => `₹ ${row.amount}`,
+    render: (row) => `${currencyMark()} ${row.amount}`,
   },
 ];

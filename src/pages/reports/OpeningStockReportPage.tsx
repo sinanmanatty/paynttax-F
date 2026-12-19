@@ -14,13 +14,9 @@ import {
   type OpeningStockReportRow,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney as formatAmount } from "../../utils/currency";
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 const formatDate = (value: string) => {
   if (!value) return "-";
   const date = new Date(value);
@@ -91,7 +87,7 @@ const columns: Column<OpeningStockReportRow>[] = [
   {
     key: "openingValue",
     label: "OPENING STOCK VALUE",
-    render: (row) => `${formatAmount(row.openingValue)} INR`,
+    render: (row) => `${formatAmount(row.openingValue)} ${currencyCode()}`,
   },
 ];
 

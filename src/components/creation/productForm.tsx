@@ -20,6 +20,7 @@ import { formatMoney } from "../../utils/currency";
 import { tenantToday } from "../../utils/timezoneFormat";
 import { formatDisplayDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
+import { PRICE_LOCKED_TITLE, canChangePrices } from "../../utils/pricePermission";
 import { canWrite } from "../../utils/permissionAliases";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
@@ -27,6 +28,7 @@ import SearchableSelect from "../common/SearchableSelect";
 import Select from "../common/Select";
 // @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
 import UnitQuantityPicker from "../inventory/UnitQuantityPicker";
+import { currencyDecimals } from "../../utils/money";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -186,6 +188,7 @@ export interface ProductFormPayload {
   margin_amount: number;
   selling_price_exc_tax: number;
   selling_price_inc_tax: number;
+  mrp?: number | null;
   min_selling_rate: number;
   max_selling_rate: number;
   min_stock_qty: number;
@@ -261,6 +264,7 @@ export const DEFAULT = {
   margin_amount: "0",
   selling_price_exc_tax: "0",
   selling_price_inc_tax: "0",
+  mrp: "",
   min_selling_rate: "0",
   max_selling_rate: "0",
   min_stock_qty: "0",
@@ -338,7 +342,8 @@ export const belowCostInfo = (
   const loss = cost - sell;
   return { loss, lossPct: (loss / cost) * 100 };
 };
-const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
+const percentString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
+const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(currencyDecimals())));
 
 // ─── Portion/Size grid (Distinct-SKU model, 2026-09-03) ────────────────────
 // Local, string-backed mirror of ProductVariantRow (same string-input
@@ -449,7 +454,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       // typed field kept showing the real negative value was the bug; now
       // every derived field reflects the same negative margin consistently.
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       break;
@@ -458,7 +463,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       marginAmount = sellingExc - cost;
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_inc_tax = moneyString(sellingInc);
       break;
@@ -467,7 +472,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       sellingExc = cost + marginAmount;
       sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       derived.selling_price_inc_tax = moneyString(sellingInc);
       break;
@@ -576,6 +581,7 @@ export default function ProductForm({
   // staff_role==null (pre-existing accounts / non-User-tier logins) counts
   // as admin, matching backend roleGuard._staff_role() default.
   const staffRole = useAuthStore((state) => state.staffRole);
+  const canPrice = canChangePrices(useAuthStore((state) => state.role), useAuthStore((state) => state.permissions));
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canCreateCategory = useAuthStore((state) => canWrite(state.role, state.permissions, "CATEGORY"));
   const canUseElectronics = businessCategory === "HYPERMARKET";
@@ -822,6 +828,7 @@ export default function ProductForm({
         margin_amount: String(initialData.margin_amount ?? 0),
         selling_price_exc_tax: String(initialData.selling_price_exc_tax ?? 0),
         selling_price_inc_tax: String(initialData.selling_price_inc_tax ?? 0),
+        mrp: String(initialData.mrp ?? ""),
         min_selling_rate: String(initialData.min_selling_rate ?? 0),
         max_selling_rate: String(initialData.max_selling_rate ?? 0),
         min_stock_qty: String(initialData.min_stock_qty ?? 0),
@@ -975,6 +982,8 @@ export default function ProductForm({
       margin_amount: parseFloat(form.margin_amount) || 0,
       selling_price_exc_tax: parseFloat(form.selling_price_exc_tax) || 0,
       selling_price_inc_tax: parseFloat(form.selling_price_inc_tax) || 0,
+      // Sent only when set or previously saved (clearing it sends null).
+      ...(form.mrp || initialData?.mrp != null ? { mrp: parseFloat(form.mrp) || null } : {}),
       min_selling_rate: parseFloat(form.min_selling_rate) || 0,
       max_selling_rate: parseFloat(form.max_selling_rate) || 0,
       min_stock_qty: parseFloat(form.min_stock_qty) || 0,
@@ -1245,7 +1254,13 @@ export default function ProductForm({
           next = { ...next, default_sales_tax_id: resolvedId };
         }
       }
-      return calculatePricing(next, name);
+      const priced = calculatePricing(next, name);
+      // Without the Change Prices permission a cost/tax edit must not move the selling price: keep it and
+      // let the margin follow instead.
+      return canPrice ? priced : calculatePricing(
+        { ...priced, selling_price_exc_tax: prev.selling_price_exc_tax, mrp: prev.mrp },
+        "selling_price_exc_tax",
+      );
     });
   };
 
@@ -1744,6 +1759,8 @@ export default function ProductForm({
             <label className="label">Service Charge (Tax Inc)</label>
             <input
               name="selling_price_inc_tax"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1756,6 +1773,8 @@ export default function ProductForm({
             <label className="label">Service Charge (Tax Exc)</label>
             <input
               name="selling_price_exc_tax"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1768,6 +1787,8 @@ export default function ProductForm({
             <label className="label">Minimum Service Charge</label>
             <input
               name="min_selling_rate"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -1780,6 +1801,8 @@ export default function ProductForm({
             <label className="label">Maximum Service Charge</label>
             <input
               name="max_selling_rate"
+              disabled={!canPrice}
+              title={canPrice ? undefined : PRICE_LOCKED_TITLE}
               type="number"
               className="input"
               placeholder="0"
@@ -2178,7 +2201,9 @@ export default function ProductForm({
                 Restricted to staff_role==admin -- cashier/waiter have ITEM
                 permission on this form too but should not be reassigning
                 kitchen routing. */}
-            {isAdminStaff && form.requires_kitchen && (
+            {/* A new item must get its station when saved (server refuses a kitchen item without one in a
+                Restaurant/Cafe), so whoever creates it may choose it; re-routing an existing item stays admin-only. */}
+            {(isAdminStaff || mode !== "edit") && form.requires_kitchen && (
               <div>
                 <label className="label">Kitchen Station</label>
                 <Select
@@ -2331,6 +2356,8 @@ export default function ProductForm({
               <label className="label">Margin %</label>
               <input
                 name="margin_percent"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2343,6 +2370,8 @@ export default function ProductForm({
               <label className="label">Margin Amount</label>
               <input
                 name="margin_amount"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2355,6 +2384,8 @@ export default function ProductForm({
               <label className="label">Selling Price (Tax Exc)</label>
               <input
                 name="selling_price_exc_tax"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2383,6 +2414,8 @@ export default function ProductForm({
               <label className="label">Selling Price (Tax Inc)</label>
               <input
                 name="selling_price_inc_tax"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"
@@ -2392,21 +2425,30 @@ export default function ProductForm({
             </div>
 
             <div>
-              <label className="label">Minimum Selling Rate (without tax)</label>
+              <label className="label">MRP (Tax Inc)</label>
               <input
-                name="min_selling_rate"
+                name="mrp"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
+                min="0"
                 className="input"
-                placeholder="0"
-                value={form.min_selling_rate}
+                placeholder="Printed maximum retail price"
+                aria-label="MRP"
+                value={form.mrp}
                 onChange={handleChange}
               />
+              {Number(form.mrp) > 0 && Number(form.selling_price_inc_tax) > Number(form.mrp) && (
+                <p className="mt-1 text-xs text-amber-600" role="status">Selling price is above MRP.</p>
+              )}
             </div>
 
             <div>
               <label className="label">Maximum Selling Rate</label>
               <input
                 name="max_selling_rate"
+                disabled={!canPrice}
+                title={canPrice ? undefined : PRICE_LOCKED_TITLE}
                 type="number"
                 className="input"
                 placeholder="0"

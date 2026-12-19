@@ -5,6 +5,7 @@ import {
   getContraLedgers,
 } from "../../services/accounting/voucherService";
 import { contraSignature, validateContraRows } from "./contraValidation";
+import { currencyDecimals } from "../../utils/money";
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -59,8 +60,8 @@ export default function ContraVoucherPage() {
         lines: p.lines.map((l) => ({
           ledger_id: Number(l.ledger_id),
           entry_type: l.debit_credit,
-          debit_amount: l.debit_credit === "Debit" ? Number(l.debit_amount).toFixed(2) : "0",
-          credit_amount: l.debit_credit === "Credit" ? Number(l.credit_amount).toFixed(2) : "0",
+          debit_amount: l.debit_credit === "Debit" ? Number(l.debit_amount).toFixed(currencyDecimals()) : "0",
+          credit_amount: l.debit_credit === "Credit" ? Number(l.credit_amount).toFixed(currencyDecimals()) : "0",
           narration: l.narration ?? null,
         })),
         idempotency_key: attempt.current.key,

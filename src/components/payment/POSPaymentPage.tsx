@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
+import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
 import { isUncertainOutcome, posCheckoutStore } from "./checkoutIdempotency";
 import { posLineTaxId } from "../../pages/billing/posCheckoutGuards";
 import { Building2, Download, Plus, Save, User, X } from "lucide-react";
@@ -25,23 +27,23 @@ import {
   offlineBlockReason,
   queueOfflineBill,
 } from "../../offline/offlineBilling";
-import { buildOfflineReceipt } from "../../offline/offlineReceipt";
-import { printRawEscPos } from "../../utils/PrintService";
+import { buildOfflineReceiptHtml, OFFLINE_RECEIPT_CSS } from "../../offline/offlineReceipt";
+import { printHtmlDocument } from "../../utils/printHtml";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
-import { round2 } from "../../utils/taxCalculation";
-import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
+import { currencyDecimals, paymentSlack, roundMoney } from "../../utils/money";
+import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
+import { printableTime } from "../../utils/savedInvoicePrint";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
-import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
-import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
 import type { PrintMode } from "../../context/PrintSettingsContext";
+import { formatMoney } from "../../utils/currency";
 
 type Props = {
   total: number;
@@ -135,6 +137,16 @@ const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmou
   };
 };
 
+/** Name of the person at the till, for the receipt's Staff line. */
+function loggedInName(): string {
+  try {
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    return String(user?.full_name || user?.username || user?.admin_name || "");
+  } catch {
+    return "";
+  }
+}
+
 export default function POSPaymentPage({
   total,
   customerName = "Cash Sale",
@@ -214,14 +226,14 @@ export default function POSPaymentPage({
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
   const grandTotalBeforeRoundOff = cart.length
     ? cartTotals.grandTotal
-    : round2(total - discount.amount + adjustmentTotal);
+    : roundMoney(total - discount.amount + adjustmentTotal);
   // Company Round Off (Settings > Accounting). The server adds the same step on top of the adjustment when it
   // sees auto_round_off, so what is collected here equals the invoice's final grand total. An already
   // rounded total rounds to itself, so sending it in adjustment_amount too (needed for offline bills) is safe.
-  const roundingStep = useTotalRoundingStep();
-  const roundOffAmount = roundOffFor(round2(grandTotalBeforeRoundOff), roundingStep);
-  const grandTotal = round2(grandTotalBeforeRoundOff + roundOffAmount);
-  const effectiveAdjustment = round2(Number(adjustmentTotal || 0) + roundOffAmount);
+  const { step: roundingStep, mode: roundingMode } = useSalesRounding();
+  const roundOffAmount = roundOffFor(roundMoney(grandTotalBeforeRoundOff), roundingStep, roundingMode);
+  const grandTotal = roundMoney(grandTotalBeforeRoundOff + roundOffAmount);
+  const effectiveAdjustment = roundMoney(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
@@ -302,17 +314,17 @@ export default function POSPaymentPage({
   // every mode switch or total recalc (discount/adjustment added etc).
   useEffect(() => {
     if (!multiMode) {
-      setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(2)) }]);
+      setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(currencyDecimals())) }]);
     }
   }, [grandTotal, multiMode, selectedPaymentMode]);
 
   const buildPaymentSplits = () => {
-    const roundedGrandTotal = Number(grandTotal.toFixed(2));
+    const roundedGrandTotal = Number(grandTotal.toFixed(currencyDecimals()));
     const validPayments = payments
       .filter((payment) => Number(payment.amount || 0) > 0)
       .map((payment) => ({
         mode: payment.mode,
-        amount: Number(Number(payment.amount || 0).toFixed(2)),
+        amount: Number(Number(payment.amount || 0).toFixed(currencyDecimals())),
         // Split-specific bank routing: each BANK split keeps the bank chosen
         // for it in the split modal; other modes send null.
         bank_id: payment.mode.trim().toUpperCase() === "BANK" ? payment.bank_id ?? null : null,
@@ -320,7 +332,7 @@ export default function POSPaymentPage({
 
     if (multiMode) {
       const splitTotal = validPayments.reduce((sum, payment) => sum + payment.amount, 0);
-      if (Math.abs(splitTotal - roundedGrandTotal) > 0.01) {
+      if (Math.abs(splitTotal - roundedGrandTotal) > paymentSlack()) {
         throw new Error("Multiple payment total must match the grand total.");
       }
       return validPayments;
@@ -332,7 +344,7 @@ export default function POSPaymentPage({
       throw new Error("Enter the cash tendered amount before saving.");
     }
 
-    if (isCash && paidTotal + 0.01 < roundedGrandTotal) {
+    if (isCash && paidTotal + paymentSlack() < roundedGrandTotal) {
       throw new Error("Cash tendered is less than the grand total.");
     }
 
@@ -340,7 +352,7 @@ export default function POSPaymentPage({
       ? [{
           mode: selectedPaymentMode,
           amount: isCash
-            ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(2))
+            ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(currencyDecimals()))
             : roundedGrandTotal,
         }]
       : [];
@@ -349,7 +361,7 @@ export default function POSPaymentPage({
   const selectSinglePaymentMode = (mode: SinglePaymentMode) => {
     setMultiMode(false);
     setSelectedPaymentMode(mode);
-    setPayments([{ id: 1, mode, amount: Number(grandTotal.toFixed(2)) }]);
+    setPayments([{ id: 1, mode, amount: Number(grandTotal.toFixed(currencyDecimals())) }]);
   };
 
   const handleMultiplePaymentsDone = (nextPayments: PaymentEntry[]) => {
@@ -529,6 +541,8 @@ export default function POSPaymentPage({
         const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
         return {
           name: item.product_name || item.name || "Item",
+          code: item.product_code || item.code || "",
+          mrp: Number(item.mrp ?? 0),
           description: item.specification || "",
           qty: Number(item.qty || 0),
           price: Number(item.price ?? item.rate ?? 0),
@@ -550,6 +564,9 @@ export default function POSPaymentPage({
       terms: "",
       narration: savedInvoice?.narration || "",
       documentStatus: savedInvoice?.status,
+      invoiceTime: printableTime(savedInvoice?.created_at),
+      counterName: getTerminalId(),
+      cashierName: loggedInName(),
       ...(mode ? { _printMode: mode } : {}),
     };
   };
@@ -584,8 +601,8 @@ export default function POSPaymentPage({
     if (printAfterSave) {
       let company: string | undefined;
       try { company = JSON.parse(localStorage.getItem("user") || "null")?.company_name || undefined; } catch { /* ignore */ }
-      void printRawEscPos(
-        buildOfflineReceipt({
+      void printHtmlDocument(
+        buildOfflineReceiptHtml({
           companyName: company,
           invoiceNo: queued.invoiceNo,
           invoiceDate,
@@ -594,6 +611,8 @@ export default function POSPaymentPage({
           adjustmentAmount: request.payload.adjustment_amount,
           paymentMethod: request.payload.payment_method,
         }),
+        72,
+        OFFLINE_RECEIPT_CSS,
       );
     }
     onSaved?.();
@@ -806,6 +825,8 @@ export default function POSPaymentPage({
       }
       checkoutStore.settle("success");
       const savedInvoice = response?.data?.data;
+      // The sale is saved; an expired batch sold under the "warn" policy is told to the cashier, as on the billing page.
+      [...new Set<string>(savedInvoice?.expiryWarnings || [])].forEach((message) => toast.error(message, { duration: 6000 }));
       if (printAfterSave) {
         setSavedInvoiceToPrint(savedInvoice);
       } else {
@@ -914,7 +935,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={paidTotal.toFixed(2)}
+                        value={formatMoney(paidTotal)}
                         className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
                       />
                     </label>
@@ -925,7 +946,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={(grandTotal - paidTotal).toFixed(2)}
+                        value={formatMoney(grandTotal - paidTotal)}
                         className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
                       />
                     </label>
@@ -936,10 +957,10 @@ export default function POSPaymentPage({
                     <span className="text-lg font-bold">
                       {roundOffAmount !== 0 && (
                         <span className="mr-2 text-xs font-semibold text-slate-500">
-                          (Round off {roundOffAmount > 0 ? "+" : ""}{roundOffAmount.toFixed(2)})
+                          (Round off {roundOffAmount > 0 ? "+" : ""}{formatMoney(roundOffAmount)})
                         </span>
                       )}
-                      {tenantCurrencyLabel} {grandTotal.toFixed(2)}
+                      {tenantCurrencyLabel} {formatMoney(grandTotal)}
                     </span>
                   </div>
                 )}

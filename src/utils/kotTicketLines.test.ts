@@ -91,7 +91,7 @@ describe("KOT reprint = that KOT's own kitchen lines", () => {
 
   it("prints only that KOT's kitchen lines with original qty and kitchen note", () => {
     expect(buildKotReprintItems(round1)).toEqual([
-      { product_name: "Burger", product_code: undefined, qty: 2, unit: "Nos", bundle_name: undefined, specification: "no onion" },
+      { product_name: "Burger", product_code: undefined, qty: 2, unit: "Nos", bundle_name: undefined, specification: "no onion", kitchen_id: null },
     ]);
   });
   it("other rounds in the cart never leak in (reprint reads the KOT, not the cart)", () => {
@@ -99,6 +99,10 @@ describe("KOT reprint = that KOT's own kitchen lines", () => {
     store.resetOrder();
     store.addItem({ id: 9, product_name: "Pizza", price: 10, tax_pct: 0 });
     expect(names(buildKotReprintItems(round1))).toEqual(["Burger"]);
+  });
+  it("carries the kitchen station of each line so the ticket can be split per station", () => {
+    const items = [{ product_name: "Tikka", qty: 1, kitchen_id: 3 }, { product_name: "Tea", qty: 1 }];
+    expect(buildKotReprintItems({ items }).map((i) => i.kitchen_id)).toEqual([3, null]);
   });
   it("direct-only KOT -> nothing to print", () => {
     expect(buildKotReprintItems({ items: [round1.items[1]] })).toEqual([]);

@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -9,11 +10,8 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
-import BillingField from "../../components/Billing/BillingField";
-import { inputCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
-import CustomerSelect from "../../components/Billing/CustomerSelect";
-import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import SalesDocumentCustomerFields from "../../components/Billing/SalesDocumentCustomerFields";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
@@ -21,7 +19,6 @@ import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { buildSavedDocumentPrintSnapshotWithParty, formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
-import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
@@ -54,8 +51,8 @@ import {
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
-
-const Field = BillingField;
+import { formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 // ─── Print data builder ───────────────────────────────────────────────────────
 
@@ -111,90 +108,6 @@ async function buildPrintData(data: {
   return withPartyIdentity(snapshot, "customer", Number(data.formState.customer_id) || null);
 }
 
-// ─── Proforma Customer Form ───────────────────────────────────────────────────
-
-function ProformaForm({
-  formState,
-  onFormChange,
-  advancedOpen,
-}: {
-  formState: Record<string, any>;
-  onFormChange: (key: string, value: any) => void;
-  advancedOpen: boolean;
-}) {
-  const { customers, reloadCustomers } = useCustomers();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const h = (key: string, val: any) => onFormChange(key, val);
-
-  const handleCustomerChange = (id: string) => {
-    const found = customers.find((c) => String(c.id) === id);
-    h("customer_id", id);
-    h("customer_name", found?.name || "");
-    h("trn_no", found?.trn || "");
-    h("phone", found?.phone || "");
-    h("email", found?.email || "");
-  };
-
-  if (!advancedOpen) return null;
-
-  return (
-    <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">
-              Customer *
-            </label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Customer
-            </button>
-          </div>
-          <CustomerSelect
-            customers={customers}
-            value={formState.customer_id || ""}
-            displayValue={formState.customer_name || ""}
-            onChange={(c) => handleCustomerChange(String(c.id))}
-            onClear={() => {
-              h("customer_id", "");
-              h("customer_name", "");
-              h("trn_no", "");
-              h("phone", "");
-              h("email", "");
-            }}
-          />
-        </div>
-
-        <Field label="Phone">
-          <input
-            value={formState.phone || ""}
-            onChange={(e) => h("phone", e.target.value)}
-            placeholder="Phone Number"
-            className={inputCls}
-          />
-        </Field>
-      </div>
-
-      <CustomerCreationDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreated={(c) => {
-          reloadCustomers();
-          h("customer_id", String(c.id));
-          h("customer_name", c.name);
-          h("trn_no", c.trn);
-          h("phone", c.phone);
-          h("email", c.email);
-        }}
-      />
-    </>
-  );
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function ProformaInvoicePage() {
@@ -239,6 +152,7 @@ export default function ProformaInvoicePage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
@@ -252,12 +166,14 @@ export default function ProformaInvoicePage() {
 
   // ── Totals ───────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   // Real single tax rate across active taxable rows (from
   // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
   // rates apply, null when none/not-yet-known. Feeds SummaryCard's
   // optional "GST 18%"-style suffix; never fabricated.
   const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -271,6 +187,7 @@ export default function ProformaInvoicePage() {
   // initialItems goes back to null/empty. Same pattern as the
   // working Sales Invoice page (billingPage.tsx tableResetKey).
   const [tableResetKey, setTableResetKey] = useState(0);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [editingProformaId, setEditingProformaId] = useState<number | null>(null);
@@ -375,15 +292,15 @@ export default function ProformaInvoicePage() {
     const advance = Number(formState.advance_amount || 0);
     if (advance > grandTotal) {
       toast.error(
-        `Advance Amount (${advance.toFixed(2)}) cannot exceed Grand Total (${grandTotal.toFixed(2)})`,
+        `Advance Amount (${formatMoney(advance)}) cannot exceed Grand Total (${formatMoney(grandTotal)})`,
       );
       return false;
     }
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+      if (Math.abs(paid - grandTotal) > paymentSlack()) {
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }
     }
@@ -497,7 +414,7 @@ export default function ProformaInvoicePage() {
       const payload = buildPayload();
       const res = editingProformaId
         ? await updateProforma(editingProformaId, isDraft ? { ...payload, status: "draft" } : payload)
-        : await createProforma(payload);
+        : await sendWithRetryKey(payload, createProforma);
       // Prefer API response data for print (has server-assigned proforma_no)
       const savedData = res?.data?.data;
       const savedNo: string = savedData?.proforma_no || proformaNo;
@@ -567,9 +484,12 @@ export default function ProformaInvoicePage() {
     setFormState({});
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
     setEditingProformaId(null);
     setSubTotal(0);
+    setTaxableTotal(0);
     setTaxAmount(0);
+    setTaxComponents([]);
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
@@ -621,11 +541,11 @@ export default function ProformaInvoicePage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
-            <ProformaForm
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
+            <SalesDocumentCustomerFields
               formState={formState}
               onFormChange={handleFormChange}
-              advancedOpen={advancedOpen}
+              open={advancedOpen}
             />
 
             <ProductTable
@@ -647,7 +567,9 @@ export default function ProformaInvoicePage() {
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
               onTaxRateChange={setTaxRate}
             />
 
@@ -655,6 +577,7 @@ export default function ProformaInvoicePage() {
               <div className="col-span-7 space-y-3">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
@@ -669,7 +592,9 @@ export default function ProformaInvoicePage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   country={companyTaxProfile.country}

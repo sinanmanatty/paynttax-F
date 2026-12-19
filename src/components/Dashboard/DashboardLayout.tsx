@@ -63,6 +63,8 @@ import {
   getPurchaseReturnReport,
   getSalesReturnReport,
 } from "../../services/reports/reportsService";
+import { numberLocale } from "../../utils/currency";
+import { moneyDigits, roundNearest } from "../../utils/money";
 
 type Props = {
   config: DashboardRoleConfig;
@@ -100,10 +102,7 @@ const trendRangeDescriptions: Record<DashboardTrendRange, string> = {
 };
 
 function money(value: number | undefined) {
-  return (value ?? 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return (value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 }
 
 function compactMoney(value: number | undefined) {
@@ -216,8 +215,8 @@ function mergePointsWithReturns(
 
     if (type === "purchase") {
       const gross = Number(p.purchase || 0);
-      const returns = Math.round(returnAmount * 100) / 100;
-      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      const returns = roundNearest(returnAmount);
+      const net = Math.max(0, roundNearest(gross - returns));
       return {
         ...p,
         grossPurchase: gross,
@@ -226,8 +225,8 @@ function mergePointsWithReturns(
       };
     } else {
       const gross = Number(p.sales || 0);
-      const returns = Math.round(returnAmount * 100) / 100;
-      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      const returns = roundNearest(returnAmount);
+      const net = Math.max(0, roundNearest(gross - returns));
       return {
         ...p,
         grossSales: gross,
@@ -985,8 +984,8 @@ function AdminOperationsDashboard({
 
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 max-md:mb-2">
+        <div className="max-md:hidden">
           <h1 className="text-xl font-semibold text-slate-950">{t("Branch scope")}</h1>
           <p className="mt-1 text-sm text-slate-500">
             {selectedScope === "all"
@@ -998,7 +997,7 @@ function AdminOperationsDashboard({
           </p>
         </div>
 
-        <AdminBranchSelector />
+        <AdminBranchSelector phoneBar />
       </div>
       {!hideActions && <DashboardShortcutsRow onAction={onAction} />}
 

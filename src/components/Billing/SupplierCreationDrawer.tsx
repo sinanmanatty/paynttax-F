@@ -57,6 +57,7 @@ export default function SupplierCreationDrawer({ open, onClose, onCreated }: Pro
         opening_balance_date: openingBalanceDatePayload(formData),
         phone_number: formData?.phone_number || "",
         pricelist: formData?.pricelist || "",
+        price_list_id: formData?.price_list_id ? Number(formData.price_list_id) : null,
         sub_ledger: formData?.sub_ledger || false,
         address: formData?.address || "",
         local_address: formData?.local_address || "",

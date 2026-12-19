@@ -106,6 +106,7 @@ describe("ActionControls - KOT Cancellation Permission Gate", () => {
       />
     );
 
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: /cancel kot/i })).toBeNull();
   });
 
@@ -119,6 +120,7 @@ describe("ActionControls - KOT Cancellation Permission Gate", () => {
       />
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     const btn = screen.getByRole("button", { name: /cancel kot/i });
     expect(btn).toBeTruthy();
     fireEvent.click(btn);

@@ -34,6 +34,7 @@ export interface QuotationCreate {
   user_id?: number;
   sales_ledger?: string;
   pricelist?: string;
+  price_list_id?: number;
   currentUserId?: number;
   // Draft Management: "draft" -> document only. "posted" (default) -> final.
   status?: "draft" | "posted";

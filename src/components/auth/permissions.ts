@@ -16,10 +16,14 @@ export const PERMISSIONS = {
   CREDIT_NOTE: "CREDIT_NOTE",
   KOT: "KOT",
   KOT_MASTERS: "KOT_MASTERS",
+  // Per-company licences ticked by the super admin: kitchen display and waiter (captain) screen.
+  KDS_SCREEN: "KDS_SCREEN",
+  WAITER_SCREEN: "WAITER_SCREEN",
 
   // INVENTORY
   INVENTORY: "INVENTORY",
   ITEM: "ITEM",
+  PRICE_CHANGE: "PRICE_CHANGE",
   STOCK: "STOCK",
   PURCHASE: "PURCHASE",
   PURCHASE_RETURN: "PURCHASE_RETURN",

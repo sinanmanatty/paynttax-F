@@ -25,8 +25,17 @@ export default function ProtectedRoute({
     return <Navigate to="/" />;
   }
 
+  // A kitchen_staff / waiter account is vetted at sign-in (the server refuses it when the company lacks the
+  // screen) and its screen rides in the sign-in permissions. A session opened before that change has no such
+  // entry, so its own screen is not re-checked here (the server still gates the data); this also keeps the
+  // staff lock below from bouncing between two redirects.
+  const ownScreen =
+    (permission === "KDS_SCREEN" && staffRole === "kitchen_staff") ||
+    (permission === "WAITER_SCREEN" && staffRole === "waiter");
+
   if (
     permission &&
+    !ownScreen &&
     !hasPermission(permissions, permission)
   ) {
     return <Navigate to="/dashboard" replace />;

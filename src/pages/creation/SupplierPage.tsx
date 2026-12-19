@@ -57,6 +57,7 @@ function buildPayload(f: any) {
     opening_balance_date: openingBalanceDatePayload(f),
     phone_number: f?.phone_number || "",
     pricelist: f?.pricelist || "",
+    price_list_id: f?.price_list_id ? Number(f.price_list_id) : null,
     sub_ledger: f?.sub_ledger || false,
     address: f?.address || "",
     local_address: f?.local_address || "",

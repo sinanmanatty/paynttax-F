@@ -18,6 +18,7 @@ export type TicketLine = {
   requires_kitchen?: boolean;
   specification?: string | null;   // kitchen note stored on the KOT line
   line_status?: string | null;
+  kitchen_id?: number | null;       // station snapshot on the KOT line / cart line
 };
 
 export function isKitchenLine(line: TicketLine, directProductIds: ReadonlySet<number>): boolean {
@@ -35,6 +36,7 @@ export function buildKitchenTicketItems(lines: TicketLine[], directProductIds: R
       unit: l.unit,
       bundle_name: l.bundle_name,
       specification: l.specification ?? undefined,
+      kitchen_id: l.kitchen_id ?? null,
     }));
 }
 

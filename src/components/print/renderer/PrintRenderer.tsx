@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
+import { useAuthStore } from "../../../store/authStore";
+import { thermalPresetId } from "../templates/thermal/thermalVariants";
 import {
   hasDocumentSpecificModeType,
   modeDefaultPrintTypes,
@@ -27,9 +29,12 @@ import ClassicTemplate from "../templates/invoice/ClassicTemplate";
 import ModernTemplate from "../templates/invoice/ModernTemplate";
 import CompactTemplate from "../templates/invoice/CompactTemplate";
 import ThermalReceiptPreview from "../templates/thermal/ThermalReceiptPreview";
+import RestaurantBillSlip from "../templates/thermal/RestaurantBillSlip";
+import { usesRestaurantBillLayout } from "../../../utils/restaurantBillLayout";
 import DotMatrixPrintPreview from "../templates/dotMatrix/DotMatrixPrintPreview";
 import DesignerCanvas from "../templateDesigner/DesignerCanvas";
 import AccountingVoucherPrintTemplate from "../templates/voucher/AccountingVoucherPrintTemplate";
+import { withAmountInWords } from "../../../utils/amountInWords";
 import { normalizeDesignerSettings } from "../templateDesigner/templateDesignerConfig";
 import {
   getPrintTemplate,
@@ -184,9 +189,11 @@ function PrintRendererInner({
   // the party label so every purchase print path says SUPPLIER.
   const printData = useMemo(
     () =>
-      withDocumentFields(
-        printType,
-        withDefaultTotalLabel(printType, withDefaultPartyLabel(printType, rawPrintData)),
+      withAmountInWords(
+        withDocumentFields(
+          printType,
+          withDefaultTotalLabel(printType, withDefaultPartyLabel(printType, rawPrintData)),
+        ),
       ),
     [printType, rawPrintData],
   );
@@ -501,6 +508,10 @@ function PrintRendererInner({
   }
 
   if (invoicePrintTypes.includes(printType)) {
+    if (effectivePrintMode === "thermal" && usesRestaurantBillLayout(settings, printData as { orderTypeLabel?: string })) {
+      return <RestaurantBillSlip printData={printData as never} settings={settings} />;
+    }
+
     if (effectivePrintMode === "thermal") {
       return (
         <ThermalReceiptPreview
@@ -509,7 +520,7 @@ function PrintRendererInner({
             // Built-in pick (thermal_template_1..6) selects the layout; a custom
             // template (customTemplate below) still takes precedence.
             const picked = resolveModeTemplate(settings, "thermal");
-            return picked.kind === "builtin" ? picked.key : settings.thermalTemplate;
+            return thermalPresetId(picked, settings.thermalTemplate, useAuthStore.getState().businessCategory);
           })()}
           customTemplate={
             backendTemplate?.settings as

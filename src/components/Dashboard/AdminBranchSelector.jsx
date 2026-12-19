@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { MapPin } from "lucide-react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getResponseList } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
 import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore";
 
-export default function AdminBranchSelector() {
+// phoneBar: on phones, show the picker as one slim full-width bar (dashboard only).
+export default function AdminBranchSelector({ phoneBar = false }) {
   const role = useAuthStore((state) => state.role);
   const tenantId = useAuthStore((state) => state.userId);
   const stored = useBranchScopeStore((state) => state);
@@ -40,9 +42,14 @@ export default function AdminBranchSelector() {
   if (role !== "admin" || tenantId == null) return null;
   const activeBranches = branches.filter((branch) => (branch.status || "Active") === "Active");
   const defaults = activeBranches.filter((branch) => branch.is_default_branch === true);
-  return <div className="text-sm">
-    <label htmlFor="dashboard-branch-scope" className="mr-2 font-medium">Dashboard branch</label>
-    <select id="dashboard-branch-scope" className="rounded border border-slate-300 bg-white px-2 py-2"
+  return <div className={phoneBar
+    ? "text-sm max-md:flex max-md:w-full max-md:flex-wrap max-md:items-center max-md:gap-2 max-md:rounded-lg max-md:bg-blue-50 max-md:px-3"
+    : "text-sm"}>
+    {phoneBar && <MapPin size={16} aria-hidden="true" className="shrink-0 text-[#0146AD] md:hidden" />}
+    <label htmlFor="dashboard-branch-scope" className={phoneBar ? "mr-2 font-medium max-md:sr-only" : "mr-2 font-medium"}>Dashboard branch</label>
+    <select id="dashboard-branch-scope" className={phoneBar
+      ? "rounded border border-slate-300 bg-white px-2 py-2 max-md:h-11 max-md:min-w-0 max-md:flex-1 max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:font-semibold"
+      : "rounded border border-slate-300 bg-white px-2 py-2"}
       disabled={loading || !!error}
       value={scope === "all" ? "all" : scope == null ? "default" : String(scope)}
       onChange={(event) => {

@@ -25,8 +25,7 @@ describe("ModuleTabs by business category", () => {
     expect(screen.queryByText("Warehouse")).toBeNull();
     cleanup();
     draw("accounting");
-    for (const name of ["Payment", "Journal", "Contra", "Petty Cash", "Bank Reconciliation"]) expect(screen.getByText(name)).toBeTruthy();
-    expect(screen.queryByText("Receipt")).toBeNull();
+    for (const name of ["Payment", "Receipt", "Journal", "Contra", "Petty Cash", "Bank Reconciliation"]) expect(screen.getByText(name)).toBeTruthy();
   });
 
   it("LAUNDRY staff: no Creation or Accounting row", () => {

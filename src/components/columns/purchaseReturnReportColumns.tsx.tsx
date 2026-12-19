@@ -1,8 +1,9 @@
 import type { Column } from "../Billing/NormalTable";
 import type { PurchaseReturnReportRow } from "../../types/reportsPageType";
+import { currencyDecimals } from "../../utils/money";
 
 const formatReportMoney = (value: unknown) =>
-  (Number(value ?? 0) || 0).toFixed(2);
+  (Number(value ?? 0) || 0).toFixed(currencyDecimals());
 
 export const purchaseReturnReportColumns: Column<PurchaseReturnReportRow>[] = [
   { key: "purchaseReturnNo", label: "PURCHASE RETURN NO", sortable: true },

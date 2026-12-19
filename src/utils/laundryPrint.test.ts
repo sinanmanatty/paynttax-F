@@ -1,13 +1,9 @@
-/* eslint-disable no-control-regex -- ESC/POS commands are control bytes */
 // Laundry print builders (spec v5 section 11): T-PRN-01/02/04/06/11/12/13/15.
 import { describe, expect, it, vi } from "vitest";
-import {
-  buildReceiptEscPos, buildReceiptHtml, buildTagsEscPos, buildTagsHtml, buildTokensEscPos, buildTokensHtml, columnsFor,
-  printLaundryTags,
-} from "./laundryPrint";
-import { printRawEscPos } from "./PrintService";
+import { buildReceiptHtml, buildTagsHtml, buildTokensHtml, printLaundryTags } from "./laundryPrint";
+import { printHtmlDocument } from "./printHtml";
 
-vi.mock("./PrintService", () => ({ printRawEscPos: vi.fn(async () => true) }));
+vi.mock("./printHtml", () => ({ printHtmlDocument: vi.fn(async () => true) }));
 
 const payload = (thermal: Record<string, unknown> = {}, settings: Record<string, unknown> = {}) => ({
   receipt: {
@@ -30,61 +26,28 @@ const payload = (thermal: Record<string, unknown> = {}, settings: Record<string,
   print: { thermal: { thermalReceiptWidth: "80mm", thermalShowQrCode: false, ...thermal }, company: { name: "MG Road Laundry" }, barcode: {} },
 });
 
-const printable = (raw: string) =>
-  raw
-    .replace(/\x1D\(k[\s\S]*?\x31\x51\x30/g, "")
-    .replace(/\x1Dk\x49[\s\S]/g, "")
-    .replace(/\x1D[!hwH][\s\S]/g, "")
-    .replace(/\x1B[@aEtd][\s\S]?/g, "")
-    .replace(/\x1Bi/g, "");
-
-describe("laundry receipt (ESC/POS)", () => {
-  it("80 mm lines fit 48 columns, 58 mm lines fit 32 columns", () => {
-    for (const [width, cols] of [["80mm", 48], ["58mm", 32]] as const) {
-      expect(columnsFor(width)).toBe(cols);
-      const lines = printable(buildReceiptEscPos(payload({ thermalReceiptWidth: width }))).split("\n");
-      for (const line of lines) expect(line.length).toBeLessThanOrEqual(cols);
-    }
-  });
-
-  it("prints the token big, cuts, replaces the rupee sign and never sends non-ASCII", () => {
-    const raw = buildReceiptEscPos(payload());
-    expect(raw).toContain("\x1D!\x33042");
-    expect(raw.endsWith("\x1Bi")).toBe(true);
-    expect(raw).toContain("Rs.");
-    expect(/[^\x00-\x7F]/.test(raw)).toBe(false);
-  });
-
-  it("sends the native QR command only when the existing thermalShowQrCode setting is on", () => {
-    expect(buildReceiptEscPos(payload({ thermalShowQrCode: false }))).not.toContain("\x1D(k");
-    expect(buildReceiptEscPos(payload({ thermalShowQrCode: true }))).toContain("LQ:5123:9f2c1a7b");
-  });
-
-  it("browser receipt has no QR element or placeholder box", () => {
+describe("laundry receipt", () => {
+  it("has the order, the token, and no QR element or placeholder box", () => {
     const html = buildReceiptHtml(payload({ thermalShowQrCode: true }));
     expect(html).not.toMatch(/qr/i);
     expect(html).toContain("LO-00123");
+    expect(html).toContain("042");
   });
 });
 
 describe("laundry tags", () => {
-  it("one Code128 tag per piece with piece numbers and a cut between tags", () => {
-    const raw = buildTagsEscPos(payload());
-    expect(raw.match(/\x1Dk\x49/g)).toHaveLength(3);
-    expect(raw.match(/\x1Bi/g)).toHaveLength(3);
-    for (const n of [1, 2, 3]) expect(raw).toContain(`{BLO00123-0${n}`);
-    expect(raw).toContain("02/3");
+  it("one tag per piece with barcode and piece numbers; no phone on tags", () => {
+    const html = buildTagsHtml(payload());
+    expect(html.match(/data-laundry-print="tag"/g)).toHaveLength(3);
+    expect(html.match(/<svg/g)).toHaveLength(3);
+    for (const n of [1, 2, 3]) expect(html).toContain(`LO00123-0${n}`);
+    expect(html).not.toContain("+91");
   });
 
-  it("tag_barcode off: no barcode command, tag code in large text", () => {
-    const raw = buildTagsEscPos(payload({}, { tag_barcode: false }));
-    expect(raw).not.toContain("\x1Dk");
-    expect(raw).toContain("\x1D!\x11LO00123-01");
-  });
-
-  it("single-tag reprint carries the R marker; no phone on tags", () => {
-    expect(buildTagsEscPos(payload(), true)).toContain("01/3 R");
-    expect(buildTagsHtml(payload())).not.toContain("+91");
+  it("tag_barcode off: no barcode, tag code as text", () => {
+    const html = buildTagsHtml(payload({}, { tag_barcode: false }));
+    expect(html).not.toContain("<svg");
+    expect(html).toContain("LO00123-01");
   });
 });
 
@@ -95,49 +58,37 @@ const tokenSlip = (n: number, count: number, label: string) => ({
 });
 
 describe("laundry token modes", () => {
-  it("single token: one slip with the order's items; receipt shows TOKEN", () => {
+  it("single token: one slip", () => {
     const p = { ...payload(), tags: [], tokens: [{ ...tokenSlip(1, 1, "All items"), token: "042" }] };
-    const raw = printable(buildTokensEscPos(p));
-    expect(raw.match(/TOKEN/g)).toHaveLength(1);
-    expect(raw).toContain("042");
-    expect(raw).toContain("ALL ITEMS - 2 pcs");
-    expect(buildTokensEscPos(p).split("\x1Bi")).toHaveLength(2);
-    expect(buildTokensHtml(p).match(/data-laundry-print="token"/g)).toHaveLength(1);
-    expect(printable(buildReceiptEscPos(p))).toContain("TOKEN\n042");
+    const html = buildTokensHtml(p);
+    expect(html.match(/data-laundry-print="token"/g)).toHaveLength(1);
+    expect(html).toContain("042");
   });
 
-  it("category tokens: one slip per category, numbered n/count; receipt lists every token", () => {
+  it("category tokens: one slip per category; receipt lists every token", () => {
     const slips = [tokenSlip(1, 3, "Shirt"), tokenSlip(2, 3, "Pants"), tokenSlip(3, 3, "Shoes")];
     const base = payload();
     const p = { ...base, tags: [], tokens: slips,
       receipt: { ...base.receipt, token: "042-044", tokens: slips.map((s) => ({ token: s.token, label: s.label, pieces: 2 })) } };
-    const raw = printable(buildTokensEscPos(p, true));
-    for (const text of ["TOKEN 1/3 R", "TOKEN 3/3 R", "SHIRT - 2 pcs", "PANTS - 2 pcs", "SHOES - 2 pcs"]) expect(raw).toContain(text);
     expect(buildTokensHtml(p).match(/data-laundry-print="token"/g)).toHaveLength(3);
-    const receipt = printable(buildReceiptEscPos(p));
-    expect(receipt).toContain("TOKENS");
-    for (const t of ["042 Shirt x2", "043 Pants x2", "044 Shoes x2"]) expect(receipt).toContain(t);
     expect(buildReceiptHtml(p)).toContain("TOKENS");
   });
 
-  it("no token: receipt shows the order number instead, and token printing does nothing", async () => {
+  it("no token: receipt has no TOKEN, and token printing does nothing", async () => {
     const base = payload();
     const p = { ...base, tags: [], tokens: [], receipt: { ...base.receipt, token: null, tokens: [] } };
-    const receipt = printable(buildReceiptEscPos(p));
-    expect(receipt).not.toContain("TOKEN");
-    expect(receipt).toContain("ORDER\nLO-00123");
-    expect(receipt).toContain("Show this receipt to collect.");
     expect(buildReceiptHtml(p)).not.toContain("TOKEN");
-    vi.mocked(printRawEscPos).mockClear();
-    expect(await printLaundryTags(p, "qz")).toBe(true);
-    expect(printRawEscPos).not.toHaveBeenCalled();
+    expect(buildReceiptHtml(p)).toContain("LO-00123");
+    vi.mocked(printHtmlDocument).mockClear();
+    expect(await printLaundryTags(p)).toBe(true);
+    expect(printHtmlDocument).not.toHaveBeenCalled();
   });
 
-  it("QZ Tray prints token slips when the order has tokens, else the old per-garment tags", async () => {
-    vi.mocked(printRawEscPos).mockClear();
-    await printLaundryTags({ ...payload(), tags: [], tokens: [tokenSlip(1, 1, "All items")] }, "qz");
-    expect(vi.mocked(printRawEscPos).mock.calls[0][0]).toContain("ALL ITEMS");
-    await printLaundryTags(payload(), "qz");
-    expect(vi.mocked(printRawEscPos).mock.calls[1][0]).toContain("LO00123-01");
+  it("prints token slips when the order has tokens, else the old per-garment tags", async () => {
+    vi.mocked(printHtmlDocument).mockClear();
+    await printLaundryTags({ ...payload(), tags: [], tokens: [tokenSlip(1, 1, "All items")] });
+    expect(vi.mocked(printHtmlDocument).mock.calls[0][0]).toContain('data-laundry-print="token"');
+    await printLaundryTags(payload());
+    expect(vi.mocked(printHtmlDocument).mock.calls[1][0]).toContain("LO00123-01");
   });
 });

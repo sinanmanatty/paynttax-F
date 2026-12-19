@@ -31,3 +31,29 @@ export function posStockFor(stockByProductId: Map<number, number> | null, produc
 export function isKnownOutOfStock(stock: unknown): boolean {
   return stock !== null && !(Number(stock) > 0);
 }
+
+// Why the Pay button cannot open the payment page yet (toast text, and whether the employee picker
+// should open), or null when payment may start. Order matters: employee first, then an empty cart,
+// then a serial/IMEI line without its exact units chosen. The backend stays authoritative on stock.
+export function getPaymentBlock(
+  cart: Array<{ qty?: unknown; name?: string; product_name?: string; tracking_mode?: unknown; unit_ids?: unknown }>,
+  hasEmployee: boolean,
+): { message: string; openEmployee?: boolean } | null {
+  if (!hasEmployee) return { message: "Please select an employee", openEmployee: true };
+  if (!hasPayableItems(cart)) return { message: "Add at least one item before payment." };
+  const incomplete = cart.find((item) => {
+    const mode = String(item.tracking_mode || "quantity").toLowerCase();
+    if (mode !== "serial" && mode !== "imei") return false;
+    return (
+      !Array.isArray(item.unit_ids) ||
+      item.unit_ids.length === 0 ||
+      item.unit_ids.length !== item.qty
+    );
+  });
+  if (incomplete) {
+    return {
+      message: `${incomplete.name || incomplete.product_name || "Item"}: select the exact unit(s) before checkout.`,
+    };
+  }
+  return null;
+}

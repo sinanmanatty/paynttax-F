@@ -46,3 +46,49 @@ export function handleButtonTapSound(e: MouseEvent) {
   if (!button || button.disabled) return;
   playTapSound();
 }
+
+// Laundry POS: order saved (two rising notes) and failure (low buzz).
+function note(freq: number, offset: number, duration: number, type: OscillatorType = "sine") {
+  const audio = getCtx();
+  if (!audio) return;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const at = audio.currentTime + offset;
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.12, at + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start(at);
+  osc.stop(at + duration + 0.02);
+}
+
+export function playSuccessSound() {
+  note(660, 0, 0.12);
+  note(990, 0.12, 0.2);
+}
+
+export function playErrorSound() {
+  note(180, 0, 0.14, "square");
+  note(150, 0.17, 0.18, "square");
+}
+
+const POS_SOUND_KEY = "laundry-pos-sound";
+
+export function posSoundOn(): boolean {
+  try {
+    return localStorage.getItem(POS_SOUND_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setPosSound(on: boolean) {
+  try {
+    localStorage.setItem(POS_SOUND_KEY, on ? "on" : "off");
+  } catch {
+    // Storage blocked: the choice lasts until the page closes.
+  }
+}

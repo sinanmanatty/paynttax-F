@@ -33,6 +33,12 @@ describe("CustomerPage buildPayload credit terms", () => {
       expect(p.credit_limit).toBeNull();
       expect(p.credit_period).toBeNull();
       expect(p.crn_number).toBeNull();
+      expect(p.price_list_id).toBeNull();
     }
+  });
+
+  it("sends numeric price_list_id when selected", () => {
+    const p = buildPayload({ ledger_name: "Pearl", price_list_id: "4" });
+    expect(p.price_list_id).toBe(4);
   });
 });

@@ -1,5 +1,6 @@
 import type { Column } from "../Billing/NormalTable";
 import { CreditCard } from "lucide-react";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 export type PurchaseRow = {
   id: number;
@@ -27,7 +28,7 @@ export type PurchaseRow = {
 
 export function buildPurchaseColumns(
   taxLabel = "VAT",
-  currency = "INR",
+  currency = currencyCode(),
 ): Column<PurchaseRow>[] {
   return [
     {
@@ -69,28 +70,28 @@ export function buildPurchaseColumns(
       key: "total",
       label: "TOTAL",
       align: "right",
-      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+      renderTotal: (total) => `${currency} ${formatMoney(total)}`,
     },
 
     {
       key: "vat",
       label: taxLabel,
       align: "right",
-      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+      renderTotal: (total) => `${currency} ${formatMoney(total)}`,
     },
 
     {
       key: "discount",
       label: "DISCOUNT",
       align: "right",
-      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+      renderTotal: (total) => `${currency} ${formatMoney(total)}`,
     },
 
     {
       key: "adjustment",
       label: "ADJUSTMENT",
       align: "right",
-      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+      renderTotal: (total) => `${currency} ${formatMoney(total)}`,
     },
 
     {
@@ -99,7 +100,7 @@ export function buildPurchaseColumns(
       align: "right",
       render: (row) => <span className="font-semibold">{row.grand}</span>,
       renderTotal: (total) => (
-        <span className="font-semibold">{currency} {total.toFixed(2)}</span>
+        <span className="font-semibold">{currency} {formatMoney(total)}</span>
       ),
     },
 
@@ -124,4 +125,4 @@ export function buildPurchaseColumns(
   ];
 }
 
-export const purchaseColumns: Column<PurchaseRow>[] = buildPurchaseColumns("VAT", "INR");
+export const purchaseColumns: Column<PurchaseRow>[] = buildPurchaseColumns("VAT", currencyCode());

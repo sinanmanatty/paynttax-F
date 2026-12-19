@@ -14,6 +14,7 @@ const LAUNDRY_ALLOWED: Record<string, string[]> = {
     "/creation/ledger",
     "/creation/account-groups",
     "/creation/bank",
+    "/creation/payment-mode",
     "/creation/tax",
     "/report/service-report",
     "/accounting/receipt",

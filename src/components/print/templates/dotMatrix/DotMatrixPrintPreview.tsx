@@ -50,7 +50,9 @@ const defaultFields: DotField[] = [
   { id: "sl", label: "SL", x: 8, y: 49, width: 50, align: "center" },
   { id: "description", label: "DESCRIPTION", x: 13, y: 49, width: 340 },
   { id: "qty", label: "QTY", x: 54, y: 49, width: 70, align: "right" },
-  { id: "rate", label: "RATE", x: 64, y: 49, width: 64, align: "right" },
+  // The right edge stays where it was (64% + 64px); the column grows to the left, into the gap before
+  // QTY, so a 3-decimal price ("BHD 123.456") or a price of 1,000.00 and more is not cut off.
+  { id: "rate", label: "RATE", x: 62, y: 49, width: 80, align: "right" },
   { id: "amount", label: "AMOUNT", x: 71, y: 49, width: 78, align: "right" },
   { id: "amount-in-words", label: "AMOUNT IN WORDS", x: 8, y: 86, width: 140 },
   { id: "sub-total", label: "SUB TOTAL", x: 66, y: 80, width: 86, align: "center" },

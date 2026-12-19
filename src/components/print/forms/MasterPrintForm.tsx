@@ -1,3 +1,5 @@
+import { usePrintCompanyProfile } from "../../../utils/printCompanyProfile";
+
 export type MasterPrintColumn = {
   key: string;
   label: string;
@@ -14,11 +16,12 @@ export default function MasterPrintForm({
   columns,
   rows,
 }: MasterPrintFormProps) {
+  const company = usePrintCompanyProfile();
   return (
     <div className="mx-auto w-full bg-white text-[12px] leading-normal text-black">
       <div className="mb-6 leading-tight">
-        <div className="text-[14px] font-semibold">Company Name</div>
-        <div className="text-[12px]">Company Address</div>
+        <div className="text-[14px] font-semibold">{company.companyName}</div>
+        {company.companyAddress ? <div className="text-[12px]">{company.companyAddress}</div> : null}
       </div>
 
       <h1 className="mb-5 text-center text-[18px] font-bold">{title}</h1>

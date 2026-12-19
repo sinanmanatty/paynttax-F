@@ -11,6 +11,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { btnDanger, btnPrimary, btnSecondary } from "./LaundryCommon";
 import { money } from "./laundryFormat";
+import { currencyDecimals, moneyStep, roundNearest, settledWithin } from "../../utils/money";
 
 type Method = { method: string; bankId: number | null };
 
@@ -150,7 +151,7 @@ export function CancelOrderDialog({ order, payment, canRefund, onDone, onClose }
   const [key] = useState(() => newRequestKey("cx"));
   const [busy, setBusy] = useState(false);
   const [refundOrder, setRefundOrder] = useState<LaundryAny | null>(null); // cancelled order whose refund voucher is open
-  const hasMoney = paid > 0.009;
+  const hasMoney = paid > settledWithin();
   const needsBank = (payment?.modes || []).find((m: LaundryAny) => m.code === method.method)?.needs_bank;
   const blocked = hasMoney && how === "payment" && (!canRefund || (needsBank && !method.bankId));
 
@@ -208,7 +209,7 @@ export function CancelOrderDialog({ order, payment, canRefund, onDone, onClose }
             walkIn ? "Not for walk-in customers." : "Stays on the customer's account for the next order.", walkIn)}
         </div>
       ) : null}
-      {creditBack > 0.009 ? <p className="mt-2 text-xs text-slate-500">{money(creditBack)} of customer credit used on this order goes back to their account.</p> : null}
+      {creditBack > settledWithin() ? <p className="mt-2 text-xs text-slate-500">{money(creditBack)} of customer credit used on this order goes back to their account.</p> : null}
       <div className="mt-4 flex gap-2">
         <button type="button" className={`${btnSecondary} flex-1`} onClick={onClose}>Keep order</button>
         <button type="button" className={`${btnDanger} flex-1`} disabled={busy || reason.trim().length < 3 || blocked} onClick={() => void submit()}>
@@ -229,7 +230,7 @@ export function RefundCreditDialog({ customerId, name, credit, payment, onDone, 
   const [key] = useState(() => newRequestKey("rf"));
   const [busy, setBusy] = useState(false);
   const needsBank = (payment?.modes || []).find((m: LaundryAny) => m.code === method.method)?.needs_bank;
-  const bad = !(amount > 0) || amount > credit + 0.009 || (needsBank && !method.bankId);
+  const bad = !(amount > 0) || amount > credit + settledWithin() || (needsBank && !method.bankId);
 
   const submit = async () => {
     setBusy(true);
@@ -253,7 +254,7 @@ export function RefundCreditDialog({ customerId, name, credit, payment, onDone, 
         <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="refund-amount">Amount to refund</label>
         <DecimalInput id="refund-amount" className={`${inputCls} h-11 text-lg font-semibold`} value={amount} blankZero
           onValueChange={(next) => setAmount(next ?? 0)} />
-        {amount > credit + 0.009 ? <p className="mt-1 text-xs text-red-600">More than the credit ({money(credit)}).</p> : null}
+        {amount > credit + settledWithin() ? <p className="mt-1 text-xs text-red-600">More than the credit ({money(credit)}).</p> : null}
       </div>
       <MethodPicker payment={payment} value={method} onChange={setMethod} label="Refund by" />
       <div className="flex gap-2">
@@ -290,8 +291,8 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
   const unpaid = Number(order.balance || 0);
   const value = mode === "return" ? tickedValue : num > 0 ? num : 0;
   const cleared = Math.min(value, unpaid);
-  const payable = Math.max(Math.round((value - cleared) * 100) / 100, 0);
-  const settledByBalance = value > 0 && payable <= 0.009;
+  const payable = Math.max(roundNearest(value - cleared), 0);
+  const settledByBalance = value > 0 && payable <= settledWithin();
   const walkIn = !!order.walk_in_customer;
   const choose = settledByBalance ? "credit" : walkIn ? "refund" : how;
   const noRefund = choose === "refund" && (!canRefund || (!!needsBank && !method.bankId));
@@ -327,7 +328,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
     }
   };
 
-  const split = unpaid > 0.009 && value > 0 ? (
+  const split = unpaid > settledWithin() && value > 0 ? (
     <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
       <div className="flex justify-between"><span>Taken off the unpaid balance of {money(unpaid)}</span><span className="font-semibold">{money(cleared)}</span></div>
       <div className="flex justify-between"><span>Owed to the customer</span><span className="font-semibold">{money(payable)}</span></div>
@@ -395,7 +396,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
                     const next = e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id);
                     setIds(next);
                     const sum = delivered.filter((d) => next.includes(d.id)).reduce((t, d) => t + Number(d.value || 0), 0);
-                    setAmount(sum > 0 ? String((order.can_override ? sum : Math.min(sum, limit)).toFixed(2)) : "");
+                    setAmount(sum > 0 ? String((order.can_override ? sum : Math.min(sum, limit)).toFixed(currencyDecimals())) : "");
                   }} />
                   <span className="flex-1">{p.garment_label || `Piece ${p.piece_seq}`}</span>
                   <span className="text-slate-500">{money(p.value || 0)}</span>
@@ -406,7 +407,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="return-amount">Compensation amount * (up to {money(limit)})</label>
-            <input id="return-amount" type="number" min="0" step="0.01" className={`${inputCls} h-10`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input id="return-amount" type="number" min="0" step={moneyStep()} className={`${inputCls} h-10`} value={amount} onChange={(e) => setAmount(e.target.value)} />
             {num > limit + 0.001 ? (
               order.can_override ? (
                 <label className="mt-1 flex items-center gap-2 text-xs text-amber-700">

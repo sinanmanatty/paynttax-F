@@ -53,6 +53,7 @@ const inventoryTabs: ModuleTab[] = purchaseSubmenuItems.map((item) => ({
   name: item.name,
   path: item.path,
   permission: item.permission ?? "INVENTORY",
+  anyPermission: item.anyPermission,
   requiresCategory: item.requiresCategory,
 }));
 
@@ -92,8 +93,6 @@ const accountingTabs: ModuleTab[] = [
     permission: "BANK_RECONCILIATION",
     allowedRoles: ["admin"],
   },
-  // D-04 (2026-11-30): Admin-only for now, as on the backend.
-  { name: "Periodic Close", path: "/accounting/periodic-close", permission: "JOURNAL", allowedRoles: ["admin"] },
 ];
 
 const kotTabs: ModuleTab[] = [
@@ -112,6 +111,9 @@ const kotTabs: ModuleTab[] = [
     path: "/kot-masters/menu",
     permission: "KOT_MASTERS",
   },
+  { name: "Branch Items", path: "/kot-masters/branch-items", permission: "ITEM" },
+  { name: "Kitchen Display", path: "/kds", permission: "KDS_SCREEN" },
+  { name: "Waiter Screen", path: "/waiter", permission: "WAITER_SCREEN" },
 ];
 
 // Last horizontal scroll offset per tab set; survives page (re)mounts.

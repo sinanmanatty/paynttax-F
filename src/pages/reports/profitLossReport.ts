@@ -1,3 +1,6 @@
+import { numberLocale } from "../../utils/currency";
+import { moneyDigits, moneyTolerance, roundNearest } from "../../utils/money";
+
 // Pure helpers for ProfitLossReportPage (kept out of the component so the
 // column totals, print rows and CSV rows can be unit-tested).
 
@@ -28,15 +31,12 @@ export type PnLData = {
   netProfitNote?: string;
 };
 
-export const normalizeAmount = (value: number) => (Math.abs(value) < 0.005 ? 0 : value);
+export const normalizeAmount = (value: number) => (Math.abs(value) < moneyTolerance() ? 0 : value);
 
 export const fmt = (n: number | null | undefined) =>
-  normalizeAmount(n ?? 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  normalizeAmount(n ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const round2 = (n: number) => roundNearest(n + Number.EPSILON);
 
 export type PnLFigures = {
   grossProfit: number;
@@ -81,10 +81,10 @@ export function computePnLFigures(data: PnLData | null): PnLFigures {
   };
 }
 
-export const hasOtherIncome = (otherIncome: number) => Math.abs(otherIncome) >= 0.005;
+export const hasOtherIncome = (otherIncome: number) => Math.abs(otherIncome) >= moneyTolerance();
 
 export const hasStockAdjustment = (adjustment: number | null | undefined) =>
-  Math.abs(adjustment ?? 0) >= 0.005;
+  Math.abs(adjustment ?? 0) >= moneyTolerance();
 
 /**
  * Trading Account column totals. The visible left rows are
@@ -134,7 +134,7 @@ export function buildPrintRows(data: PnLData, figures: PnLFigures): Record<strin
     { particulars: "Gross Profit", amount: fmt(data.grossProfit) },
     {
       particulars: "Gross Margin %",
-      amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`,
+      amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(numberLocale(), { maximumFractionDigits: 2 })}%`,
     },
   );
 

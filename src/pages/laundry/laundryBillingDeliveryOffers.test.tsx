@@ -8,7 +8,6 @@ vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.
 vi.mock("../../components/layout/Layout", () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
 vi.mock("../../components/common/Breadcrumb", () => ({ default: () => null }));
 vi.mock("../../components/common/ModuleTabs", () => ({ default: () => null }));
-vi.mock("../../utils/PrintService", () => ({ printRawEscPos: vi.fn(async () => true) }));
 
 const api = vi.hoisted(() => ({
   bootstrap: vi.fn(), billingList: vi.fn(), billingView: vi.fn(), bill: vi.fn(), invoice: vi.fn(), printEvent: vi.fn(async () => null),
@@ -18,7 +17,7 @@ const api = vi.hoisted(() => ({
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 
 import LaundryOffersPage from "./LaundryOffersPage";
-import { buildInvoiceEscPos, buildInvoiceHtml } from "../../utils/laundryPrint";
+import { buildInvoiceHtml } from "../../utils/laundryPrint";
 import { useAuthStore } from "../../store/authStore";
 
 const boot = { settings: { billing_before_handover: true }, payment: { modes: [{ code: "CASH", label: "Cash", needs_bank: false }, { code: "UPI", label: "UPI / Online", needs_bank: true }], banks: [{ id: 3, name: "HDFC" }] } };
@@ -60,10 +59,6 @@ describe("Invoice print", () => {
     expect(html).toContain('<div class="iv"><span>Customer</span><span>Sajjad</span></div>');
     expect(html).toContain("<span>5 x 40.00</span><span>200.00</span>");
     expect(html).not.toContain('class="n"');
-    const raw = buildInvoiceEscPos(payload);
-    expect(raw).toContain("INVOICE");
-    expect(raw).toContain("SRV-0457");
-    expect([...raw].every((ch) => ch.charCodeAt(0) <= 0x7f)).toBe(true); // printer-safe ASCII
   });
 });
 

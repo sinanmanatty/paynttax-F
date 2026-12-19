@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useNavigate } from "react-router-dom";
@@ -7,11 +8,8 @@ import { useAuthStore } from "../../store/authStore";
 import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
-import CustomerSelect from "../../components/Billing/CustomerSelect";
-import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
-import BillingField from "../../components/Billing/BillingField";
-import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
+import SalesDocumentCustomerFields from "../../components/Billing/SalesDocumentCustomerFields";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -24,7 +22,6 @@ import SummaryCard from "../../components/Billing/SummaryCard";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
-import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
@@ -56,155 +53,7 @@ import {
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
-import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
-const Field = BillingField;
-
-// ─── Delivery Note Form ─────────────────────────────────────────────────────────
-
-interface DeliveryNoteFormProps {
-  formState: Record<string, any>;
-  onFormChange: (key: string, value: any) => void;
-  noteNo: string;
-  noteDate: string;
-  onDateChange: (d: string) => void;
-  basicOpen: boolean;
-  advancedOpen: boolean;
-}
-
-function DeliveryNoteForm({
-  formState,
-  onFormChange,
-  noteNo,
-  noteDate,
-  onDateChange,
-  basicOpen,
-  advancedOpen,
-}: DeliveryNoteFormProps) {
-  const { customers, reloadCustomers } = useCustomers();
-  // Live tenant company country (drives GSTIN/TRN/generic tax
-  // terminology via utils/taxLabels.ts::getTaxProfile) -- this is a
-  // data-entry form for a NEW/in-progress document, so the CURRENT
-  // company profile is correct here (no historical-invariance concern
-  // -- that only applies to reprinting an already-posted document,
-  // see buildPrintSnapshot()).
-  const companyTaxProfile = usePrintCompanyProfile();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const h = (key: string, val: any) => onFormChange(key, val);
-
-  const handleCustomerChange = (id: string) => {
-    const found = customers.find((c) => String(c.id) === id);
-    h("customer_id", id);
-    h("customer_name", found?.name || "");
-    h("trn_no", found?.trn || "");
-    h("phone", found?.phone || "");
-    h("email", found?.email || "");
-  };
-
-  return (
-    <>
-      {(basicOpen || advancedOpen) && (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {basicOpen && (
-          <>
-        <Field label="Note No">
-          <input
-            readOnly
-            value={noteNo || "—"}
-            className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
-          />
-        </Field>
-
-        <Field label="Note Date">
-          <input
-            type="date"
-            value={noteDate}
-            onChange={(e) => onDateChange(e.target.value)}
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label="Stock Location">
-          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
-        </Field>
-
-        <Field label="Employee">
-          <input readOnly value={formState.employee_name || "Default"} className={readOnlyCls} />
-        </Field>
-          </>
-        )}
-
-        {advancedOpen && (
-          <>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">
-              Customer *
-            </label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Customer
-            </button>
-          </div>
-          <CustomerSelect
-            customers={customers}
-            value={formState.customer_id || ""}
-            displayValue={formState.customer_name || ""}
-            onChange={(c) => handleCustomerChange(String(c.id))}
-            onClear={() => { h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", ""); }}
-          />
-        </div>
-
-        <Field label="Phone">
-          <input
-            value={formState.phone || ""}
-            onChange={(e) => h("phone", e.target.value)}
-            placeholder="Phone Number"
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label={taxRegistrationLabel(companyTaxProfile.country)}>
-          <input
-            value={formState.trn_no || ""}
-            onChange={(e) => h("trn_no", e.target.value)}
-            placeholder={taxRegistrationPlaceholder(companyTaxProfile.country)}
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label="Source Ref">
-          <input
-            readOnly
-            value={formState.source_nos || ""}
-            placeholder="Auto-filled from Sales Order / Quotation"
-            className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
-          />
-        </Field>
-          </>
-        )}
-      </div>
-      )}
-
-      <CustomerCreationDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreated={(c) => {
-          reloadCustomers();
-          h("customer_id", String(c.id));
-          h("customer_name", c.name);
-          h("trn_no", c.trn);
-          h("phone", c.phone);
-          h("email", c.email);
-        }}
-      />
-    </>
-  );
-}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -253,6 +102,7 @@ export default function DeliveryNotePage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
@@ -487,7 +337,7 @@ export default function DeliveryNotePage() {
 
       const saveRes = editingNoteId
         ? await updateDeliveryNote(editingNoteId, payload)
-        : await createDeliveryNote(payload);
+        : await sendWithRetryKey(payload, createDeliveryNote);
       // Use the number the server actually allocated, not the preview.
       const savedNo: string = saveRes?.data?.data?.note_no || noteNo;
       const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;
@@ -669,14 +519,12 @@ export default function DeliveryNotePage() {
           )}
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
-            <DeliveryNoteForm
+            <SalesDocumentCustomerFields
               formState={formState}
               onFormChange={handleFormChange}
-              noteNo={noteNo}
-              noteDate={noteDate}
-              onDateChange={setNoteDate}
-              basicOpen={false}
-              advancedOpen={advancedOpen}
+              open={advancedOpen}
+              showTaxNumber
+              reference={{ label: "Source Ref", value: formState.source_nos || "", placeholder: "Auto-filled from Sales Order / Quotation" }}
             />
 
             <ProductTable

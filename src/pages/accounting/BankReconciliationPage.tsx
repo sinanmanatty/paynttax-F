@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Download, Filter, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
@@ -17,6 +17,7 @@ import {
   type BankReconciliationRow,
 } from "../../services/accounting/voucherService";
 import Select from "../../components/common/Select";
+import { formatMoney } from "../../utils/currency";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -32,7 +33,7 @@ const firstDayOfMonth = () => {
   return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
-const money = (value: unknown) => Number(value || 0).toFixed(2);
+const money = (value: unknown) => formatMoney(Number(value || 0));
 
 const PAGE_SIZE = 10;
 
@@ -65,6 +66,7 @@ export default function BankReconciliationPage() {
   const [displayNarration, setDisplayNarration] = useState(false);
   const [includeReconciled, setIncludeReconciled] = useState(false);
   const [data, setData] = useState<BankReconciliationData | null>(null);
+  const loadedRowsRef = useRef<BankReconciliationRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   // Row ids with a reconcile/cleared-date mutation currently in flight —
@@ -95,6 +97,7 @@ export default function BankReconciliationPage() {
         to_date: toDate || undefined,
       });
       const result = getResponseObject<BankReconciliationData | null>(res, null);
+      loadedRowsRef.current = result?.rows ?? [];
       setData(result);
       setPage(1);
     } catch {
@@ -162,13 +165,43 @@ export default function BankReconciliationPage() {
     return sorted;
   }, [allRows, includeReconciled, searchText, sortKey, sortOrder]);
 
+  // Standard BRS: "not reflected in bank" counts EVERY line up to the as-of
+  // date (backend total, incl. old uncleared cheques before from_date) that
+  // the bank had not cleared by that day. Ticks made on this screen adjust
+  // that backend total by the change versus the rows as loaded.
   const notReflected = useMemo(() => {
-    const unreconciled = allRows.filter((row) => !row.is_reconciled && !row.is_cancelled_pair);
-    return {
-      debit: unreconciled.reduce((sum, row) => sum + Number(row.debit || 0), 0),
-      credit: unreconciled.reduce((sum, row) => sum + Number(row.credit || 0), 0),
+    const asOf = data?.as_of_date || "";
+    const pending = (rows: BankReconciliationRow[]) => {
+      const out = { debit: 0, credit: 0 };
+      rows.forEach((row) => {
+        if (row.is_cancelled_pair) return;
+        const cleared = row.cleared_date ? row.cleared_date.slice(0, 10) : "";
+        const reflected = row.is_reconciled && !!cleared && (!asOf || cleared <= asOf);
+        if (reflected) return;
+        out.debit += Number(row.debit || 0);
+        out.credit += Number(row.credit || 0);
+      });
+      return out;
     };
-  }, [allRows]);
+    const current = pending(allRows);
+    const base = data?.not_reflected_in_bank;
+    if (!base) return current;
+    const loaded = pending(loadedRowsRef.current);
+    return {
+      debit: Number(base.debit || 0) + current.debit - loaded.debit,
+      credit: Number(base.credit || 0) + current.credit - loaded.credit,
+    };
+  }, [allRows, data]);
+
+  const balanceAsPerBank = useMemo(() => {
+    const base = data?.balance_as_per_bank;
+    const baseNr = data?.not_reflected_in_bank;
+    if (!base || !baseNr) return null;
+    const signedBank = base.side === "Cr" ? -Number(base.amount || 0) : Number(base.amount || 0);
+    const bookAsOf = signedBank + Number(baseNr.debit || 0) - Number(baseNr.credit || 0);
+    const bank = bookAsOf - notReflected.debit + notReflected.credit;
+    return { amount: Math.abs(bank), side: bank >= 0 ? "Dr" : "Cr" };
+  }, [data, notReflected]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const pagedRows = visibleRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -428,6 +461,11 @@ export default function BankReconciliationPage() {
                 <span>
                   Amount Not Reflected In Bank: Debit: {money(notReflected.debit)} Credit: {money(notReflected.credit)}
                 </span>
+                {balanceAsPerBank && (
+                  <span>
+                    Balance As Per Bank{data.as_of_date ? ` (${data.as_of_date})` : ""}: {money(balanceAsPerBank.amount)} {balanceAsPerBank.side}
+                  </span>
+                )}
               </div>
             )}
 

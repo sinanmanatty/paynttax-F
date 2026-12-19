@@ -10,6 +10,7 @@ import Select from "../../components/common/Select";
 import DecimalInput from "../../components/common/DecimalInput";
 import type { LaundryAny } from "../../services/laundry/laundryService";
 import { money } from "./laundryFormat";
+import { roundNearest, settledWithin } from "../../utils/money";
 
 export type PayValue = { amount: number; method: string; bankId: number | null };
 
@@ -47,13 +48,13 @@ export default function LaundryPaymentBox({ total, paid = 0, paidLabel = "Alread
   return (
     <div className="space-y-3">
       <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-sm">
-        {paid > 0.009 ? (
+        {paid > settledWithin() ? (
           <>
             <div className="flex justify-between text-slate-600"><span>Order total</span><span>{money(total)}</span></div>
             <div className="flex justify-between text-slate-600"><span>{paidLabel}</span><span>- {money(paid)}</span></div>
           </>
         ) : null}
-        <div className={`flex justify-between text-base font-bold text-[#102c57] ${paid > 0.009 ? "mt-1 border-t border-slate-200 pt-1" : ""}`}><span>{dueLabel}</span><span>{money(due)}</span></div>
+        <div className={`flex justify-between text-base font-bold text-[#102c57] ${paid > settledWithin() ? "mt-1 border-t border-slate-200 pt-1" : ""}`}><span>{dueLabel}</span><span>{money(due)}</span></div>
       </div>
 
       <div>
@@ -90,14 +91,14 @@ export default function LaundryPaymentBox({ total, paid = 0, paidLabel = "Alread
           {!amountLocked ? (
             <span className="flex gap-1">
               <button type="button" className={chip} onClick={() => set({ amount: due })}>Full</button>
-              <button type="button" className={chip} onClick={() => set({ amount: Math.round(due * 50) / 100 })}>Half</button>
+              <button type="button" className={chip} onClick={() => set({ amount: roundNearest(due / 2) })}>Half</button>
               <button type="button" className={chip} onClick={() => set({ amount: 0 })}>None</button>
             </span>
           ) : null}
         </div>
         <DecimalInput id="pay-amount" className={`${inputCls} h-11 text-lg font-semibold`} aria-label="Amount received" disabled={amountLocked}
           value={value.amount} blankZero placeholder="0.00" onValueChange={(next) => set({ amount: next ?? 0 })} />
-        {Number(value.amount) > due + 0.009 ? <p className="mt-1 text-xs text-red-600">More than the amount due ({money(due)}).</p> : null}
+        {Number(value.amount) > due + settledWithin() ? <p className="mt-1 text-xs text-red-600">More than the amount due ({money(due)}).</p> : null}
       </div>
 
       {isCash && amount > 0 ? (
@@ -111,7 +112,7 @@ export default function LaundryPaymentBox({ total, paid = 0, paidLabel = "Alread
 
       <div className="flex justify-between text-sm font-semibold">
         <span>Balance after this</span>
-        <span className={due - amount > 0.009 ? "text-amber-700" : "text-green-700"}>{money(Math.max(due - amount, 0))}</span>
+        <span className={due - amount > settledWithin() ? "text-amber-700" : "text-green-700"}>{money(Math.max(due - amount, 0))}</span>
       </div>
     </div>
   );

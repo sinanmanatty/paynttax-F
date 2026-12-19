@@ -28,7 +28,9 @@ export const checkSectionEditable = (id: number) =>
 // =====================================================================
 // TABLE
 // =====================================================================
-export const getTables = () => api.get("/kot-masters/tables");
+// forPos: list only the tables of the branch the caller transacts in (POS / waiter pickers).
+export const getTables = (opts?: { forPos?: boolean }) =>
+  api.get("/kot-masters/tables", opts?.forPos ? { params: { for_pos: true } } : undefined);
 export const getTableById = (id: number) =>
   api.get(`/kot-masters/tables/${id}`);
 export const createTable = (data: any) => api.post("/kot-masters/tables", data);
@@ -89,6 +91,8 @@ export const getKots = (params?: {
   from_date?: string;
   to_date?: string;
   include_active?: boolean;
+  limit?: number;
+  offset?: number;
 }) => api.get("/kot", { params: params ?? {} });
 export const getKotById = (id: number) => api.get(`/kot/${id}`);
 export const getNextKotNo = () => api.get("/kot/next-no");
@@ -106,7 +110,10 @@ export const updateKotItemStatus = (
   data?: { reason?: string },
 ) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status, ...(data ?? {}) });
 export const getKotAuditLog = (kotId: number) => api.get(`/kot/${kotId}/audit-log`);
-export const getKitchenQueue = () => api.get("/kot/kitchen-queue");
+// Kitchen staff are bound to their assigned kitchen server-side. An admin has none, so the KDS passes the
+// kitchen it picked (the backend only honours kitchen_id when the account has no assigned kitchen).
+export const getKitchenQueue = (kitchenId?: number | null) =>
+  kitchenId ? api.get("/kot/kitchen-queue", { params: { kitchen_id: kitchenId } }) : api.get("/kot/kitchen-queue");
 export const getKitchenCancellations = () => api.get("/kot/kitchen-queue/cancellations");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });

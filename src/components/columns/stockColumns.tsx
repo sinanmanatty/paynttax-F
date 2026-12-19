@@ -2,13 +2,9 @@ import type { StockRow } from "../../types/reportsPageType";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
 import type { Column } from "../Billing/NormalTable";
 import { quantityTotal } from "../../utils/quantityTotal";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney as formatAmount } from "../../utils/currency";
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 export const stockColumns: Column<StockRow>[] = [
   {
@@ -26,14 +22,14 @@ export const stockColumns: Column<StockRow>[] = [
   {
     key: "sellingPrice",
     label: "SELLING PRICE",
-    render: (row) => `INR ${formatAmount(row.sellingPrice)}`,
+    render: (row) => `${currencyCode()} ${formatAmount(row.sellingPrice)}`,
   },
   // Country-aware (GST % / VAT % / Tax %), resolved at render time.
   { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel.toUpperCase(); } },
   {
     key: "cost",
     label: "COST",
-    render: (row) => `INR ${formatAmount(row.cost)}`,
+    render: (row) => `${currencyCode()} ${formatAmount(row.cost)}`,
   },
 
   {
@@ -56,7 +52,7 @@ export const stockColumns: Column<StockRow>[] = [
   {
     key: "stockValue",
     label: "STOCK VALUE",
-    render: (row) => `INR ${formatAmount(row.stock * row.cost)}`,
-    renderTotal: (total) => `INR ${formatAmount(total)}`,
+    render: (row) => `${currencyCode()} ${formatAmount(row.stockValue)}`,
+    renderTotal: (total) => `${currencyCode()} ${formatAmount(total)}`,
   },
 ];

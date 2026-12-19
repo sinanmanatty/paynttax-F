@@ -1,8 +1,11 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
+import { KITCHEN_MODES, toKitchenMode } from "../../utils/kitchenMode";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
+import { getChequePosting, saveChequePosting, type ChequePostingModel } from "../../services/accounting/chequePostingService";
 import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
+import { currencyDecimals } from "../../utils/money";
 
 // Typed registry behind Settings > General Settings.
 //
@@ -74,6 +77,10 @@ export type SelectSetting = SettingBase & {
   kind: "select";
   adapter: SelectAdapter;
   options: { value: string; label: string }[];
+  // Option value -> permission needed to choose it. Without it the option is not offered, and a stored value
+  // that is not offered shows as `fallbackValue`.
+  optionPermissions?: Record<string, string>;
+  fallbackValue?: string;
   adminOnlyEdit: boolean;
 };
 
@@ -117,6 +124,19 @@ const negativeStockAdapter: ToggleAdapter = {
   },
 };
 
+// Existing persistence: GET/PUT /pos-settings (pos_settings.kitchen_mode, default "screen"). PUT is
+// administrator-only on the backend. Consumers: KOT creation (line status) and the POS Settle Bill check.
+const kitchenModeAdapter: SelectAdapter = {
+  load: async () => {
+    const res = await getPosSettings();
+    return toKitchenMode(res.data?.data?.kitchen_mode);
+  },
+  save: async (value) => {
+    const res = await updatePosSettings({ kitchen_mode: toKitchenMode(value) });
+    return toKitchenMode(res.data?.data?.kitchen_mode ?? value);
+  },
+};
+
 // Existing persistence: GET/PUT /inventory-settings/expiry-sale-policy (Admin.expiry_sale_policy, default
 // "warn"). Backend validates the value, restricts PUT to the administrator and audits the change.
 const expiryPolicyAdapter: SelectAdapter = {
@@ -137,10 +157,27 @@ const taxLockAdapter: SelectAdapter = {
   save: async (value) => String(getLockValue(await saveTaxSettings({ tax_locked_until: value || null }))),
 };
 
+// GET/PUT /accounting-settings/cheque-posting (Admin.cheque_lifecycle_model). Backend restricts PUT to the
+// administrator, refuses "standard" unless released, and refuses switching off with cheques pending.
+const chequePostingAdapter: SelectAdapter = {
+  load: async () => String((await getChequePosting()).data?.data?.cheque_lifecycle_model ?? "legacy"),
+  save: async (value) =>
+    String((await saveChequePosting(value as ChequePostingModel)).data?.data?.cheque_lifecycle_model ?? value),
+};
+
 const totalRoundingAdapter: SelectAdapter = {
   load: async () => String((await getTaxSettings())?.data?.data?.total_rounding ?? "none"),
   save: async (value) =>
-    String((await saveTaxSettings({ total_rounding: value as "none" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
+    String((await saveTaxSettings({ total_rounding: value as "none" | "0.005" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
+};
+
+const roundingModeAdapter: SelectAdapter = {
+  load: async () => String((await getTaxSettings())?.data?.data?.total_rounding_mode ?? "nearest"),
+  save: async (value) =>
+    String(
+      (await saveTaxSettings({ total_rounding_mode: value as "nearest" | "up" | "down" }))?.data?.data
+        ?.total_rounding_mode ?? value,
+    ),
 };
 
 import {
@@ -170,15 +207,38 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     group: "Tax",
     label: "Round off totals",
     description:
-      "Rounds Sales Invoice and Purchase totals to the nearest step. The difference is saved as Round Off. Existing documents are not changed; you can still edit Round Off by hand.",
+      "Rounds Sales Invoice and Purchase totals to this step. A difference under 1 posts to the Round Off ledgers. Existing documents are not changed; you can still edit Round Off by hand.",
     scope: "admin-policy",
     keywords: ["round", "rounding", "round off", "total", "nearest"],
     permission: "TAX_MASTER",
     adapter: totalRoundingAdapter,
+    // Read at render time: the company currency is not known when this file loads.
+    get options() {
+      return [
+        { value: "none", label: "No rounding" },
+        ...(currencyDecimals() === 3 ? [{ value: "0.005", label: "To 0.005" }] : []),
+        { value: "0.05", label: "To 0.05" },
+        { value: "1", label: "To 1" },
+      ];
+    },
+    adminOnlyEdit: true,
+  },
+  {
+    id: "total-rounding-mode",
+    kind: "select",
+    category: "accounting",
+    group: "Tax",
+    label: "Round off direction (sales)",
+    description:
+      "Which way sales bill totals are rounded when Round off totals is on. Purchases always use Nearest, to match the supplier's bill.",
+    scope: "admin-policy",
+    keywords: ["round", "rounding", "round off", "up", "down", "nearest"],
+    permission: "TAX_MASTER",
+    adapter: roundingModeAdapter,
     options: [
-      { value: "none", label: "No rounding" },
-      { value: "0.05", label: "Nearest 0.05" },
-      { value: "1", label: "Nearest 1" },
+      { value: "nearest", label: "Nearest" },
+      { value: "up", label: "Always up" },
+      { value: "down", label: "Always down" },
     ],
     adminOnlyEdit: true,
   },
@@ -194,6 +254,24 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     keywords: ["tax", "lock", "period", "close", "filing", "return"],
     permission: "TAX_MASTER",
     adapter: taxLockAdapter,
+    adminOnlyEdit: true,
+  },
+  {
+    id: "cheque-posting",
+    kind: "select",
+    category: "accounting",
+    group: "Banking",
+    label: "Cheque / PDC posting",
+    description:
+      "With clearing, a cheque sits in Cheques in Hand or Cheques Issued and reaches the bank only when marked cleared, never before its date. Applies to new entries.",
+    scope: "admin-policy",
+    keywords: ["cheque", "pdc", "post dated", "clearing", "bank"],
+    permission: "TAX_MASTER",
+    adapter: chequePostingAdapter,
+    options: [
+      { value: "legacy", label: "Post to bank immediately" },
+      { value: "standard", label: "Post to bank on clearance" },
+    ],
     adminOnlyEdit: true,
   },
   // ---------------------------------------------------------------- General
@@ -364,6 +442,27 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     linkLabel: "Configure",
   },
   {
+    id: "kitchen-mode",
+    kind: "select",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Kitchen mode",
+    description:
+      "How the kitchen works. With a kitchen screen, the kitchen taps Ready and the cashier is warned before billing " +
+      "lines not yet ready. With a KOT printer only, or counter only, there is nothing to tap, so billing never waits " +
+      "on the kitchen (counter only also needs no kitchen stations on items). Applies to KOTs created after the change.",
+    scope: "admin-policy",
+    keywords: ["kitchen", "kds", "kot", "screen", "printer", "counter", "waiter", "ready", "settle"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: kitchenModeAdapter,
+    options: KITCHEN_MODES,
+    // "Kitchen screen" is a licence the super admin gives a company (KDS_SCREEN).
+    optionPermissions: { screen: "KDS_SCREEN" },
+    fallbackValue: "printer",
+    adminOnlyEdit: true,
+  },
+  {
     id: "kds-settings",
     kind: "link",
     category: "pos",
@@ -372,7 +471,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     description: "Order timer thresholds are set on the Kitchen Display screen.",
     scope: "tenant",
     keywords: ["kds", "kitchen", "display", "timer", "caution", "critical"],
-    permission: "KOT",
+    permission: "KDS_SCREEN",
     requiresCategory: ["RESTAURANT", "CAFE"],
     to: "/kds",
     linkLabel: "Open KDS",

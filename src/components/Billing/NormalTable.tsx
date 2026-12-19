@@ -27,6 +27,7 @@ import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 import { useLanguage } from "../../i18n";
 import TouchButton from "../common/TouchButton";
 import { computeColumnTotals } from "../../utils/tableTotals";
+import { numberLocale } from "../../utils/currency";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -140,7 +141,7 @@ export default function NormalTable<T extends object>({
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [openRow, setOpenRow] = useState<string | number | null>(null);
   const [activeTab, setActiveTab] = useState<"info" | "details">("info");
 
   const safeData = data ?? [];
@@ -240,6 +241,7 @@ export default function NormalTable<T extends object>({
   // and the mobile card's action row -- same buttons, same handlers, only
   // the wrapping cell's layout differs.
   const renderRowActions = (row: T, i: number) => {
+    const rowKey = getRowKey(row, i);
     const editLockRow = row as T & {
       canEdit?: boolean;
       isEditLocked?: boolean;
@@ -327,8 +329,8 @@ export default function NormalTable<T extends object>({
             onClick={() => {
               onActionClick?.("view", row);
               if (expandable) {
-                const isOpen = openRow === i;
-                setOpenRow(isOpen ? null : i);
+                const isOpen = openRow === rowKey;
+                setOpenRow(isOpen ? null : rowKey);
                 setActiveTab("details");
                 if (!isOpen) onRowExpand?.(row, i);
               }
@@ -482,8 +484,8 @@ export default function NormalTable<T extends object>({
           <button
             type="button"
             onClick={() => {
-              const isOpen = openRow === i;
-              setOpenRow(isOpen ? null : i);
+              const isOpen = openRow === rowKey;
+              setOpenRow(isOpen ? null : rowKey);
 
               if (!isOpen) {
                 setActiveTab("info");
@@ -492,7 +494,7 @@ export default function NormalTable<T extends object>({
             }}
             className="inline-flex min-h-11 min-w-11 items-center justify-center xl:min-h-0 xl:min-w-0"
           >
-            {openRow === i ? (
+            {openRow === rowKey ? (
               <ChevronUp className="icon" />
             ) : (
               <ChevronDown className="icon" />
@@ -632,7 +634,7 @@ export default function NormalTable<T extends object>({
                       <td key={key} className={`td ${alignClass(col.align)}`}>
                         {col.renderTotal
                           ? col.renderTotal(Number(totals[key] ?? 0), safeData)
-                          : totals[key]?.toLocaleString()}
+                          : totals[key]?.toLocaleString(numberLocale())}
                       </td>
                     );
                   }
@@ -651,12 +653,13 @@ export default function NormalTable<T extends object>({
                 const isSummaryRow = Boolean(
                   (row as { isSummary?: boolean }).isSummary,
                 );
+                const rowKey = getRowKey(row, i);
                 const cellClass = isSummaryRow
                   ? "px-3 py-3 text-xs align-middle md:text-sm xl:text-xs"
                   : "td md:text-sm xl:text-xs";
 
                 return (
-                  <React.Fragment key={getRowKey(row, i)}>
+                  <React.Fragment key={rowKey}>
                     <tr
                       className={`${isSummaryRow ? "border-b border-gray-200 bg-white" : "border-b border-gray-300 hover:bg-gray-50"} print:break-inside-avoid`}
                     >
@@ -666,26 +669,26 @@ export default function NormalTable<T extends object>({
                             <button
                               type="button"
                               onClick={() => {
-                                const isOpen = openRow === i;
-                                setOpenRow(isOpen ? null : i);
+                                const isOpen = openRow === rowKey;
+                                setOpenRow(isOpen ? null : rowKey);
 
                                 if (!isOpen) {
                                   setActiveTab("info");
                                 }
                               }}
                               title={
-                                openRow === i
+                                openRow === rowKey
                                   ? t("Hide details")
                                   : t("Show details")
                               }
                               aria-label={
-                                openRow === i
+                                openRow === rowKey
                                   ? t("Hide details")
                                   : t("Show details")
                               }
                               className="inline-flex h-7 w-7 items-center justify-center rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
                             >
-                              {openRow === i ? (
+                              {openRow === rowKey ? (
                                 <ChevronUp className="icon" />
                               ) : (
                                 <ChevronDown className="icon" />
@@ -715,7 +718,7 @@ export default function NormalTable<T extends object>({
                       )}
                     </tr>
 
-                    {expandable && openRow === i && (
+                    {expandable && openRow === rowKey && (
                       <tr className="border-b border-gray-300 bg-white">
                         <td
                           colSpan={
@@ -723,7 +726,7 @@ export default function NormalTable<T extends object>({
                             (showActions ? 1 : 0) +
                             (showExpandColumn ? 1 : 0)
                           }
-                          className="px-4 py-3"
+                          className="max-w-0 px-4 py-3"
                         >
                           {renderExpanded ? renderExpanded(row) : null}
                           {!renderExpanded &&
@@ -778,6 +781,33 @@ export default function NormalTable<T extends object>({
                   ) : (
                     <TableEmptyIllustration message={emptyMessage} />
                   )}
+                </td>
+              </tr>
+            )}
+
+            {showTotal && totalKeys && !(loading && safeData.length === 0) && (
+              <tr className={`rounded-xl border border-slate-300 bg-slate-100 p-3 shadow-sm ${cardsBelowDesktop ? "col-span-full" : "block w-full"}`}>
+                <td className="block w-full">
+                  <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                    {t("TOTAL")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {columns
+                      .filter((col) => totalKeys.includes(col.key as any))
+                      .map((col) => {
+                        const key = col.key as string;
+                        return (
+                          <div key={`mobile-total-${key}`} className="min-w-0">
+                            <p className="text-[11px] font-medium text-slate-500">{t(col.label)}</p>
+                            <div className="text-sm font-semibold text-slate-900">
+                              {col.renderTotal
+                                ? col.renderTotal(Number(totals[key] ?? 0), safeData)
+                                : totals[key]?.toLocaleString(numberLocale())}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
                 </td>
               </tr>
             )}
@@ -870,7 +900,7 @@ export default function NormalTable<T extends object>({
                       </td>
                     )}
 
-                    {expandable && openRow === i && (
+                    {expandable && openRow === getRowKey(row, i) && (
                       <td className="block w-full min-w-0 border-t border-blue-100 bg-blue-50/30 p-3 sm:p-4">
                         {renderExpanded ? renderExpanded(row) : null}
                         {!renderExpanded &&
@@ -893,8 +923,9 @@ export default function NormalTable<T extends object>({
               paginatedData.map((row, i) => {
                 const isSummaryRow = Boolean((row as any).isSummary);
 
+                const rowKey = getRowKey(row, i);
                 return (
-                  <React.Fragment key={`${getRowKey(row, i)}-mobile`}>
+                  <React.Fragment key={`${rowKey}-mobile`}>
                     <tr
                       className={`w-full min-w-0 rounded-lg border border-gray-200 bg-white p-3 shadow-sm ${cardsBelowDesktop ? "grid grid-cols-1 gap-x-5 min-[360px]:grid-cols-2 lg:grid-cols-3" : "flex flex-col"}`}
                     >
@@ -909,23 +940,23 @@ export default function NormalTable<T extends object>({
                             <button
                               type="button"
                               onClick={() => {
-                                const isOpen = openRow === i;
-                                setOpenRow(isOpen ? null : i);
+                                const isOpen = openRow === rowKey;
+                                setOpenRow(isOpen ? null : rowKey);
                                 if (!isOpen) setActiveTab("info");
                               }}
                               title={
-                                openRow === i
+                                openRow === rowKey
                                   ? t("Hide details")
                                   : t("Show details")
                               }
                               aria-label={
-                                openRow === i
+                                openRow === rowKey
                                   ? t("Hide details")
                                   : t("Show details")
                               }
                               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
                             >
-                              {openRow === i ? (
+                              {openRow === rowKey ? (
                                 <ChevronUp className="icon" />
                               ) : (
                                 <ChevronDown className="icon" />
@@ -956,7 +987,7 @@ export default function NormalTable<T extends object>({
                       )}
                     </tr>
 
-                    {expandable && openRow === i && (
+                    {expandable && openRow === rowKey && (
                       <tr className="w-full min-w-0">
                         <td className="-mt-3 block w-full min-w-0 rounded-b-lg border border-t-0 border-gray-200 bg-white p-3">
                           {renderExpanded ? renderExpanded(row) : null}
@@ -980,7 +1011,7 @@ export default function NormalTable<T extends object>({
       </div>
 
       {pagination && (
-        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-gray-300 bg-white px-2 py-2 pr-20 text-xs text-gray-600 sm:gap-2 sm:px-3 sm:pr-20 print:hidden">
+        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-gray-300 bg-white px-2 py-2 pr-24 text-xs text-gray-600 sm:gap-2 sm:px-3 sm:pr-24 print:hidden">
           <span>{t("Items")}</span>
 
           <select

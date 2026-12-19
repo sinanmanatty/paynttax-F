@@ -21,6 +21,8 @@ import {
   eligibleSettlementBanks,
   settlementBankId,
 } from "../../Accounting/voucherSettlement";
+import { currencyMark, currencySign } from "../../../utils/currency";
+import { currencyDecimals } from "../../../utils/money";
 
 type Props = {
   type: "customer" | "supplier";
@@ -63,6 +65,8 @@ export default function LedgerForm({
   // eligible bank, or the only eligible one). Never written back to the
   // company's bank master.
   const [selectedBankId, setSelectedBankId] = useState<number | null>(null);
+  const [multiMode, setMultiMode] = useState(false);
+  const [allocations, setAllocations] = useState<Record<number, string>>({});
 
   const initialPaymentDate = (() => {
     const raw = data?.payment_date || data?.date;
@@ -216,10 +220,33 @@ export default function LedgerForm({
         : settlementBankId(defaultSettlementBank(banks)))
     : null;
 
+  const partyTotalDue = Number(data?.balance || 0);
+
   const remainingBalance =
     selectedDocument
       ? selectedDocument.remaining_balance
-      : data?.balance || 0;
+      : partyTotalDue;
+
+  const selectedAllocList = documents.filter((doc: any) => doc.id in allocations);
+  const multiTotalDue = selectedAllocList.reduce(
+    (sum: number, doc: any) => sum + Number(doc.remaining_balance || 0),
+    0,
+  );
+  const multiTotalAmount = selectedAllocList.reduce(
+    (sum: number, doc: any) => sum + (parseFloat(allocations[doc.id] || "0") || 0),
+    0,
+  );
+
+  const openDocumentsTotal = documents.reduce(
+    (sum: number, doc: any) => sum + Number(doc.remaining_balance || 0),
+    0,
+  );
+  // TOTAL DUE is the net ledger balance; advances, notes or opening balance can
+  // make it differ from what is still open bill by bill.
+  const showOpenDocumentsTotal =
+    !loading &&
+    documents.length > 0 &&
+    Math.abs(openDocumentsTotal - partyTotalDue) >= 10 ** -currencyDecimals() / 2;
 
   const documentLabel = isCustomer
     ? "INVOICE"
@@ -228,6 +255,68 @@ export default function LedgerForm({
   const documentNoKey = isCustomer
     ? "invoice_no"
     : "purchase_no";
+
+  const multiValidationError: string | null = (() => {
+    if (!multiMode) return null;
+    if (selectedAllocList.length === 0) {
+      return `Select at least one ${documentLabel.toLowerCase()}`;
+    }
+    for (const doc of selectedAllocList as any[]) {
+      const val = parseFloat(allocations[doc.id] || "0");
+      if (!(val > 0)) {
+        return `Enter a valid amount for ${doc[documentNoKey]}`;
+      }
+      if (val > Number(doc.remaining_balance || 0)) {
+        return `Amount for ${doc[documentNoKey]} exceeds due of ${currencySign()}${Number(doc.remaining_balance || 0).toFixed(currencyDecimals())}`;
+      }
+    }
+    if (formData.paymentType === "Cheque" && selectedAllocList.length > 1) {
+      return `Single cheque cannot be split across multiple ${isCustomer ? "invoices" : "bills"}; use Cash, Bank Transfer, or Online`;
+    }
+    return null;
+  })();
+
+  const toggleMultiMode = () => {
+    setError(null);
+    if (!multiMode) {
+      if (selectedDocument) {
+        const initAmt =
+          formData.amount && parseFloat(formData.amount) > 0
+            ? formData.amount
+            : String(selectedDocument.remaining_balance);
+        setAllocations({ [selectedDocument.id]: initAmt });
+      } else {
+        setAllocations({});
+      }
+      setMultiMode(true);
+    } else {
+      setMultiMode(false);
+      setAllocations({});
+      setFormData((prev) => ({
+        ...prev,
+        selectedDocument: null,
+        amount: "",
+      }));
+    }
+  };
+
+  const toggleDocAllocation = (doc: any) => {
+    setError(null);
+    setAllocations((prev) => {
+      if (doc.id in prev) {
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      }
+      return { ...prev, [doc.id]: String(doc.remaining_balance) };
+    });
+  };
+
+  const updateDocAllocation = (docId: number, value: string) => {
+    if (value.startsWith("-")) return;
+    setError(null);
+    setAllocations((prev) => ({ ...prev, [docId]: value }));
+  };
 
   // ════════════════════════════════════════════════════════════════════════════
   // HANDLERS
@@ -302,6 +391,7 @@ export default function LedgerForm({
       }));
       setError(null);
     } else if (name === "amount") {
+      if (value.startsWith("-")) return;
       setFormData((prev) => ({
         ...prev,
         amount: value,
@@ -327,28 +417,33 @@ export default function LedgerForm({
       return false;
     }
 
-    if (
-      !formData.amount ||
-      parseFloat(formData.amount) <= 0
-    ) {
-      setError(
-        "Please enter a valid amount"
-      );
-      return false;
-    }
+    if (multiMode) {
+      if (multiValidationError) {
+        setError(multiValidationError);
+        return false;
+      }
+    } else {
+      if (
+        !formData.amount ||
+        parseFloat(formData.amount) <= 0
+      ) {
+        setError(
+          "Please enter a valid amount"
+        );
+        return false;
+      }
 
-    const amount = parseFloat(
-      formData.amount
-    );
-    if (
-      amount > remainingBalance
-    ) {
-      setError(
-        `Amount cannot exceed remaining balance of ₹${remainingBalance.toFixed(
-          2
-        )}`
+      const amount = parseFloat(
+        formData.amount
       );
-      return false;
+      if (
+        amount > remainingBalance
+      ) {
+        setError(
+          `Amount cannot exceed remaining balance of ${currencySign()}${remainingBalance.toFixed(currencyDecimals())}`
+        );
+        return false;
+      }
     }
 
     if (isBankPaymentType && resolvedBankId == null) {
@@ -402,10 +497,85 @@ export default function LedgerForm({
     setError(null);
 
     try {
+      const isCheque = formData.paymentType === "Cheque";
+
+      if (multiMode) {
+        const createdNos: string[] = [];
+        for (let idx = 0; idx < selectedAllocList.length; idx++) {
+          const doc: any = selectedAllocList[idx];
+          const docAmt = parseFloat(allocations[doc.id]);
+          try {
+            if (isCustomer) {
+              const payload: ReceiptCreate = {
+                customer_id: data.id,
+                invoice_id: doc.id,
+                bank_id: resolvedBankId,
+                amount: docAmt,
+                payment_type: formData.paymentType,
+                remarks: formData.remarks || undefined,
+                payment_date: formData.paymentDate || undefined,
+                cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
+                cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
+                pdc_cheque: isCheque ? formData.pdcCheque : false,
+              };
+              const res = await createReceipt({ ...payload, idempotency_key: keyFor({ ...payload, seq: idx }) });
+              if (!res.data.success) {
+                throw new Error(res.data.detail || "Failed to create receipt");
+              }
+              if (res.data.data?.receipt_no) createdNos.push(String(res.data.data.receipt_no));
+            } else {
+              const payload: PaymentCreate = {
+                supplier_id: data.id,
+                bill_id: doc.id,
+                bank_id: resolvedBankId,
+                amount: docAmt,
+                payment_type: formData.paymentType,
+                remarks: formData.remarks || undefined,
+                payment_date: formData.paymentDate || undefined,
+                cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
+                cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
+                pdc_cheque: isCheque ? formData.pdcCheque : false,
+              };
+              const res = await createPayment({ ...payload, idempotency_key: keyFor({ ...payload, seq: idx }) });
+              if (!res.data.success) {
+                throw new Error(res.data.detail || "Failed to create payment");
+              }
+              if (res.data.data?.payment_no) createdNos.push(String(res.data.data.payment_no));
+            }
+          } catch (itemErr: any) {
+            const detail = itemErr?.response?.data?.detail || itemErr?.message || "Failed";
+            const prefix = createdNos.length > 0 ? `Created ${createdNos.join(", ")}; failed on ${doc[documentNoKey]}: ` : `${doc[documentNoKey]}: `;
+            setError(prefix + detail);
+            if (createdNos.length > 0) {
+              fetchDocuments();
+              onSuccess?.();
+            }
+            return;
+          }
+        }
+        attempt.current = { sig: "", key: "" };
+        setSavedDocNo(createdNos.join(", "));
+        setSuccess(true);
+        setSelectedBankId(null);
+        setAllocations({});
+        setMultiMode(false);
+        setFormData({
+          paymentDate: todayLocalDate(),
+          selectedDocument: null,
+          amount: "",
+          paymentType: "Cash",
+          remarks: "",
+          chequeNumber: "",
+          chequeDate: "",
+          pdcCheque: false,
+        });
+        fetchDocuments();
+        return;
+      }
+
       const amount = parseFloat(
         formData.amount
       );
-      const isCheque = formData.paymentType === "Cheque";
 
       if (isCustomer) {
         const payload: ReceiptCreate = {
@@ -543,19 +713,36 @@ export default function LedgerForm({
             TOTAL DUE
           </label>
           <input
-            value={`₹ ${remainingBalance.toFixed(
-              2
-            )}`}
+            value={`${currencyMark()} ${partyTotalDue.toFixed(currencyDecimals())}`}
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
           />
+          {showOpenDocumentsTotal && (
+            <p className="mt-1 text-xs text-amber-700">
+              Open {isCustomer ? "invoices" : "bills"}: {currencyMark()} {openDocumentsTotal.toFixed(currencyDecimals())}.
+              Total due is the net ledger balance.
+            </p>
+          )}
         </div>
 
         {/* INVOICE/BILL SELECT */}
-        <div>
-          <label className="text-xs font-medium">
-            SELECT {documentLabel} NO
-          </label>
+        <div className={multiMode ? "col-span-2" : ""}>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="text-xs font-medium">
+              {multiMode ? `SELECT ${documentLabel}S` : `SELECT ${documentLabel} NO`}
+            </label>
+            {documents.length > 1 && (
+              <button
+                type="button"
+                onClick={toggleMultiMode}
+                className="text-xs font-medium text-[#0146AD] hover:underline"
+              >
+                {multiMode
+                  ? `Single ${documentLabel.toLowerCase()}`
+                  : `+ Multiple ${documentLabel.toLowerCase()}s`}
+              </button>
+            )}
+          </div>
           {loading ? (
             <div className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-500 bg-gray-50">
               Loading...
@@ -566,6 +753,81 @@ export default function LedgerForm({
               {isCustomer
                 ? "invoices"
                 : "bills"}
+            </div>
+          ) : multiMode ? (
+            <div className="max-h-52 overflow-y-auto border border-gray-300 rounded-md bg-white">
+              <table className="w-full border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="w-8 border-b border-gray-200 px-2 py-1.5 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select all ${documentLabel.toLowerCase()}s`}
+                        checked={documents.length > 0 && selectedAllocList.length === documents.length}
+                        onChange={(e) => {
+                          setError(null);
+                          if (e.target.checked) {
+                            const all: Record<number, string> = {};
+                            documents.forEach((d: any) => {
+                              all[d.id] = allocations[d.id] || String(d.remaining_balance);
+                            });
+                            setAllocations(all);
+                          } else {
+                            setAllocations({});
+                          }
+                        }}
+                      />
+                    </th>
+                    <th className="border-b border-gray-200 px-2 py-1.5 text-left">{documentLabel} NO</th>
+                    <th className="border-b border-gray-200 px-2 py-1.5 text-right">DUE</th>
+                    <th className="w-28 border-b border-gray-200 px-2 py-1.5 text-right">PAY AMOUNT</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {documents.map((doc: any) => {
+                    const checked = doc.id in allocations;
+                    const rawVal = allocations[doc.id] ?? "";
+                    const numVal = parseFloat(rawVal || "0");
+                    const rowInvalid = checked && (!(numVal > 0) || numVal > Number(doc.remaining_balance || 0));
+                    return (
+                      <tr key={doc.id} className={checked ? "bg-blue-50/40" : ""}>
+                        <td className="border-b border-gray-100 px-2 py-1.5 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label={doc[documentNoKey]}
+                            checked={checked}
+                            onChange={() => toggleDocAllocation(doc)}
+                          />
+                        </td>
+                        <td className="border-b border-gray-100 px-2 py-1.5 font-medium text-[#102c57]">
+                          {doc[documentNoKey]}
+                        </td>
+                        <td className="border-b border-gray-100 px-2 py-1.5 text-right text-slate-600">
+                          {currencyMark()} {Number(doc.remaining_balance || 0).toFixed(currencyDecimals())}
+                        </td>
+                        <td className="border-b border-gray-100 px-2 py-1 text-right">
+                          {checked ? (
+                            <input
+                              type="number"
+                              min="0"
+                              max={doc.remaining_balance}
+                              step="any"
+                              aria-label={`Amount for ${doc[documentNoKey]}`}
+                              value={rawVal}
+                              onChange={(e) => updateDocAllocation(doc.id, e.target.value)}
+                              className={`w-24 rounded border px-2 py-1 text-right text-xs ${
+                                rowInvalid ? "border-red-400 bg-red-50" : "border-gray-300"
+                              }`}
+                            />
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <Select
@@ -585,10 +847,8 @@ export default function LedgerForm({
                   key={doc.id}
                   value={doc.id}
                 >
-                  {doc[documentNoKey]} - ₹
-                  {doc.remaining_balance.toFixed(
-                    2
-                  )}
+                  {doc[documentNoKey]} - {currencyMark()}
+                  {doc.remaining_balance.toFixed(currencyDecimals())}
                 </option>
               ))}
             </Select>
@@ -598,15 +858,15 @@ export default function LedgerForm({
         {/* INVOICE/BILL DUE */}
         <div>
           <label className="text-xs font-medium">
-            {documentLabel} DUE
+            {multiMode ? `SELECTED ${documentLabel}S DUE` : `${documentLabel} DUE`}
           </label>
           <input
             value={
-              selectedDocument
-                ? `₹ ${selectedDocument.remaining_balance.toFixed(
-                    2
-                  )}`
-                : "₹ 0.00"
+              multiMode
+                ? `${currencyMark()} ${multiTotalDue.toFixed(currencyDecimals())}`
+                : selectedDocument
+                  ? `${currencyMark()} ${selectedDocument.remaining_balance.toFixed(currencyDecimals())}`
+                  : `${currencyMark()} ${(0).toFixed(currencyDecimals())}`
             }
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
@@ -630,17 +890,38 @@ export default function LedgerForm({
         {/* AMOUNT */}
         <div>
           <label className="text-xs font-medium">
-            AMOUNT
+            {multiMode ? "TOTAL PAYING" : "AMOUNT"}
           </label>
-          <input
-            type="number"
-            name="amount"
-            placeholder="0.00"
-            value={formData.amount}
-            onChange={handleInputChange}
-            max={remainingBalance}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-          />
+          {multiMode ? (
+            <>
+              <input
+                value={`${currencyMark()} ${multiTotalAmount.toFixed(currencyDecimals())}`}
+                disabled
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100 font-semibold"
+              />
+              {multiValidationError && (
+                <p className="mt-1 text-xs text-red-600">{multiValidationError}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <input
+                type="number"
+                name="amount"
+                placeholder={(0).toFixed(currencyDecimals())}
+                min="0"
+                value={formData.amount}
+                onChange={handleInputChange}
+                max={remainingBalance}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              />
+              {parseFloat(formData.amount) > remainingBalance && (
+                <p className="mt-1 text-xs text-red-600">
+                  Exceeds due of {currencyMark()} {remainingBalance.toFixed(currencyDecimals())}
+                </p>
+              )}
+            </>
+          )}
         </div>
 
         {/* PAYMENT TYPE */}
@@ -789,8 +1070,9 @@ export default function LedgerForm({
           submitting ||
           loading ||
           !data?.id ||
-          !(parsedAmount > 0) ||
-          parsedAmount > remainingBalance;
+          (multiMode
+            ? multiValidationError !== null
+            : !(parsedAmount > 0) || parsedAmount > remainingBalance);
         return (
           <div className="flex justify-center">
             <button

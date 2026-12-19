@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPayableItems, isKnownOutOfStock, posLineTaxId, posStockFor } from "./posCheckoutGuards";
+import { getPaymentBlock, hasPayableItems, isKnownOutOfStock, posLineTaxId, posStockFor } from "./posCheckoutGuards";
 
 describe("hasPayableItems", () => {
   it("is false for an empty or missing cart", () => {
@@ -49,5 +49,36 @@ describe("POS stock lookup", () => {
     expect(isKnownOutOfStock(-2)).toBe(true);
     expect(isKnownOutOfStock(1)).toBe(false);
     expect(isKnownOutOfStock(undefined)).toBe(true);
+  });
+});
+
+describe("getPaymentBlock", () => {
+  const line = { qty: 1, name: "Rice" };
+  it("asks for an employee first and opens the picker", () => {
+    expect(getPaymentBlock([line], false)).toEqual({ message: "Please select an employee", openEmployee: true });
+    expect(getPaymentBlock([], false)?.openEmployee).toBe(true);
+  });
+  it("blocks an empty or zero-quantity cart", () => {
+    expect(getPaymentBlock([], true)).toEqual({ message: "Add at least one item before payment." });
+    expect(getPaymentBlock([{ qty: 0 }], true)?.message).toBe("Add at least one item before payment.");
+  });
+  it("allows a normal cart", () => {
+    expect(getPaymentBlock([line], true)).toBeNull();
+  });
+  it("blocks a serial line with no units chosen", () => {
+    const r = getPaymentBlock([{ qty: 1, name: "Phone", tracking_mode: "imei" }], true);
+    expect(r).toEqual({ message: "Phone: select the exact unit(s) before checkout." });
+  });
+  it("blocks a serial line whose unit count differs from qty", () => {
+    expect(getPaymentBlock([{ qty: 2, product_name: "Laptop", tracking_mode: "serial", unit_ids: [1] }], true)?.message)
+      .toBe("Laptop: select the exact unit(s) before checkout.");
+    expect(getPaymentBlock([{ qty: 1, tracking_mode: "serial", unit_ids: [] }], true)?.message)
+      .toBe("Item: select the exact unit(s) before checkout.");
+  });
+  it("allows a serial line with matching units", () => {
+    expect(getPaymentBlock([{ qty: 2, tracking_mode: "serial", unit_ids: [1, 2] }], true)).toBeNull();
+  });
+  it("ignores unit ids on quantity-tracked lines", () => {
+    expect(getPaymentBlock([{ qty: 3, tracking_mode: "quantity" }], true)).toBeNull();
   });
 });

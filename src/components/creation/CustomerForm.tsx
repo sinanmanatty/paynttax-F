@@ -7,6 +7,7 @@ import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
 import { validateTaxId, normalizeTaxId } from "../../utils/taxIdValidation";
 import { verifyCustomerTaxId } from "../../services/creations/customerService";
+import { getPriceLists } from "../../services/inventory/uomV3Service";
 import { taxRegistrationLabel, taxRegistrationPlaceholder, stateLabel } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
 import { tenantToday } from "../../utils/timezoneFormat";
@@ -61,6 +62,7 @@ const emptyForm = (isSupplierForm: boolean) => ({
   opening_balance_date: tenantToday(),
   phone_number: "",
   pricelist: "",
+  price_list_id: "",
   sub_ledger: false,
   address: "",
   local_address: "",
@@ -89,6 +91,7 @@ export default function CustomerForm({
 }: CustomerFormProps) {
   const isSupplierForm = formType === "supplier";
   const [activeTab, setActiveTab] = useState<"address" | "additional">("address");
+  const [priceLists, setPriceLists] = useState<Array<{ id: number; name: string; list_type?: string; is_default?: boolean; is_active?: boolean }>>([]);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [pendingInvoices, setPendingInvoices] = useState<PendingInvoiceRow[]>([
     makeInvoiceRow(),
@@ -155,6 +158,17 @@ export default function CustomerForm({
     }));
 
   useEffect(() => {
+    let alive = true;
+    getPriceLists()
+      .then((res) => {
+        const rows = res?.data?.data ?? res?.data ?? [];
+        if (alive && Array.isArray(rows)) setPriceLists(rows);
+      })
+      .catch(() => { if (alive) setPriceLists([]); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
     setFormData?.({
       ...formData,
       opening_pending_invoices: formData.maintain_billwise ? pendingInvoices : [],
@@ -162,10 +176,32 @@ export default function CustomerForm({
   }, [formData, pendingInvoices, setFormData]);
 
   useEffect(() => {
+    let alive = true;
+    getPriceLists()
+      .then((res) => {
+        const rows = res?.data?.data ?? res?.data ?? [];
+        if (alive && Array.isArray(rows)) setPriceLists(rows);
+      })
+      .catch(() => { if (alive) setPriceLists([]); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
     if (formData.maintain_billwise) return;
     setInvoiceModalOpen(false);
     setPendingInvoices([makeInvoiceRow()]);
   }, [formData.maintain_billwise]);
+
+  useEffect(() => {
+    let alive = true;
+    getPriceLists()
+      .then((res) => {
+        const rows = res?.data?.data ?? res?.data ?? [];
+        if (alive && Array.isArray(rows)) setPriceLists(rows);
+      })
+      .catch(() => { if (alive) setPriceLists([]); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
@@ -189,6 +225,7 @@ export default function CustomerForm({
         phone_number:
           initialData.phone_number ?? initialData.phone ?? initialData.mobile ?? "",
         pricelist: initialData.pricelist ?? "",
+        price_list_id: initialData.price_list_id ? String(initialData.price_list_id) : "",
         sub_ledger: initialData.sub_ledger ?? false,
         address: initialData.address ?? "",
         local_address: initialData.local_address ?? "",
@@ -395,19 +432,26 @@ export default function CustomerForm({
       </div>
 
       <div className={fieldGap}>
-        {!isSupplierForm && (
-          <div>
-            <label className={labelClass}>Pricelist</label>
-            <Select
-              className={inputClass}
-              name="pricelist"
-              value={formData.pricelist}
-              onChange={handleChange}
-            >
-              <option>Select Pricelist</option>
-            </Select>
-          </div>
-        )}
+        <div>
+          <label className={labelClass}>{isSupplierForm ? "Purchase Price List" : "Price List"}</label>
+          <Select
+            className={inputClass}
+            aria-label={isSupplierForm ? "Purchase price list" : "Price list"}
+            name="price_list_id"
+            value={formData.price_list_id}
+            onChange={handleChange}
+          >
+            <option value="">Default prices</option>
+            {priceLists
+              .filter((pl) => (pl.list_type || "sales") === (isSupplierForm ? "purchase" : "sales"))
+              .filter((pl) => pl.is_active !== false || String(pl.id) === String(formData.price_list_id))
+              .map((pl) => (
+                <option key={pl.id} value={String(pl.id)}>
+                  {pl.name}{pl.is_default ? " (default)" : ""}{pl.is_active === false ? " (inactive)" : ""}
+                </option>
+              ))}
+          </Select>
+        </div>
 
         <label className={checkboxLabelClass}>
           <input

@@ -13,7 +13,7 @@ import { posOrdersPath } from "./laundryOrderActions";
 async function reprintToken(id: number) {
   try {
     const payload = await laundryApi.printPayload(id, "receipt");
-    const ok = await printTokenSlip(payload, "browser", true);
+    const ok = await printTokenSlip(payload, true);
     await laundryApi.printEvent(id, { kind: payload?.token_mode === "single" ? "tags" : "slip", result: ok ? "browser" : "failed", reprint: true });
     if (!ok) toast.error("Printing failed.");
   } catch (error) {

@@ -42,7 +42,7 @@ export function usePosListPrices(cartRef: RefObject<CartLine[]>, setCart: (next:
   const priceProduct = useCallback((productId: number) => {
     if (!enabled || !productId || current.current.readOnly) return;
     const { run, customerId } = current.current;
-    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId })
+    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId, convert_tax: true })
       .then((res) => {
         const found = run === current.current.run ? listPriceFrom(res.data?.data, "exclusive") : null;
         const fits = (item: CartLine) => Number(item.id) === productId && isAutoPriced(item);

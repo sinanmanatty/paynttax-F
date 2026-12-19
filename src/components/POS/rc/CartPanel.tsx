@@ -1,5 +1,5 @@
-import { Fragment, useMemo } from "react";
-import { Minus, Plus, Trash2, User } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
@@ -11,6 +11,7 @@ import type { LoadStatus } from "../../../utils/loadStatus";
 import PosSalesUnitSelector from "./PosSalesUnitSelector";
 // @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
 import PosBatchAllocator from "./PosBatchAllocator";
+import { currencySign, formatMoney } from "../../../utils/currency";
 
 type Props = {
   cart: CartLine[];
@@ -32,6 +33,8 @@ type Props = {
   billQtyByKotItem?: Record<number, string>;
   onBillQtyChange?: (kotItemId: number, qty: string) => void;
   onRemoveLine: (lineKey: string) => void;
+  /** Kitchen note for one unsent item ("Cold"). Omit to hide the note control. */
+  onLineNoteChange?: (lineKey: string, note: string) => void;
   discountAmount: number;
   onDiscountClick: () => void;
   // Split-tender toggle now lives here (same row as Total, 2026-09-03) --
@@ -40,6 +43,8 @@ type Props = {
   // amount rows.
   splitMode: boolean;
   onToggleSplit: () => void;
+  // The Total and Split live in the payment footer instead (ActionControls): leave this row out.
+  totalInFooter?: boolean;
   // Customer picker (2026-09-03) -- previously only settable via the New
   // Order modal at order start, with no visible/changeable trace on the
   // cart itself afterward. orderMeta.customerId/customerName already
@@ -111,10 +116,12 @@ export default function CartPanel({
   billQtyByKotItem,
   onBillQtyChange,
   onRemoveLine,
+  onLineNoteChange,
   discountAmount,
   onDiscountClick,
   splitMode,
   onToggleSplit,
+  totalInFooter = false,
   customerName,
   onCustomerClick,
   itemStatusById,
@@ -149,6 +156,9 @@ export default function CartPanel({
     [v2Charges],
   );
   // Invoice discount is allocated to the lines before tax (shared rule).
+  // With the Total in the footer, the Subtotal / Discount / Charges / Tax breakdown sits under an arrow, closed until opened.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const showDetails = !totalInFooter || detailsOpen;
   const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
   const totals = useMemo(() => {
     if (chargeLines.length === 0) return productTotals;
@@ -162,7 +172,7 @@ export default function CartPanel({
   }, [productTotals, chargeLines]);
 
   return (
-    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[400px] xl:w-[480px] 2xl:w-[640px]">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[440px] xl:w-[560px] 2xl:w-[760px]">
       <div
         className="flex gap-2 border-b border-slate-200 p-2"
         aria-busy={orderTypesStatus === "loading"}
@@ -236,7 +246,7 @@ export default function CartPanel({
         </button>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-[112px] flex-1 overflow-y-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase text-slate-500">
@@ -284,7 +294,7 @@ export default function CartPanel({
                             </span>
                           </div>
                           <span className="font-bold text-slate-700">
-                            Total: ₹{comboGroupTotal.toFixed(2)}
+                            Total: {currencySign()}{formatMoney(comboGroupTotal)}
                           </span>
                         </div>
                       </td>
@@ -300,6 +310,14 @@ export default function CartPanel({
                         <span className={`font-medium ${isComboParent ? "font-bold text-[#081b3f]" : isComboComponent ? "text-slate-700 text-xs" : ""}`}>
                           {line.product_name}
                         </span>
+                      {!isComboComponent && !line.isFeeLine && (
+                        <LineNote
+                          name={line.product_name}
+                          note={line.specification ?? ""}
+                          editable={!line.sentToKot && Boolean(onLineNoteChange)}
+                          onChange={(text) => onLineNoteChange?.(line.line_key, text)}
+                        />
+                      )}
                         {line.isComboParent && (
                           <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-orange-700">
                             Combo
@@ -320,8 +338,8 @@ export default function CartPanel({
                           const detailParts = [preview.campaign_name || "Offer"];
                           if (preview.offer_rate != null) {
                             detailParts.push(
-                              `Normal ${preview.normal_rate.toFixed(2)} to Offer ${preview.offer_rate.toFixed(2)}`,
-                              `Save ${(preview.normal_rate - preview.offer_rate).toFixed(2)}/unit`,
+                              `Normal ${formatMoney(preview.normal_rate)} to Offer ${formatMoney(preview.offer_rate)}`,
+                              `Save ${formatMoney(preview.normal_rate - preview.offer_rate)}/unit`,
                             );
                           }
                           if (preview.normal_qty > 0) {
@@ -413,9 +431,9 @@ export default function CartPanel({
                       )}
                     </td>
                     <td className="px-4 py-2 text-right font-semibold text-[#081b3f]">
-                      <div>₹{row.total.toFixed(2)}</div>
+                      <div>{currencySign()}{formatMoney(row.total)}</div>
                       {line.isComboParent && line.qty > 1 && (
-                        <div className="text-[10px] text-slate-400 font-normal">@ ₹{line.rate.toFixed(2)}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">@ {currencySign()}{formatMoney(line.rate)}</div>
                       )}
                     </td>
                     <td className="px-2 py-2 text-center">
@@ -455,10 +473,22 @@ export default function CartPanel({
         </table>
       </div>
 
-      <div className="space-y-1 border-t border-slate-200 px-4 py-2 text-sm">
+      {totalInFooter && (
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((open) => !open)}
+          aria-expanded={detailsOpen}
+          aria-label={detailsOpen ? "Hide bill details" : "Show bill details"}
+          className="mx-auto flex h-6 w-16 items-center justify-center rounded-t-md border border-b-0 border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200"
+        >
+          {detailsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+        </button>
+      )}
+      {showDetails && (
+      <div className="max-h-[30vh] space-y-1 overflow-y-auto border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
-          <span>₹{totals.sub_total.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.sub_total)}</span>
         </div>
 
         <div className="flex justify-between text-slate-600">
@@ -479,22 +509,22 @@ export default function CartPanel({
               </button>
             )}
           </span>
-          <span>₹{totals.discount_amount.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.discount_amount)}</span>
         </div>
         {additionalChargesSlot}
         <div className="flex justify-between text-slate-600">
           <span>Tax</span>
-          <span>₹{totals.tax_amount.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.tax_amount)}</span>
         </div>
         {roundOff !== 0 && (
           <div className="flex justify-between text-slate-600" data-testid="cart-round-off">
             <span>Round off</span>
             <span>
-              {roundOff > 0 ? "+" : "-"}₹{Math.abs(roundOff).toFixed(2)}
+              {roundOff > 0 ? "+" : "-"}{currencySign()}{formatMoney(Math.abs(roundOff))}
             </span>
           </div>
         )}
-        <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+        {!totalInFooter && <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
           {!isWaiter ? (
             <button
               type="button"
@@ -512,11 +542,94 @@ export default function CartPanel({
           )}
           <span className="flex items-baseline gap-2 text-base font-bold text-[#081b3f]">
             <span className="text-sm font-semibold text-slate-500">Total</span>
-            <span>₹{(totals.grand_total + roundOff).toFixed(2)}</span>
+            <span>{currencySign()}{formatMoney(totals.grand_total + roundOff)}</span>
           </span>
-        </div>
+        </div>}
       </div>
+      )}
     </aside>
   );
 }
 
+
+const NOTE_CHIPS = ["Cold", "Hot", "No ice", "No sugar", "Less spicy", "Extra spicy", "Takeaway pack"];
+
+/**
+ * One item's kitchen note, kept out of the way: a small note icon beside the name. Tap it for a pop-up bar with
+ * quick chips and a text box. Once a note is typed the bar closes and only the filled amber icon stays (hover shows
+ * the text). A sent line shows the icon read-only.
+ */
+function LineNote({ name, note, editable, onChange }: { name: string; note: string; editable: boolean; onChange: (text: string) => void }) {
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = () => setPos(null);
+  useEffect(() => {
+    if (!pos) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pos]);
+  if (!editable && !note) return null;
+  const has = Boolean(note);
+  const icon = (
+    <button
+      ref={btn}
+      type="button"
+      disabled={!editable}
+      title={has ? `Note: ${note}` : "Add kitchen note"}
+      aria-label={`${has ? "Edit note" : "Add note"} ${name}`}
+      data-testid="line-note"
+      onClick={() => {
+        const r = btn.current?.getBoundingClientRect();
+        setPos(r ? { left: Math.max(8, Math.min(r.left, window.innerWidth - 400)), top: r.bottom + 4 } : { left: 8, top: 8 });
+      }}
+      className={`flex h-8 w-8 items-center justify-center rounded ${has ? "bg-amber-100 text-amber-700" : "text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"}`}
+    >
+      {has ? <MessageSquareText size={18} /> : <MessageSquarePlus size={18} />}
+    </button>
+  );
+  return (
+    <>
+      {icon}
+      {pos && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={close} />
+          <div
+            data-testid="line-note-editor"
+            style={{ left: pos.left, top: pos.top }}
+            className="fixed z-50 w-96 max-w-[calc(100vw-16px)] space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+          >
+            <div className="flex flex-wrap gap-2">
+              {NOTE_CHIPS.map((chip) => {
+                const on = note.split(", ").includes(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => onChange(on ? note.split(", ").filter((c) => c !== chip).join(", ") : [note, chip].filter(Boolean).join(", "))}
+                    className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                aria-label={`Note for ${name}`}
+                value={note}
+                maxLength={120}
+                onChange={(e) => onChange(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") close(); }}
+                placeholder="Kitchen note"
+                className="h-11 flex-1 rounded border border-slate-300 px-3 text-sm"
+              />
+              <button type="button" onClick={close} className="h-11 rounded bg-[#0146AD] px-5 text-sm font-medium text-white">Done</button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

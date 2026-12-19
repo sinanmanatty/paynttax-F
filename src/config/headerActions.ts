@@ -168,6 +168,7 @@ purchase: [
   stockLocation:        ORDERED_IMPORT_EXPORT_ACTIONS,
 
   unit:                 CRUD_ACTIONS,
+  payment_mode:         CRUD_ACTIONS,
   barcode_series:       CRUD_ACTIONS,
   tax_component:        CRUD_ACTIONS,
   offer_campaign:        SIMPLE_CREATE,

@@ -13,6 +13,7 @@ import { exportTableToExcel } from "../../utils/exportToExcel";
 import { getResponseList } from "../../utils/apiResponse";
 import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
+import { formatMoney } from "../../utils/currency";
 
 type LedgerRow = {
   id?: string;
@@ -108,7 +109,7 @@ const formatDateForInput = (value?: string) => {
 // never a hardcoded "INR"; empty until the profile has resolved.
 const money = (value: unknown, currency: string) => {
   const amount = Number(value || 0);
-  return `${currency} ${amount.toFixed(2)}`.trim();
+  return `${currency} ${formatMoney(amount)}`.trim();
 };
 
 const balanceText = (row: LedgerRow | undefined, currency: string) => {

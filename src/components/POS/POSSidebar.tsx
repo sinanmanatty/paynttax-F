@@ -6,10 +6,16 @@ import type { CartPromotionPreview } from "../../services/billing/offerResolutio
 import { POSRewardCard, type RewardPreviewDisplay } from "../Billing/PromotionRewardPreview";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
 import { formatDisplayDate } from "../../utils/localDate";
+import { formatBalance, formatMoney } from "../../utils/currency";
 
 interface Props {
   cart: any[];
   total: number;
+  summary?: {
+    subTotal: number;
+    discount: number;
+    tax: number;
+  };
   updateQty: (lineKey: string, type: string) => void;
   onEditItem: (item: any) => void;
   offerPreviews?: Record<string, OfferPreview>;
@@ -68,6 +74,7 @@ interface Props {
 export default function POSSidebar({
   cart,
   total,
+  summary,
   currency = "",
   updateQty,
   onEditItem,
@@ -145,7 +152,7 @@ export default function POSSidebar({
               </button>
             </div>
           )}
-          <div className="flex items-center justify-between">
+          <div className={`flex flex-wrap items-center justify-between gap-2 ${variant !== "sheet" ? "pr-14" : ""}`}>
             <span className="flex items-center gap-1">
               <button
                 type="button"
@@ -255,6 +262,20 @@ export default function POSSidebar({
           <p className="mt-2">
             Customer Name :<b>{customerName}</b>
           </p>
+          {selectedCustomer?.id && (selectedCustomer.current_ledger_balance != null || Number(selectedCustomer.credit_limit || 0) > 0) && (
+            <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
+              {selectedCustomer.current_ledger_balance != null && (
+                <span>
+                  Balance: <b>{currency ? `${currency} ` : ""}{formatBalance(selectedCustomer.current_ledger_balance).text}</b>
+                </span>
+              )}
+              {Number(selectedCustomer.credit_limit || 0) > 0 && (
+                <span>
+                  Credit Limit: <b>{currency ? `${currency} ` : ""}{formatMoney(selectedCustomer.credit_limit)}</b>
+                </span>
+              )}
+            </div>
+          )}
 
           {selectedEmployee?.name && (
             <p className="mt-1">
@@ -326,11 +347,29 @@ export default function POSSidebar({
           ))}
         </div>
 
-        <div className="mx-1 mb-6 rounded-md border border-slate-300 bg-white px-3 py-3">
+        <div className="mx-1 mb-4 space-y-1.5 rounded-md border border-slate-300 bg-white px-3 py-2.5">
+          {summary && (summary.subTotal > 0 || summary.discount > 0 || summary.tax > 0) && (
+            <div className="space-y-0.5 border-b border-slate-200 pb-1.5 text-xs text-slate-600">
+              <div className="flex justify-between">
+                <span>Sub Total</span>
+                <span>{currency ? `${currency} ` : ""}{formatMoney(summary.subTotal)}</span>
+              </div>
+              {summary.discount > 0 && (
+                <div className="flex justify-between text-amber-700">
+                  <span>Discount</span>
+                  <span>-{currency ? `${currency} ` : ""}{formatMoney(summary.discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span>Tax</span>
+                <span>{currency ? `${currency} ` : ""}{formatMoney(summary.tax)}</span>
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-between text-base">
             <span className="font-bold text-[#081b3f]">Grand Total:</span>
             <span className="font-bold text-[#081b3f]">
-              {currency ? `${currency} ` : ""}{total.toFixed(2)}
+              {currency ? `${currency} ` : ""}{formatMoney(total)}
             </span>
           </div>
         </div>

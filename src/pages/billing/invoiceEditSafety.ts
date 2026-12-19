@@ -1,4 +1,5 @@
 import type { InvoiceOut } from "../../services/billing/invoiceService";
+import { printDay } from "../../utils/printCompanyProfile";
 
 export const isHistoricalInvoice = (status?: string) => ["posted", "paid", "cancelled"].includes(status || "");
 
@@ -27,7 +28,7 @@ export async function completeInvoiceSave(
 export function savedInvoicePrintFields(invoice: InvoiceOut) {
   return {
     invoiceNo: invoice.invoice_no || `Draft #${invoice.id}`,
-    invoiceDate: invoice.invoice_date,
+    invoiceDate: printDay(invoice.invoice_date),
     customerName: invoice.customer_name || "Cash Sale",
     customerPhone: invoice.phone || "",
     paymentMode: invoice.payment_method,
@@ -35,6 +36,9 @@ export function savedInvoicePrintFields(invoice: InvoiceOut) {
     country: invoice.tax_profile_key || invoice.tax_country,
     items: invoice.items.map((item) => ({
       name: item.product_name, description: item.product_code || "",
+      // Supermarket bill columns; absent when the line has none.
+      ...(item.product_code ? { code: item.product_code } : {}),
+      ...(item.mrp ? { mrp: Number(item.mrp) } : {}),
       qty: item.qty, price: item.rate, tax: item.tax_pct, total: item.total,
       taxableAmount: item.taxable_base ?? 0, taxAmount: item.tax_amt,
       components: item.components || [],

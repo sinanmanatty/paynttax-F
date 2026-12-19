@@ -7,6 +7,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import Switch from "../../components/common/Switch";
 import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 import {
   SETTING_CATEGORIES,
   canEditToggle,
@@ -164,16 +165,21 @@ export default function GeneralSettingsPage() {
       );
     }
     if (entry.kind === "select") {
+      const offered = entry.options.filter(
+        (o) => !entry.optionPermissions?.[o.value] || hasPermission(permissions, entry.optionPermissions[o.value]),
+      );
+      const stored = String(state?.value ?? "");
+      const shown = stored && !offered.some((o) => o.value === stored) && entry.fallbackValue ? entry.fallbackValue : stored;
       return (
         <select
           aria-label={entry.label}
-          value={String(state?.value ?? "")}
+          value={shown}
           disabled={!state || state.status !== "ready" || state.saving || !editable}
           onChange={(e) => changeToggle(entry, e.target.value)}
           className="w-64 max-w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-xs focus:border-[#0146AD] focus:outline-none focus:ring-1 focus:ring-[#0146AD] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
         >
           {state?.status !== "ready" && <option value="">{state?.status === "error" ? "Unavailable" : "Loading..."}</option>}
-          {entry.options.map((o) => (
+          {offered.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

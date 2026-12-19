@@ -1,3 +1,4 @@
+import { roundMoney } from "../../utils/money";
 import { round4 } from "../../utils/taxCalculation";
 
 type Component = {
@@ -11,6 +12,18 @@ type Component = {
   input_ledger_id?: number | null;
   output_ledger_id?: number | null;
 };
+
+/** Component amounts as shown on screen, rounded the way the books post them (allocate_currency in the backend):
+ *  the parts add up to the rounded total and the last one takes the remainder (18.09 -> 9.05 + 9.04). */
+export function allocateComponentDisplay<T extends { amount: number }>(rows: readonly T[], decimals = 2): T[] {
+  const target = roundMoney(rows.reduce((sum, row) => sum + row.amount, 0), decimals);
+  let running = 0;
+  return rows.map((row, index) => {
+    const amount = index === rows.length - 1 ? roundMoney(target - running, decimals) : roundMoney(row.amount, decimals);
+    running += amount;
+    return { ...row, amount };
+  });
+}
 
 // Existing ProductTable splitter, shared unchanged with reward previews.
 // Sales uses output rates/ledgers; purchase uses input rates/ledgers.

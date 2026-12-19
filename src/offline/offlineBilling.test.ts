@@ -13,7 +13,7 @@ import {
   OutOfNumbersError,
   queueOfflineBill,
 } from "./offlineBilling";
-import { buildOfflineReceipt, receiptTotals } from "./offlineReceipt";
+import { buildOfflineReceiptHtml, receiptTotals } from "./offlineReceipt";
 
 const FAR = new Date(Date.now() + 6 * 3600_000).toISOString();
 const lease = (id: number, nums: string[], expires = FAR) => ({
@@ -135,12 +135,11 @@ describe("offline receipt", () => {
     expect(t.tax).toBeCloseTo(10);
     expect(t.total).toBeCloseTo(195.5);
   });
-  it("prints invoice number, items, total and a cut", () => {
-    const r = buildOfflineReceipt(input);
+  it("prints invoice number, items and total", () => {
+    const r = buildOfflineReceiptHtml(input);
     expect(r).toContain("POS1-0001");
     expect(r).toContain("Tea");
     expect(r).toContain("195.50");
     expect(r).toContain("OFFLINE BILL");
-    expect(r.endsWith("\x1Bi")).toBe(true);
   });
 });

@@ -1,11 +1,76 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import dns from "node:dns";
 import http from "node:http";
+import { createHash } from "node:crypto";
+
+// Writes dist/sw.js so the app itself opens without internet. Only the built
+// files are cached; API calls are never intercepted or stored.
+function offlineShell(): Plugin {
+  return {
+    name: "paynttax-offline-shell",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const files = [
+        ...Object.keys(bundle).filter((name) => !name.endsWith(".map")).map((name) => `/${name}`),
+        "/favicon.svg",
+        "/icons.svg",
+      ];
+      const page = bundle["index.html"];
+      const version = createHash("sha256")
+        .update(JSON.stringify(files))
+        .update(page && page.type === "asset" ? String(page.source) : "")
+        .digest("hex")
+        .slice(0, 12);
+      this.emitFile({
+        type: "asset",
+        fileName: "sw.js",
+        source: serviceWorkerSource(`paynttax-shell-${version}`, files),
+      });
+    },
+  };
+}
+
+function serviceWorkerSource(cacheName: string, files: string[]) {
+  return `const CACHE = ${JSON.stringify(cacheName)};
+const FILES = ${JSON.stringify(files)};
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: "reload" }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith("paynttax-shell-") && key !== CACHE)
+        .map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") {
+    // Network first, so a new release is picked up whenever there is internet.
+    event.respondWith(fetch(request).catch(() => caches.match("/index.html", { ignoreVary: true })));
+  } else if (FILES.includes(url.pathname)) {
+    event.respondWith(caches.match(url.pathname, { ignoreVary: true }).then((hit) => hit || fetch(request)));
+  }
+});
+`;
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), offlineShell()],
   server: {
     host: "0.0.0.0",
     port: 5173,

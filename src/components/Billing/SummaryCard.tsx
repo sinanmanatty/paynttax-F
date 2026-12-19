@@ -4,13 +4,15 @@ import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
-import { round2 } from "../../utils/taxCalculation";
-import { roundOffFor } from "../../hooks/useTotalRoundingStep";
+import { roundMoney } from "../../utils/money";
+import { roundOffFor, type RoundingMode } from "../../hooks/useTotalRoundingStep";
 import Select from "../common/Select";
 import {
   printTaxableAmountLabel,
   printTaxAmountLabel,
 } from "../../utils/taxLabels";
+import { formatMoney } from "../../utils/currency";
+import { allocateComponentDisplay } from "./taxComponentPreview";
 
 // One row per active Tax Component aggregated across the transaction's
 // line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
@@ -64,6 +66,8 @@ interface SummaryProps {
   // Company Round Off step (0 / undefined = off). When > 0 the Round Off (adjustment) is prefilled so the
   // total lands on a multiple of the step; a manually entered adjustment is never overwritten.
   roundingStep?: number;
+  // Direction of that Round Off (sales only; purchase pages leave it at nearest).
+  roundingMode?: RoundingMode;
   // Reverse charge purchase/return: tax is self-assessed, so the payable excludes it.
   reverseCharge?: boolean;
   // Purchase landed cost (freight on the same supplier bill). Optional and display only: when
@@ -75,6 +79,10 @@ interface SummaryProps {
   // or not the row is there, so it can report availability and keep its preview.
   landedCostPanel?: ReactNode;
 }
+
+const ROUNDED_PAYABLE = new Set([
+  "billing", "sales_return", "service_invoice", "purchase", "purchase_return", "purchase_order",
+]);
 
 export default function SummaryCard({
   type = "billing",
@@ -94,6 +102,7 @@ export default function SummaryCard({
   offerDiscountAmount = 0,
   offerDiscountIncludedInItems = false,
   roundingStep = 0,
+  roundingMode = "nearest",
   reverseCharge = false,
   landedCostAmount = 0,
   onLandedCostClick,
@@ -114,13 +123,13 @@ export default function SummaryCard({
     if (!roundingStep || roundingStep <= 0) return;
     if (manualAdjustment.current) return;
     const base = itemsTotal - (reverseCharge ? taxAmount : 0) - discountAmount - (offerDiscountIncludedInItems ? 0 : offerDiscountAmount);
-    const next = roundOffFor(base, roundingStep);
+    const next = roundOffFor(base, roundingStep, roundingMode);
     const mayAuto = adjustmentAmount === 0 || adjustmentAmount === lastAutoRoundOff.current;
     if (mayAuto && next !== adjustmentAmount) {
       lastAutoRoundOff.current = next;
       onAdjustmentChange(next);
     }
-  }, [roundingStep, reverseCharge, taxAmount, itemsTotal, discountAmount, offerDiscountAmount, offerDiscountIncludedInItems, adjustmentAmount, onAdjustmentChange]);
+  }, [roundingStep, roundingMode, reverseCharge, taxAmount, itemsTotal, discountAmount, offerDiscountAmount, offerDiscountIncludedInItems, adjustmentAmount, onAdjustmentChange]);
 
   if (!baseData) return null;
 
@@ -151,13 +160,13 @@ export default function SummaryCard({
       })()
     : data;
 
-  const fmt = (n: number) => n.toFixed(2);
+  const fmt = (n: number) => formatMoney(n);
 
-  // Sales Invoice / Sales Return: the payable is stored at currency
-  // precision (backend money2, ROUND_HALF_UP) and payments must equal it
-  // exactly -- round the same way here. Other documents keep 4dp.
-  const toPayable = (v: number) =>
-    type === "billing" || type === "sales_return" || type === "service_invoice" ? round2(v) : v;
+  // Sales and purchase documents that move money store the payable at currency
+  // precision (backend round_money, ROUND_HALF_UP) and payments must equal it
+  // exactly -- round the same way here. Quotation, sales order, delivery note
+  // and proforma keep 4dp.
+  const toPayable = (v: number) => (ROUNDED_PAYABLE.has(type) ? roundMoney(v) : v);
   const rcmTax = reverseCharge ? taxAmount : 0;
   const grandTotal = toPayable(
     itemsTotal - rcmTax - discountAmount + adjustmentAmount - offerAdjustment,
@@ -190,9 +199,9 @@ export default function SummaryCard({
       case "landedCost":
         return fmt(landedCostAmount);
       case "grandTotal":
-        return fmt(grandTotal);
+        return fmt(grandTotal + (onLandedCostClick ? landedCostAmount : 0));
       default:
-        return "0.00";
+        return fmt(0);
     }
   };
 
@@ -213,6 +222,8 @@ export default function SummaryCard({
     }
     return row.label;
   };
+
+  const shownComponents = allocateComponentDisplay(taxComponents);
 
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
@@ -286,7 +297,7 @@ export default function SummaryCard({
               {row.type === "tax" ? (
                 taxComponents.length > 0 ? (
                   <div className="w-full py-1 text-right">
-                    {taxComponents.map((c, i) => (
+                    {shownComponents.map((c, i) => (
                       <div
                         key={i}
                         className="flex justify-between gap-4 text-[13px] text-[#5b6b8c]"
@@ -312,7 +323,7 @@ export default function SummaryCard({
                   >
                     {liveValue(row.type ?? "")}
                   </span>
-                  {taxComponents.map((c, i) => (
+                  {shownComponents.map((c, i) => (
                     <div key={i} className="flex justify-between gap-4 text-[12px] text-[#5b6b8c]">
                       <span>{c.component_name}</span>
                       <span>{fmt(c.amount)}</span>

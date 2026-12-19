@@ -2,7 +2,7 @@
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi } from "../../services/laundry/laundryService";
-import { printLaundryInvoice, type PrintChannel } from "../../utils/laundryPrint";
+import { printLaundryInvoice } from "../../utils/laundryPrint";
 
 // Where a pickup / delivery order is (logistics step), in the words staff use.
 export const STAGE_LABEL: Record<string, string> = {
@@ -11,12 +11,12 @@ export const STAGE_LABEL: Record<string, string> = {
 };
 
 // Print (or reprint) the customer invoice of a billed order. Read only: never records a payment.
-export async function printOrderInvoice(orderId: number, channel: PrintChannel, reprint: boolean): Promise<boolean> {
+export async function printOrderInvoice(orderId: number, reprint: boolean): Promise<boolean> {
   try {
     const payload = await laundryApi.invoice(orderId);
-    const ok = await printLaundryInvoice(payload, channel, reprint);
-    await laundryApi.printEvent(orderId, { kind: "invoice", result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", reprint });
-    if (!ok) toast.error("Printing failed. Try Browser print.");
+    const ok = await printLaundryInvoice(payload, reprint);
+    await laundryApi.printEvent(orderId, { kind: "invoice", result: ok ? "browser" : "failed", reprint });
+    if (!ok) toast.error("Printing failed. Try again.");
     return ok;
   } catch (error) {
     toast.error(apiErrorMessage(error, "Could not load the invoice."));

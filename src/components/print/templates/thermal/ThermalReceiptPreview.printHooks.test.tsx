@@ -13,6 +13,9 @@ const S = vi.hoisted(() => ({
     hideThermalFooter: false,
     thermalHeaderText: "",
     thermalFooterText: "Thank you",
+    // Text settings: the catch-all below would otherwise answer `true`.
+    thermalLogo: "",
+    thermalHeaderLines: "",
   } as Record<string, unknown>,
 }));
 

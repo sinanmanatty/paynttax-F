@@ -16,13 +16,17 @@ export function resolvePrice(params: Record<string, unknown>): ApiCall;
 export function getPriceLists(): ApiCall;
 export function createPriceList(payload: Record<string, unknown>): ApiCall;
 export function updatePriceList(listId: number | string, payload: Record<string, unknown>): ApiCall;
+export function deletePriceList(listId: number | string): ApiCall;
 export function getPriceListItems(listId: number | string): ApiCall;
+export function getPriceListPreview(listId: number | string, params?: Record<string, unknown>): ApiCall;
 export function savePriceListItem(listId: number | string, payload: Record<string, unknown>): ApiCall;
+export function updatePriceListItem(
+  listId: number | string, itemId: number | string, payload: Record<string, unknown>,
+): ApiCall;
+export function deletePriceListItem(listId: number | string, itemId: number | string): ApiCall;
+export function bulkSavePriceListItems(listId: number | string, items: Record<string, unknown>[]): ApiCall;
 export function assignCustomerPriceList(customerId: number | string, priceListId: number | string | null): ApiCall;
-
-export function getPriceApprovals(status?: string): ApiCall;
-export function requestPriceApproval(payload: Record<string, unknown>): ApiCall;
-export function decidePriceApproval(approvalId: number | string, approve: boolean, reason?: string): ApiCall;
+export function assignSupplierPriceList(supplierId: number | string, priceListId: number | string | null): ApiCall;
 
 export function getReturnReceipts(returnId: number | string): ApiCall;
 export function createReturnReceipt(returnId: number | string, payload: Record<string, unknown>): ApiCall;
@@ -35,3 +39,9 @@ export function getDocumentPriceApprovals(
   args?: { documentKey?: string | null; invoiceId?: number | string | null },
 ): ApiCall;
 export function checkMinimumPrices(payload: Record<string, unknown>): ApiCall;
+
+export function getPriceApprovals(status?: string): ApiCall;
+
+export function requestPriceApproval(payload: Record<string, unknown>): ApiCall;
+
+export function decidePriceApproval(approvalId: number | string, approve: boolean, reason?: string): ApiCall;

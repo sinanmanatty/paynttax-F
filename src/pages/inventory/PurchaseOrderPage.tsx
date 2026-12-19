@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../utils/retryKey";
 import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -9,6 +10,7 @@ import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
@@ -17,6 +19,7 @@ import BillingField from "../../components/Billing/BillingField";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import { inputCls } from "../../components/Billing/billingStyles";
 import SupplierSearchInput from "../../components/common/SupplierSearchInput";
+import { useSupplierLedgerBalance } from "../../components/common/useSupplierLedgerBalance";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { todayLocalDate } from "../../utils/localDate";
 
@@ -43,6 +46,8 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
+import { currencyCode, formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -64,7 +69,14 @@ interface POFormProps {
   onPrint?: () => void;
 }
 
-function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POFormProps) {
+function PurchaseOrderForm({
+  formState,
+  onFormChange,
+  onMoreInfo,
+  onPrint,
+  supplierBalance,
+  tenantCurrency,
+}: POFormProps & { supplierBalance?: any; tenantCurrency?: string }) {
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseOrder.header.basicOpen",
     true,
@@ -128,7 +140,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
                   <InfoCell label="Stock Location">
                     <input
                       readOnly
-                      value={formState.stock_location_name || "IN Store"}
+                      value={formState.stock_location_name || "—"}
                       className="h-7 w-full cursor-default bg-transparent text-sm text-slate-400 outline-none"
                     />
                   </InfoCell>
@@ -161,6 +173,8 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ? Number(formState.supplier_id) : null}
+                balance={supplierBalance}
+                currency={tenantCurrency}
                 label={formState.supplier_name || ""}
                 onChange={(id, supplier) => {
                   h("supplier_id", id);
@@ -211,6 +225,15 @@ export default function PurchaseOrderPage() {
   const [formState, setFormState] = useState<Record<string, any>>({
     order_date: todayLocalDate(),
   });
+  const supplierBalance = useSupplierLedgerBalance(
+    Number(formState.supplier_id) > 0 ? Number(formState.supplier_id) : null,
+  );
+  const poListPriceResolver = usePriceListResolver(undefined, formState.order_date, false, {
+    supplierId: formState.supplier_id,
+    listType: "purchase",
+    branchId: formState.branch_id,
+    currency: formState.currency,
+  });
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -222,12 +245,15 @@ export default function PurchaseOrderPage() {
   // accident over a real tenant/country-derived currency. Ref (not state)
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
+  const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const sendWithRetryKey = useRetryKey();
   // Admin looking at another branch: saving is refused by the server, so Save is disabled.
   const branchViewOnly = useAdminBranchViewOnly();
   const saveTitle = branchViewOnly ? ADMIN_BRANCH_VIEW_ONLY_HINT : undefined;
@@ -337,8 +363,8 @@ export default function PurchaseOrderPage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((sum: number, payment: any) => sum + payment.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+      if (Math.abs(paid - grandTotal) > paymentSlack()) {
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }
     }
@@ -453,7 +479,7 @@ export default function PurchaseOrderPage() {
       // number rather than the page-load preview.
       const res = editOrderId
         ? await updatePurchaseOrder(Number(editOrderId), payload)
-        : await createPurchaseOrder(payload);
+        : await sendWithRetryKey(payload, createPurchaseOrder);
       const savedOrderNo = res?.data?.data?.order_no || formState.order_no || "PO";
 
       setSavedOrderNo(savedOrderNo);
@@ -506,6 +532,8 @@ export default function PurchaseOrderPage() {
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
             onPrint={async () => openPrintForm("purchase_order", await buildPrintSnapshot())}
+            supplierBalance={supplierBalance}
+            tenantCurrency={tenantCurrency}
           />
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
@@ -513,6 +541,7 @@ export default function PurchaseOrderPage() {
               key={productTableResetKey}
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={poListPriceResolver}
               salesStockLocationId={Number(formState.stock_location_id) || undefined}
               salesStockLocationName={formState.stock_location_name || undefined}
               taxMode={formState.tax_mode || "exclusive"}
@@ -567,12 +596,12 @@ export default function PurchaseOrderPage() {
           </div>
 
           <div
-            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 ${
+            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white pl-3 pr-24 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:pl-4 sm:pr-28 ${
               sidebarCollapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
             }`}
           >
             <span className="text-sm font-medium text-gray-700">
-              Grand Total : INR {grandTotal.toFixed(2)}
+              Grand Total : {currencyCode()} {formatMoney(grandTotal)}
             </span>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button

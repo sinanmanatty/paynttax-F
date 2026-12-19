@@ -18,6 +18,7 @@ import {
   printTaxPercentLabel,
   printTaxableAmountLabel,
 } from "../../../utils/taxLabels";
+import { currencyDecimals } from "../../../utils/money";
 
 type Props = {
   settings: DesignerSettings;
@@ -167,12 +168,12 @@ function buildRuntimeBindings(
         description: item.description || item.name || "",
         qty: String(item.qty ?? ""),
         unit: "",
-        rate: price.toFixed(2),
-        disc: (item.discountAmount ?? 0).toFixed(2),
-        taxableAmount: taxableAmount.toFixed(2),
+        rate: price.toFixed(currencyDecimals()),
+        disc: (item.discountAmount ?? 0).toFixed(currencyDecimals()),
+        taxableAmount: taxableAmount.toFixed(currencyDecimals()),
         vatPercent: formatTaxCellLines(item).join(", "),
-        vatAmount: vatAmount.toFixed(2),
-        totalAmount: total.toFixed(2),
+        vatAmount: vatAmount.toFixed(currencyDecimals()),
+        totalAmount: total.toFixed(currencyDecimals()),
       };
     },
   );
@@ -197,13 +198,13 @@ function buildRuntimeBindings(
       contractNo: "",
     },
     totals: {
-      subtotal: subtotal.toFixed(2),
-      discount: discount.toFixed(2),
-      totalBeforeVat: (subtotal - discount).toFixed(2),
-      vatAmount: vatAmount.toFixed(2),
+      subtotal: subtotal.toFixed(currencyDecimals()),
+      discount: discount.toFixed(currencyDecimals()),
+      totalBeforeVat: (subtotal - discount).toFixed(currencyDecimals()),
+      vatAmount: vatAmount.toFixed(currencyDecimals()),
       additionalCharges: "0.00",
       roundOff: "0.00",
-      netAmount: netAmount.toFixed(2),
+      netAmount: netAmount.toFixed(currencyDecimals()),
     },
     // Real terms if the document supplied any; blank (not the sample
     // paragraph) when it did not, rather than showing fabricated terms on a

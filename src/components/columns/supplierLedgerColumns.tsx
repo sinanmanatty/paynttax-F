@@ -1,8 +1,8 @@
 import type { Column } from "../Billing/NormalTable";
-import { formatMoney } from "../../utils/currency";
+import { formatMoney, currencyMark } from "../../utils/currency";
 
 const supplierBalanceText = (balance: number) =>
-  `₹ ${formatMoney(Math.abs(balance))}${balance > 0 ? " CR" : balance < 0 ? " DR" : ""}`;
+  `${currencyMark()} ${formatMoney(Math.abs(balance))}${balance > 0 ? " CR" : balance < 0 ? " DR" : ""}`;
 
 const supplierBalanceClass = (balance: number) =>
   balance > 0 ? "text-green-600" : balance < 0 ? "text-orange-500" : "text-slate-600";
@@ -14,8 +14,8 @@ export const supplierLedgerColumns: Column<any>[] = [
     key: "totalPurchase",
     label: "TOTAL PURCHASE",
     width: "20%",
-    render: (row) => `₹ ${formatMoney(row.totalPurchase)}`,
-    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+    render: (row) => `${currencyMark()} ${formatMoney(row.totalPurchase)}`,
+    renderTotal: (total) => `${currencyMark()} ${formatMoney(total)}`,
   },
 
   {
@@ -23,10 +23,10 @@ export const supplierLedgerColumns: Column<any>[] = [
     label: "PAID",
     width: "20%",
     render: (row) => (
-      <span className="text-green-600">₹ {formatMoney(row.paid)}</span>
+      <span className="text-green-600">{currencyMark()} {formatMoney(row.paid)}</span>
     ),
     renderTotal: (total) => (
-      <span className="text-green-600">₹ {formatMoney(total)}</span>
+      <span className="text-green-600">{currencyMark()} {formatMoney(total)}</span>
     ),
   },
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, ClipboardList, Home, Printer, Receipt, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, Home, Printer, Receipt, PlusCircle, Search, Settings, Trash2, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import { useLanguage } from "../../../i18n";
+import { currencySign } from "../../../utils/currency";
 
 // Table-less (Takeaway/Delivery/Online) active ticket -- see
 // RestaurantCafePOS.tsx's `activeOrders` memo for how these rows are
@@ -20,6 +21,8 @@ export type ActiveOrderRow = {
   billing_state: "not_billed" | "partially_billed" | "fully_billed";
 };
 
+export type HeldRow = { id: number; label: string | null; item_count: number; created_at: string };
+
 export type SearchResultRow = { id: number; kot_no: string; detail: string };
 
 type Props = {
@@ -30,7 +33,9 @@ type Props = {
   searchResults?: SearchResultRow[];
   onSelectSearchResult?: (id: number) => void;
 
-  onNewOrder: () => void;
+  // Absent == no New Order button (counter-style cafe: the item screen is
+  // already the order, so there is no table or token step to open first).
+  onNewOrder?: () => void;
   // Only passed when the BACKEND reports multi-KOT table transfer enabled and
   // the caller may manage; absent == the button does not exist.
   onTransferTable?: () => void;
@@ -44,12 +49,17 @@ type Props = {
 
   activeOrders: ActiveOrderRow[];
   onResumeOrder: (id: number) => void;
+  // Parked (Hold) orders, kept on the server. Absent == no Held section.
+  heldOrders?: HeldRow[];
+  onResumeHeld?: (id: number) => void;
+  onDeleteHeld?: (id: number) => void;
 
   // Cash-drawer status -- null while GET /shifts/current hasn't resolved
   // yet (button stays neutral/quiet rather than flashing red-then-green).
   // See ShiftModal.tsx / services/billing/shiftService.ts.
-  shiftStatus: "open" | "closed" | null;
-  onOpenShiftManager: () => void;
+  // Absent == no cash-drawer button (the restaurant POS runs without shifts).
+  shiftStatus?: "open" | "closed" | null;
+  onOpenShiftManager?: () => void;
 };
 
 // Primary action -- New Order (F1) is the one shortcut a waiter/cashier
@@ -109,11 +119,25 @@ export default function TopNav({
   onToggleShowImages,
   activeOrders,
   onResumeOrder,
+  heldOrders = [],
+  onResumeHeld,
+  onDeleteHeld,
   shiftStatus,
   onOpenShiftManager,
 }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  // Escape closes whichever dropdown is open (Active Orders, POS options).
+  useEffect(() => {
+    if (!ordersOpen && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOrdersOpen(false);
+      setSettingsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [ordersOpen, settingsOpen]);
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
   // Cashier-facing language switch lives here (POS Options), not the
   // global Header dropdown -- same underlying i18n/index.ts store either
@@ -165,11 +189,13 @@ export default function TopNav({
         <Home size={16} />
       </button>
 
-      <button type="button" onClick={onNewOrder} className={primaryButton}>
-        <PlusCircle size={15} />
-        New Order
-        <HotkeyBadge>F1</HotkeyBadge>
-      </button>
+      {onNewOrder && (
+        <button type="button" onClick={onNewOrder} className={primaryButton}>
+          <PlusCircle size={15} />
+          New Order
+          <HotkeyBadge>F1</HotkeyBadge>
+        </button>
+      )}
 
       {onTransferTable && (
         <button type="button" onClick={onTransferTable} title="Transfer Table" aria-label="Transfer Table" className={iconGhostButton}>
@@ -223,13 +249,14 @@ export default function TopNav({
         >
           <ClipboardList size={15} />
           <span className="hidden sm:inline">Active Orders</span>
-          {activeOrders.length > 0 && (
+          {activeOrders.length + heldOrders.length > 0 && (
             <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-extrabold text-[#081b3f]">
-              {activeOrders.length}
+              {activeOrders.length + heldOrders.length}
             </span>
           )}
         </button>
 
+        {ordersOpen && <div className="fixed inset-0 z-20" aria-hidden onClick={() => setOrdersOpen(false)} />}
         {ordersOpen && (
           <div className="absolute inset-x-2 top-full z-30 mt-2 overflow-hidden sm:inset-x-auto sm:start-0 sm:w-80 rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
             <div className="border-b border-slate-100 px-4 py-2.5">
@@ -237,7 +264,45 @@ export default function TopNav({
               <p className="text-[11px] text-slate-500">Takeaway / Delivery / Online tickets not yet billed</p>
             </div>
             <div className="max-h-80 space-y-1 overflow-y-auto p-2">
-              {activeOrders.length === 0 && (
+              {heldOrders.length > 0 && onResumeHeld && (
+                <div data-testid="held-orders" className="space-y-1 pb-1">
+                  <p className="px-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Held</p>
+                  {heldOrders.map((held) => (
+                    <div key={held.id} className="flex items-stretch gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResumeHeld(held.id);
+                          setOrdersOpen(false);
+                        }}
+                        aria-label={`Resume held ${held.label || held.id}`}
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-start transition hover:border-amber-400 active:bg-amber-100"
+                      >
+                        <span className="min-w-0">
+                          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">Held</span>
+                          <span className="mt-0.5 block truncate text-sm font-semibold">{held.label || `Order ${held.id}`}</span>
+                        </span>
+                        <span className="shrink-0 text-xs font-semibold text-slate-500">
+                          {held.item_count} item{held.item_count === 1 ? "" : "s"} · {new Date(held.created_at.endsWith("Z") ? held.created_at : `${held.created_at}Z`).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </button>
+                      {onDeleteHeld && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteHeld(held.id)}
+                          aria-label={`Delete held ${held.label || held.id}`}
+                          title="Discard held order"
+                          className="flex w-11 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <hr className="border-slate-100" />
+                </div>
+              )}
+              {activeOrders.length === 0 && heldOrders.length === 0 && (
                 <p className="px-2 py-4 text-center text-sm text-slate-400">No active tickets right now.</p>
               )}
               {activeOrders.map((order) => (
@@ -266,7 +331,7 @@ export default function TopNav({
                       {order.customer_name ? ` · ${order.customer_name}` : ""}
                     </span>
                   </span>
-                  <span className="shrink-0 text-sm font-bold text-[#0D47A1]">₹{order.grand_total.toFixed(0)}</span>
+                  <span className="shrink-0 text-sm font-bold text-[#0D47A1]">{currencySign()}{order.grand_total.toFixed(0)}</span>
                 </button>
               ))}
             </div>
@@ -280,6 +345,7 @@ export default function TopNav({
         </button>
       )}
 
+      {onOpenShiftManager && (
       <button
         type="button"
         onClick={onOpenShiftManager}
@@ -292,6 +358,7 @@ export default function TopNav({
       >
         <Wallet size={16} />
       </button>
+      )}
 
       <button type="button" onClick={onReprintKot} title="Reprint KOT (F3)" className={iconGhostButton}>
         <Printer size={16} />

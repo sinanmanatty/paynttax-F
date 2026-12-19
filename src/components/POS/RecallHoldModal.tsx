@@ -25,6 +25,7 @@ type Props = {
 };
 
 import CommonModal from "./CommonModal";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 export function RecallHoldModal({
   open,
@@ -69,7 +70,7 @@ export function RecallHoldModal({
                 {hold.invoiceNo} - {hold.customerName}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                {hold.description} | INR {Number(hold.total || 0).toFixed(2)}
+                {hold.description} | {currencyCode()} {formatMoney(Number(hold.total || 0))}
               </div>
             </div>
 

@@ -1,18 +1,10 @@
-// Raw ESC/POS receipt for bills saved offline. Pure string building so it is unit testable;
-// the QZ Tray hand-off lives in utils/PrintService.printRawEscPos.
-const ESC = "\x1B";
-const INIT = `${ESC}@`;
-const CENTER = `${ESC}a\x01`;
-const LEFT = `${ESC}a\x00`;
-const BOLD_ON = `${ESC}E\x01`;
-const BOLD_OFF = `${ESC}E\x00`;
-const FEED = (n: number) => `${ESC}d${String.fromCharCode(n)}`;
-const CUT = `${ESC}i`;
-
-const money = (n: number) => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+import { currencyDecimals, roundNearest } from "../utils/money";
+// Receipt for bills saved offline. Pure string building so it is unit testable;
+// printing goes through utils/printHtml.
+const money = (n: number) => roundNearest(n + Number.EPSILON).toFixed(currencyDecimals());
 const qtyText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, ""));
-const pad = (s: string, w: number) => (s.length >= w ? s.slice(0, w) : s + " ".repeat(w - s.length));
-const row = (l: string, r: string, w: number) => pad(l, Math.max(1, w - r.length)) + r + "\n";
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+const row = (l: string, r: string, cls = "") => `<div class="row${cls}"><span>${esc(l)}</span><span>${esc(r)}</span></div>`;
 
 export interface ReceiptItem {
   product_name?: string;
@@ -30,7 +22,6 @@ export interface ReceiptInput {
   discountAmount?: number;
   adjustmentAmount?: number;
   paymentMethod?: string;
-  width?: number;
 }
 
 /** Totals as printed: tax is exclusive and snapshotted from the payload at bill time. */
@@ -47,26 +38,30 @@ export function receiptTotals(input: Pick<ReceiptInput, "items" | "discountAmoun
   return { subtotal, tax, discount, adjustment, total: subtotal + tax - discount + adjustment };
 }
 
-export function buildOfflineReceipt(input: ReceiptInput): string {
-  const w = input.width ?? 32;
-  const rule = "-".repeat(w) + "\n";
+export const OFFLINE_RECEIPT_CSS = `
+  .off { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; }
+  .off .row { display: flex; justify-content: space-between; gap: 2mm; }
+  .off .row > span:last-child { white-space: nowrap; }
+`;
+
+export function buildOfflineReceiptHtml(input: ReceiptInput): string {
   const t = receiptTotals(input);
-  const out: string[] = [INIT, CENTER, BOLD_ON, `${input.companyName || "Receipt"}\n`, BOLD_OFF];
-  out.push("OFFLINE BILL - pending sync\n", LEFT, rule);
-  out.push(`Invoice: ${input.invoiceNo}\n`);
-  if (input.invoiceDate) out.push(`Date: ${input.invoiceDate}\n`);
-  out.push(rule);
-  for (const it of input.items) {
+  const items = input.items.map((it) => {
     const line = Number(it.qty || 0) * Number(it.rate || 0) * (1 - Number(it.discount_pct || 0) / 100);
-    out.push(`${it.product_name || "Item"}\n`);
-    out.push(row(`  ${qtyText(Number(it.qty || 0))} x ${money(Number(it.rate || 0))}`, money(line), w));
-  }
-  out.push(rule, row("Subtotal", money(t.subtotal), w));
-  if (t.tax) out.push(row("Tax", money(t.tax), w));
-  if (t.discount) out.push(row("Discount", `-${money(t.discount)}`, w));
-  if (t.adjustment) out.push(row("Round off", money(t.adjustment), w));
-  out.push(BOLD_ON, row("TOTAL", money(t.total), w), BOLD_OFF);
-  if (input.paymentMethod) out.push(`Paid: ${input.paymentMethod}\n`);
-  out.push(rule, CENTER, "Thank you\n", LEFT, FEED(3), CUT);
-  return out.join("");
+    return `<div>${esc(it.product_name || "Item")}</div>${row(`${qtyText(Number(it.qty || 0))} x ${money(Number(it.rate || 0))}`, money(line))}`;
+  }).join("");
+  return `<div class="off">
+    <div class="c b big">${esc(input.companyName || "Receipt")}</div>
+    <div class="c">OFFLINE BILL - pending sync</div><hr/>
+    <div>Invoice: ${esc(input.invoiceNo)}</div>
+    ${input.invoiceDate ? `<div>Date: ${esc(input.invoiceDate)}</div>` : ""}<hr/>
+    ${items}<hr/>
+    ${row("Subtotal", money(t.subtotal))}
+    ${t.tax ? row("Tax", money(t.tax)) : ""}
+    ${t.discount ? row("Discount", `-${money(t.discount)}`) : ""}
+    ${t.adjustment ? row("Round off", money(t.adjustment)) : ""}
+    ${row("TOTAL", money(t.total), " b big")}
+    ${input.paymentMethod ? `<div>Paid: ${esc(input.paymentMethod)}</div>` : ""}<hr/>
+    <div class="c">Thank you</div>
+  </div>`;
 }

@@ -16,6 +16,8 @@ import {
   type StockItem,
   stockUnitLabel,
 } from "../../services/inventory/StockService";
+import { getStockLocations } from "../../services/creations/stockLocationService";
+import Select from "../../components/common/Select";
 
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -48,7 +50,7 @@ export function packEquivalentText(item: StockItem): string {
 }
 
 export function mapStockItem(item: StockItem): StockRow {
-  const fmt = (n: number) => (n ?? 0).toFixed(3);
+  const fmt = (n: number) => (n ?? 0).toFixed(2);
 
   const row = {
     id: item.product_id,
@@ -56,7 +58,7 @@ export function mapStockItem(item: StockItem): StockRow {
     itemName: item.name,
     itemCode: item.code ?? "",
     barCode: item.barcode ?? "",
-    category: item.category_name ?? (item.category_id != null ? String(item.category_id) : ""),
+    category: (item as any).category_name || (item.category_id != null ? String(item.category_id) : "-"),
     sellingPrice: item.selling_price_exc_tax,
     vat: Number((item as any).sale_tax_percent ?? 0),
     cost: item.purchase_cost,
@@ -110,7 +112,7 @@ export function mapStockMovement(ledger: Record<string, unknown>, row: StockRow)
     type: String(ledger.ref_type || "-").replace(/_/g, " "),
     reference: String(ledger.ref_no || "-"),
     quantity: Number(ledger.qty ?? 0),
-    unit: row.baseUnitId != null ? row.unit || "Unit unavailable" : "Unverified",
+    unit: row.unit && row.unit !== "-" ? row.unit : "-",
     unitCost: Number(ledger.unit_cost ?? 0),
     note: String(ledger.note || "-"),
   };
@@ -128,12 +130,29 @@ export default function StockTableLayout({
   );
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [stockLocations, setStockLocations] = useState<{ id: number; name: string }[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(stockData);
 
   useEffect(() => {
-    getStockReport()
+    getStockLocations()
+      .then((res) => {
+        const rows = res?.data?.data ?? res?.data ?? [];
+        setStockLocations(
+          rows.map((loc: any) => ({
+            id: Number(loc.id),
+            name: loc.name ?? loc.stock_location_name ?? `Location #${loc.id}`,
+          })),
+        );
+      })
+      .catch(() => setStockLocations([]));
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    getStockReport(selectedLocationId)
       .then((res) => {
         const raw: StockItem[] = res?.data?.data ?? [];
         setStockData(raw.map(mapStockItem));
@@ -142,7 +161,7 @@ export default function StockTableLayout({
         console.log(err);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedLocationId]);
 
   const filterColumns = stockColumns
     .filter((col) => col.key && col.label)
@@ -229,11 +248,43 @@ export default function StockTableLayout({
           <CreditSummaryCards
             type="stock"
             counts={counts}
-            onFilterClick={(status) => setStatusFilter(status)}
+            onFilterClick={(status) =>
+              setStatusFilter((prev) => (prev === status ? null : status))
+            }
           />
         </div>
 
-        <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filter) => {
+              applyFilter(filter);
+              if (filter === null) {
+                setStatusFilter(null);
+                setSelectedLocationId(null);
+              }
+            }}
+          />
+          {stockLocations.length > 0 && (
+            <div className="flex flex-col gap-1 px-3 sm:px-4 md:w-52 md:pt-2">
+              <p className="text-xs text-gray-500">Stock Location</p>
+              <Select
+                value={selectedLocationId ?? ""}
+                onChange={(e) =>
+                  setSelectedLocationId(e.target.value ? Number(e.target.value) : null)
+                }
+                className="h-11 rounded-md bg-gray-50 px-2 text-sm md:h-10 xl:h-7 xl:text-xs"
+              >
+                <option value="">All locations</option>
+                {stockLocations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+        </div>
 
         <div className="min-w-0 p-4">
           {loading ? (
@@ -247,13 +298,14 @@ export default function StockTableLayout({
               expandable
               onRowExpand={handleRowExpand}
               pagination
+              cardsBelowDesktop
               showActions
               actions={{ print: true }}
               onActionClick={(type, row) => {
                 if (type === "print") handlePrintRow(row);
               }}
               showTotal
-              totalKeys={["stock", "stockValue"]}
+              totalKeys={["stockValue"]}
             />
           )}
         </div>

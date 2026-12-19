@@ -116,6 +116,11 @@ export type BankReconciliationData = {
   ledger_name: string;
   opening_balance: { amount: number; side: "Dr" | "Cr" };
   bank_balance_in_books: { amount: number; side: "Dr" | "Cr" };
+  // Standard BRS as of to_date (or today): every uncleared line up to that
+  // day, not only the rows in the visible date range.
+  as_of_date?: string;
+  not_reflected_in_bank?: { debit: number; credit: number };
+  balance_as_per_bank?: { amount: number; side: "Dr" | "Cr" };
   rows: BankReconciliationRow[];
 };
 
@@ -171,7 +176,7 @@ export const getContraLedgers = () => api.get("/accounting/contra/ledgers");
 export const createContraVoucher = (payload: ContraVoucherPayload) =>
   api.post("/accounting/contra", payload);
 
-export const cancelAccountingVoucher = (voucherId: number) =>
-  api.post(`/accounting/vouchers/${voucherId}/cancel`);
+export const cancelAccountingVoucher = (voucherId: number, reason?: string) =>
+  api.post(`/accounting/vouchers/${voucherId}/cancel`, reason ? { reason } : undefined);
 
 export const cancelVoucher = cancelAccountingVoucher;

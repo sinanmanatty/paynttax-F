@@ -12,8 +12,8 @@ const show = (ref: Parameters<typeof buildPurchaseOrderVariance>[0], total: numb
 describe("PurchaseOrderVarianceNotice", () => {
   it("exclusive legacy PO: payable and VAT both differ and both differences are shown", () => {
     show({ orderNo: "PO-1", total: 1080, taxAmount: 180, taxCalcVersion: null }, 1062, 162);
-    expect(screen.getByTestId("po-variance-order-total").textContent).toBe("1080.00");
-    expect(screen.getByTestId("po-variance-invoice-total").textContent).toBe("1062.00");
+    expect(screen.getByTestId("po-variance-order-total").textContent).toBe("1,080.00");
+    expect(screen.getByTestId("po-variance-invoice-total").textContent).toBe("1,062.00");
     expect(screen.getByTestId("po-variance-total-diff").textContent).toBe("-18.00");
     expect(screen.getByTestId("po-variance-tax-diff").textContent).toBe("-18.00");
     expect(screen.getByTestId("po-variance-total-diff").getAttribute("data-differs")).toBe("true");

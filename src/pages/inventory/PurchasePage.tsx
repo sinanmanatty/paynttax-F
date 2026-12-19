@@ -10,6 +10,7 @@ import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import LandedCostSection, { chargeErrors, landedChargesTotal } from "../../components/inventory/LandedCostSection";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
@@ -60,6 +61,8 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
+import { currencyCode, formatMoney } from "../../utils/currency";
+import { paymentSlack, roundMoney } from "../../utils/money";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -171,7 +174,7 @@ function PurchaseForm({
                 <InfoCell label="Stock Location">
                   <input
                     readOnly
-                    value={formState.stock_location_name || "IN Store"}
+                    value={formState.stock_location_name || "—"}
                     className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
                   />
                 </InfoCell>
@@ -336,6 +339,12 @@ export default function PurchasePage() {
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
   const [tenantCurrency, setTenantCurrency] = useState("");
+  const purchaseListPriceResolver = usePriceListResolver(undefined, purchaseDate, false, {
+    supplierId: formState.supplier_id,
+    listType: "purchase",
+    branchId: formState.branch_id,
+    currency: formState.currency || tenantCurrency,
+  });
   const supplierBalance = useSupplierLedgerBalance(
     Number(formState.supplier_id) > 0 ? Number(formState.supplier_id) : null,
   );
@@ -415,7 +424,7 @@ export default function PurchasePage() {
   const [landedOpen, setLandedOpen] = useState(false);
   const [loadedStatus, setLoadedStatus] = useState<string | null>(null);
   const landedTotal = landedChargesTotal(landedCharges);
-  const payableTotal = grandTotal + landedTotal;
+  const payableTotal = roundMoney(grandTotal + landedTotal);
   // Totals-box "Landed cost" row: opens the charge editor, starting a first Freight charge when there is none.
   const openLandedCost = () => {
     setLandedOpen(true);
@@ -711,8 +720,8 @@ export default function PurchasePage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - payableTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${payableTotal.toFixed(2)})`);
+      if (Math.abs(paid - payableTotal) > paymentSlack()) {
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(payableTotal)})`);
         return;
       }
     }
@@ -1029,6 +1038,7 @@ export default function PurchasePage() {
               salesStockLocationId={Number(formState.stock_location_id) || undefined}
               salesStockLocationName={formState.stock_location_name || undefined}
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={purchaseListPriceResolver}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle
@@ -1108,16 +1118,16 @@ export default function PurchasePage() {
           </div>
 
           <div
-            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 ${
+            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white pl-3 pr-24 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:pl-4 sm:pr-28 ${
               sidebarCollapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
             }`}
           >
             <div className="flex items-baseline justify-between gap-3 sm:block sm:space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {payableTotal.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">Grand Total : {currencyCode()} {formatMoney(payableTotal)}</p>
               {landedTotal > 0 && (
-                <p className="text-xs text-gray-500">Includes landed cost : INR {landedTotal.toFixed(2)}</p>
+                <p className="text-xs text-gray-500">Includes landed cost : {currencyCode()} {formatMoney(landedTotal)}</p>
               )}
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-xs text-gray-400">Tax Amount : {currencyCode()} {formatMoney(taxAmount)}</p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button

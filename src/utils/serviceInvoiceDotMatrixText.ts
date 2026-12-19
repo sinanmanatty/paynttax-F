@@ -4,6 +4,8 @@
 // saved snapshot's own value -- nothing is recalculated here.
 import type { InvoiceTemplateProps } from "../components/print/templates/invoice/invoiceTemplateTypes";
 import { printTaxNumberLabel } from "./taxLabels";
+import { currencyCode, numberLocale } from "./currency";
+import { currencyDecimals, moneyDigits } from "./money";
 
 export const SERVICE_DOT_MATRIX_COLUMNS = 80;
 const W = SERVICE_DOT_MATRIX_COLUMNS;
@@ -11,10 +13,7 @@ const W = SERVICE_DOT_MATRIX_COLUMNS;
 type Data = Partial<InvoiceTemplateProps>;
 
 const money = (value: unknown, currency?: string) =>
-  Number(value || 0).toLocaleString(currency === "INR" || currency === "₹" ? "en-IN" : "en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  Number(value || 0).toLocaleString(numberLocale(currency || currencyCode()), moneyDigits(currencyDecimals(currency || currencyCode())));
 const qtyText = (value: unknown) => {
   const n = Number(value || 0);
   return Number.isInteger(n) ? String(n) : n.toFixed(2);

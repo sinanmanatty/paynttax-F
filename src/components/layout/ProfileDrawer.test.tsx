@@ -204,7 +204,7 @@ it("signs an Administrator out on the server and on every device", async () => {
 
   await waitFor(() => expect(leave).toHaveBeenCalled());
   expect(serverSignOut).toHaveBeenCalledTimes(1);
-  expect(leave).toHaveBeenCalledWith("Signed out on every device.");
+  expect(leave).toHaveBeenCalledWith("");
   expect(navigate).not.toHaveBeenCalled();
   expect(useAuthStore.getState().role).toBeNull();
   expect(localStorage.getItem("token")).toBeNull();
@@ -216,7 +216,7 @@ it("signs a Super Admin out on the server too", async () => {
   await signOut();
   fireEvent.click(screen.getByRole("button", { name: "Yes" }));
 
-  await waitFor(() => expect(leave).toHaveBeenCalledWith("Signed out on every device."));
+  await waitFor(() => expect(leave).toHaveBeenCalledWith(""));
   expect(serverSignOut).toHaveBeenCalledTimes(1);
   expect(useAuthStore.getState().role).toBeNull();
 });
@@ -227,7 +227,7 @@ it("still signs out here when the server sign-out fails", async () => {
   await signOut();
   fireEvent.click(screen.getByRole("button", { name: "Yes" }));
 
-  await waitFor(() => expect(leave).toHaveBeenCalledWith("Signed out on this device."));
+  await waitFor(() => expect(leave).toHaveBeenCalledWith(""));
   expect(useAuthStore.getState().role).toBeNull();
   expect(localStorage.getItem("token")).toBeNull();
 });

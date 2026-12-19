@@ -13,6 +13,7 @@ import {
   getPrintSettings,
   savePrintSettings,
 } from "../services/printSettingsService";
+import type { LineStyle, LineWeight } from "../utils/thermalLines";
 import type { DesignerSettings } from "../components/print/templateDesigner/designerTypes";
 import type { BarcodeDesignerSettings } from "../components/print/settings/barcode/barcodeDesignerTypes";
 import {
@@ -25,6 +26,9 @@ import {
   type ModeTemplates,
 } from "../utils/printTemplateResolution";
 import { useAuthStore } from "../store/authStore";
+import type { RestaurantBillTemplate } from "../utils/restaurantBillSlip";
+import type { KotTemplate } from "../utils/kotSlip";
+import type { DeliveryTemplate } from "../utils/deliverySlip";
 import {
   clearPrintTenantCache,
   readCachedPrintSettings,
@@ -67,7 +71,12 @@ export type ThermalTemplate =
   | "thermal_template_3"
   | "thermal_template_4"
   | "thermal_template_5"
-  | "thermal_template_6";
+  | "thermal_template_6"
+  | "thermal_template_7"
+  | "thermal_template_8"
+  | "thermal_template_9"
+  | "thermal_template_10"
+  | "thermal_template_11";
 
 export type DotMatrixTemplate =
   | "dot_matrix_1"
@@ -78,7 +87,7 @@ export type ThermalLogoPosition = "left" | "center" | "right";
 export type ThermalFontSize = "small" | "normal" | "large";
 export type ThermalItemLayout = "single_line" | "two_line";
 
-type PrintSettings = {
+export type PrintSettings = {
   printMode: PrintMode;
   // true (default): report/history print buttons show the A4/Thermal/Dot
   // Matrix chooser. false: they print straight away with printMode.
@@ -120,6 +129,10 @@ type PrintSettings = {
   thermalFooterImage: boolean;
 
   thermalHeaderText: string;
+  /** Shop logo as a data URL ("" = none). Resized before saving. */
+  thermalLogo: string;
+  /** Extra header lines, one per line (FSSAI no, state code, ...). */
+  thermalHeaderLines: string;
   thermalFooterText: string;
   thermalReceiptWidth: "58mm" | "80mm";
   thermalShowLogo: boolean;
@@ -130,6 +143,10 @@ type PrintSettings = {
   // thermalShowPaymode below. See thermalShowPaymode hydration fallback
   // in PrintSettingsProvider for the compatibility path.
   thermalShowBarcode: boolean;
+  /** Lines of the ready thermal presets ("default" keeps each preset's own). */
+  thermalLineWeight?: LineWeight;
+  thermalLineStyle?: LineStyle;
+  thermalItemLines?: boolean;
   thermalShowCustomer: boolean;
   thermalShowItemDescription: boolean;
 
@@ -170,6 +187,36 @@ type PrintSettings = {
   receiptTemplateId: string | null;
   tokenTemplateId: string | null;
   timeFormat: "12h" | "24h";
+
+  // Restaurant bill layout (Print Settings > Restaurant Bill). "classic" = the shared thermal receipt as
+  // always; a preset id (dine_in / counter / delivery / compact) or "custom" (the shop's own layout, picked by
+  // restaurantBillTemplateId) prints the block layout for restaurant and cafe bills.
+  restaurantBillLayout: string;
+  restaurantBillTemplateId: string | null;
+  restaurantBillTemplates: RestaurantBillTemplate[];
+
+  // Kitchen ticket (KOT) printer, see utils/kotPrintProfile.ts. Saved in global_settings like the thermal
+  // fields; nothing saved prints the ticket as it always did (72 mm, normal font, one copy).
+  kotPrinterModel: TokenPrinterModel;
+  kotPaperWidth: TokenPaperWidth;
+  kotPrintableWidthMm: number | null;
+  kotCopies: "1" | "2" | "3";
+  // Kitchen ticket layout: "standard" (default) | another preset id | "custom" (the own layout kotTemplateId).
+  kotLayout: string;
+  kotTemplateId: string | null;
+  kotTemplates: KotTemplate[];
+  // Delivery slip (rider copy) layout: "standard" (default) | another preset id | "custom" (the own layout deliveryTemplateId).
+  deliveryLayout: string;
+  deliveryTemplateId: string | null;
+  deliveryTemplates: DeliveryTemplate[];
+  kotFontSize: TokenFontSize;
+  kotFooterText: string;
+  kotTitle: string;
+  kotShowOrderType: boolean;
+  kotShowCustomer: boolean;
+  kotShowWaiter: boolean;
+  kotShowNotes: boolean;
+  kotShowPrintedAt: boolean;
 };
 
 type PrintSettingsContextType = {
@@ -220,11 +267,16 @@ const defaultSettings: PrintSettings = {
   thermalFooterImage: false,
 
   thermalHeaderText: "PAYNTTAX ERP",
+  thermalLogo: "",
+  thermalHeaderLines: "",
   thermalFooterText: "Thank you, visit again",
   thermalReceiptWidth: "80mm",
   thermalShowLogo: true,
   thermalShowTax: true,
   thermalShowBarcode: false,
+  thermalLineWeight: "default",
+  thermalLineStyle: "default",
+  thermalItemLines: true,
   thermalShowCustomer: true,
   thermalShowItemDescription: true,
 
@@ -257,6 +309,29 @@ const defaultSettings: PrintSettings = {
   receiptTemplateId: null,
   tokenTemplateId: null,
   timeFormat: "12h",
+
+  restaurantBillLayout: "classic",
+  restaurantBillTemplateId: null,
+  restaurantBillTemplates: [],
+
+  kotPrinterModel: "same",
+  kotPaperWidth: "80mm",
+  kotPrintableWidthMm: null,
+  kotCopies: "1",
+  kotLayout: "standard",
+  kotTemplateId: null,
+  kotTemplates: [],
+  deliveryLayout: "standard",
+  deliveryTemplateId: null,
+  deliveryTemplates: [],
+  kotFontSize: "normal",
+  kotFooterText: "",
+  kotTitle: "KITCHEN ORDER TICKET",
+  kotShowOrderType: true,
+  kotShowCustomer: true,
+  kotShowWaiter: true,
+  kotShowNotes: true,
+  kotShowPrintedAt: true,
 };
 
 // Edits made before the tenant's settings have been loaded from the

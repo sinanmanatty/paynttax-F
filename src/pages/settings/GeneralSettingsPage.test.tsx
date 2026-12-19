@@ -241,10 +241,10 @@ describe("tracking info and read-only accounting facts", () => {
     expect(screen.getByText("Tax terminology")).toBeDefined();
     expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/creation/tax-tax-models");
     expect(screen.queryByRole("switch")).toBeNull();
-    // Only the Tax group's own settings are editable here (round off, lock date); costing and
+    // Only real settings are editable here (round off, lock date, cheque posting); costing and
     // terminology stay read-only facts.
     const combos = screen.queryAllByRole("combobox");
-    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals"]);
+    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals", "Round off direction (sales)", "Cheque / PDC posting"]);
     expect(screen.getByLabelText("Tax lock date")).toBeDefined();
   });
 
@@ -276,3 +276,62 @@ describe("AI Chatbot Assistant toggle in General Settings", () => {
   });
 });
 
+
+describe("Kitchen mode setting", () => {
+  const openPos = () => fireEvent.click(screen.getByRole("button", { name: /^POS/ }));
+  const select = () => screen.getByRole("combobox", { name: /kitchen mode/i }) as HTMLSelectElement;
+
+  it("shows the stored mode and defaults to the kitchen screen when none is stored", async () => {
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "none" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("none"));
+    cleanup();
+    mockedGet.mockResolvedValue({ data: { data: {} } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+  });
+
+  it("saves the chosen mode through the POS settings endpoint", async () => {
+    mockedUpdate.mockResolvedValue({ data: { data: { kitchen_mode: "printer" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+    fireEvent.change(select(), { target: { value: "printer" } });
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ kitchen_mode: "printer" }));
+  });
+
+  it("is hidden for a business that is not a restaurant or cafe", async () => {
+    setAuth({ businessCategory: "RETAIL" });
+    renderPage();
+    expect(screen.queryByRole("combobox", { name: /kitchen mode/i })).toBeNull();
+  });
+
+  it("without the kitchen display licence the kitchen screen mode is not offered and the stored one reads as printer", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT"] });
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "screen" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("printer"));
+    expect(Array.from(select().options).map((o) => o.value)).toEqual(["printer", "none"]);
+  });
+
+  it("with the kitchen display licence all three modes are offered", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT", "KDS_SCREEN"] });
+    mockedGet.mockResolvedValue({ data: { data: { kitchen_mode: "screen" } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(select().value).toBe("screen"));
+    expect(Array.from(select().options).map((o) => o.value)).toEqual(["screen", "printer", "none"]);
+  });
+
+  it("the Open KDS link needs the kitchen display licence", async () => {
+    setAuth({ permissions: ["KOT_MASTERS", "KOT"] });
+    renderPage();
+    openPos();
+    await waitFor(() => select());
+    expect(screen.queryByText("Open KDS →")).toBeNull();
+    expect(screen.queryByText(/Open KDS/)).toBeNull();
+  });
+});

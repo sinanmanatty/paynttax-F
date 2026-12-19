@@ -1,4 +1,5 @@
 import api from "../api/api";
+import { numberLocale } from "../utils/currency";
 
 export type BillingInterval = "monthly" | "yearly";
 export type SubscriptionStateName = "legacy" | "trial" | "active" | "grace" | "expired";
@@ -196,7 +197,8 @@ export type RecordPaymentInput = {
   currency: string;
   amount: number;
   method: string;
-  reference: string;
+  /** Optional for cash only: the server then issues the receipt number. */
+  reference?: string;
   note?: string;
   /** yyyy-mm-dd, the day the money was received. */
   paid_on?: string;
@@ -215,6 +217,19 @@ export type PlanInput = {
   sort_order: number;
   prices: PlanPrice[];
 };
+
+/** What the Reference box asks for, per payment mode. Cash gets a system receipt number when left blank. */
+export const REFERENCE_HINTS: Record<string, { label: string; placeholder: string; required: boolean }> = {
+  bank_transfer: { label: "Reference (UTR / bank ref. no.)", placeholder: "UTR or bank reference", required: true },
+  upi: { label: "Reference (UPI transaction ID)", placeholder: "UPI transaction ID", required: true },
+  cheque: { label: "Reference (cheque no.)", placeholder: "Cheque number", required: true },
+  card: { label: "Reference (card approval / auth code)", placeholder: "Approval code", required: true },
+  cash: { label: "Receipt no. (optional)", placeholder: "Leave blank to auto-generate (RCPT-00001)", required: false },
+  other: { label: "Reference", placeholder: "Reference number", required: true },
+};
+
+/** India: cash receipts of Rs 2,00,000 or more in a day are restricted (Income-tax Act s.269ST). Warn only. */
+export const CASH_LIMIT_INR = 200000;
 
 export const PAYMENT_METHODS: { value: string; label: string }[] = [
   { value: "bank_transfer", label: "Bank transfer" },
@@ -496,7 +511,7 @@ export const formatDate = (value: string | null | undefined): string => {
 };
 
 export const formatMoney = (amount: number, currency: string): string =>
-  `${currency} ${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${currency} ${Number(amount).toLocaleString(numberLocale(currency), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Tax on subscription payments, by company country (canonical lower-case name).
 export type TaxRate = { country: string; tax_label: string; rate: number };

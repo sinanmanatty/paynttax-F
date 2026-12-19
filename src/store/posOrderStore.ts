@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { roundNearest } from "../utils/money";
 
 // One item as returned by createKot()'s response (repository/billing/
 // KotRepository.py::create_kot's `items` list) -- only the fields
@@ -99,6 +100,9 @@ export type CartLine = {
   // RestaurantCafePOS.tsx filters on this) since the kitchen has no use
   // for a packaging-charge line. Still billed normally on Settle Bill.
   isFeeLine?: boolean;
+  // Kitchen note for this one item ("Cold", "No ice"). Sent as KOT line `specification`, printed on the kitchen
+  // ticket under the item; never on the customer bill.
+  specification?: string;
   // Combo identity fields:
   bundle_id?: number;
   bundle_name?: string;
@@ -149,7 +153,7 @@ export type OrderMeta = {
 
   // Free-text kitchen note for the whole order (2026-09-04) -- printed on
   // the KOT ticket via kotPrint.ts's narration field, not sent to the
-  // Invoice. Separate from per-line item notes (none exist yet on CartLine).
+  // Invoice. Separate from the per-item note (CartLine.specification).
   narration: string;
 };
 
@@ -214,6 +218,7 @@ interface PosOrderState {
   ) => void;
   updateQty: (lineKey: string, delta: number) => void;
   setQty: (lineKey: string, qty: number) => void;
+  setLineNote: (lineKey: string, note: string) => void;
   setSaleUnit: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
   /** UOM v3 S7: price-list price for unsent lines of a product still at the price they were added with. */
   applyListPrice: (productId: number, addedRate: number, price: number) => void;
@@ -304,11 +309,22 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     const lineKey = id != null ? `${id}::${product.product_code ?? ""}` : `adhoc::${name}::${Date.now()}`;
 
     set((state) => {
-      const existing = state.cart.find((line) => line.line_key === lineKey && !line.sentToKot);
+      const existing =
+        id != null
+          ? state.cart.find(
+              (line) =>
+                line.product_id === id &&
+                (line.product_code ?? "") === (product.product_code ?? "") &&
+                !line.sentToKot &&
+                !line.isComboParent &&
+                !line.bundle_id &&
+                !line.specification,
+            )
+          : undefined;
       if (existing) {
         return {
           cart: state.cart.map((line) =>
-            line.line_key === lineKey && !line.sentToKot
+            line.line_key === existing.line_key
               ? { ...line, qty: line.qty + 1 }
               : line,
           ),
@@ -389,6 +405,13 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           line.line_key === lineKey ? { ...line, qty: line.qty + delta } : line,
         )
         .filter((line) => line.qty > 0),
+    }));
+  },
+
+  setLineNote: (lineKey, note) => {
+    const text = note.trim();
+    set((state) => ({
+      cart: state.cart.map((line) => (line.line_key === lineKey ? { ...line, specification: text || undefined } : line)),
     }));
   },
 
@@ -495,7 +518,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           product_code: undefined,
           qty: 1,
           unit: "Nos",
-          rate: Math.round(Number(amount) * 100) / 100,
+          rate: roundNearest(Number(amount)),
           tax_pct: 0,
           discount_pct: 0,
           sentToKot: false,
@@ -510,7 +533,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     set((state) => ({
       cart: state.cart.map((line) =>
         line.line_key === lineKey
-          ? { ...line, rate: Math.round(Number(amount) * 100) / 100 }
+          ? { ...line, rate: roundNearest(Number(amount)) }
           : line,
       ),
     }));
@@ -694,6 +717,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           package_content_qty: item.package_content_qty ?? undefined,
           batch_allocations: item.batch_allocations ?? undefined,
           kitchen_id: item.kitchen_id ?? null,
+          specification: item.specification ?? undefined,
           requires_kitchen: item.requires_kitchen,
           bundle_id: item.bundle_id ?? undefined,
           bundle_name: item.bundle_name ?? undefined,
@@ -772,6 +796,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             package_content_qty: item.package_content_qty ?? undefined,
             batch_allocations: item.batch_allocations ?? undefined,
             kitchen_id: item.kitchen_id ?? null,
+            specification: item.specification ?? undefined,
             requires_kitchen: item.requires_kitchen,
             bundle_id: item.bundle_id ?? undefined,
             bundle_name: item.bundle_name ?? undefined,

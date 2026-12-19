@@ -45,7 +45,7 @@ export default function WaiterTableGrid() {
     try {
       const { from_date, to_date } = todayWindow();
       const [tablesRes, kotsRes] = await Promise.all([
-        getTables(),
+        getTables({ forPos: true }),
         getKots({ from_date, to_date, include_active: true }),
       ]);
       setTables(
@@ -87,10 +87,10 @@ export default function WaiterTableGrid() {
 
   return (
     <div className="min-h-screen bg-[#F1F3F6] pb-6" onClickCapture={playClick}>
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-[#0D47A1] px-4 py-3 text-white shadow">
+      <header className="sticky top-0 z-10 flex items-center justify-between bg-[#0D47A1] px-4 py-3 text-white shadow lg:px-5 lg:py-3.5">
         <div>
           <p className="text-xs uppercase tracking-wide text-white/70">Tables</p>
-          <p className="text-sm font-bold">{userName || "Waiter"}</p>
+          <p className="text-sm font-bold lg:text-[17px]">{userName || "Waiter"}</p>
         </div>
         <div className="flex gap-2">
           <button
@@ -104,12 +104,14 @@ export default function WaiterTableGrid() {
         </div>
       </header>
 
-      <div className="p-3">
+      <div className="p-2 sm:p-3 lg:p-4">
         <TableGridPicker
           tables={tables}
           activeKots={activeKots}
           onSelectTable={openTable}
-          columnsClassName="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+          columnsClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7"
+          sectionLayout="rail"
+          compact
         />
       </div>
     </div>

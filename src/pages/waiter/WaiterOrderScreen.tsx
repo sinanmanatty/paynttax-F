@@ -15,14 +15,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowLeft, ClipboardList, Minus, Plus, StickyNote, X } from "lucide-react";
+import { ArrowLeft, ClipboardList, Flame, Minus, Plus, Search, Star, StickyNote, UtensilsCrossed, X } from "lucide-react";
 import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
+import {
+  getMenuSections,
+  getRestaurantCatalog,
+  getRestaurantCombos,
+  getRestaurantFavorites,
+  getRestaurantMenuConfig,
+  getRestaurantPopular,
+  type MenuSection,
+  type PopularItem,
+} from "../../services/billing/restaurantMenuService";
+import type { Bundle } from "../../services/inventory/bundleService";
+import { eligibleFavoriteIds, eligibleSections, loadRestaurantCatalogSafe } from "../billing/restaurantMenuEligibility";
 import { getOrderTypes, createKot, getKotById } from "../../services/creations/kotMasterService";
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { currencySign, formatMoney } from "../../utils/currency";
 
 type LocationState = {
   tableId: number;
@@ -41,6 +54,10 @@ type CartLine = {
   tax_pct: number;
   specification: string;
 };
+
+// A combo (bundle) added from the Combos tab. Priced by the combo price only; the server expands it into
+// its component KOT lines (same as the POS), so only {bundle_id, qty} is sent.
+type ComboLine = { key: string; bundle_id: number; name: string; price: number; qty: number; components: string[] };
 
 type SentKotItem = { id: number; product_name: string; qty: number; unit: string; line_status: string };
 
@@ -132,7 +149,14 @@ export default function WaiterOrderScreen() {
   const [orderTypeName, setOrderTypeName] = useState<string | null>(null);
   const [sentKots, setSentKots] = useState<SentKot[]>([]);
 
-  const [activeCategoryId, setActiveCategoryId] = useState<number | "all">("all");
+  const [bundles, setBundles] = useState<Bundle[]>([]);
+  const [favorites, setFavorites] = useState<number[]>([]);
+  const [popularItems, setPopularItems] = useState<PopularItem[]>([]);
+  const [menuSections, setMenuSections] = useState<MenuSection[]>([]);
+
+  // "all" | "favorites" | "popular" | "combos" | "sec-<id>" | <category id>
+  const [activeCategoryId, setActiveCategoryId] = useState<number | string>("all");
+  const [search, setSearch] = useState("");
 
   // Draft protection (2026-09-08): unsent cart persisted per-table so a
   // phone tab reload/background/back-button doesn't silently wipe an
@@ -158,6 +182,27 @@ export default function WaiterOrderScreen() {
       // storage full/unavailable -- draft just won't persist, cart still works
     }
   }, [cart, draftKey]);
+
+  // Combos live beside the item cart (own draft key, so older item-only drafts still load).
+  const comboDraftKey = draftKey ? `${draftKey}_combos` : null;
+  const [comboCart, setComboCart] = useState<ComboLine[]>(() => {
+    if (!comboDraftKey) return [];
+    try {
+      const raw = localStorage.getItem(comboDraftKey);
+      return raw ? (JSON.parse(raw) as ComboLine[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (!comboDraftKey) return;
+    try {
+      if (comboCart.length > 0) localStorage.setItem(comboDraftKey, JSON.stringify(comboCart));
+      else localStorage.removeItem(comboDraftKey);
+    } catch {
+      // best-effort draft only
+    }
+  }, [comboCart, comboDraftKey]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [noteTarget, setNoteTarget] = useState<{ key: string; name: string } | { product: any } | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -174,13 +219,53 @@ export default function WaiterOrderScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const [productsRes, categoriesRes, orderTypesRes] = await Promise.all([
-          getProducts(),
+        // Same curated menu as the Restaurant/Cafe POS: the catalog endpoint applies menu curation, and the
+        // loader fails closed (never the whole ERP list) when curation is on and the catalog cannot load.
+        const [catalog, categoriesRes, orderTypesRes, bundlesRes, favoritesRes, popularRes, sectionsRes] = await Promise.all([
+          loadRestaurantCatalogSafe<any>({
+            getCatalog: getRestaurantCatalog,
+            getConfig: getRestaurantMenuConfig,
+            getAllProducts: getProducts,
+            emptyRows: { data: { data: [] } },
+          }),
           getCategories(),
           getOrderTypes(),
+          // Favorites / popular / sections / combos are optional extras: a failure leaves the tab hidden,
+          // it never blocks the menu.
+          getRestaurantCombos().catch(() => null),
+          getRestaurantFavorites().catch(() => null),
+          getRestaurantPopular(12).catch(() => null),
+          getMenuSections(false).catch(() => null),
         ]);
-        setProducts(extractRows(productsRes).map(normalizeProduct));
-        setCategories(extractRows(categoriesRes).map((c: any) => ({ id: c.id, name: getCategoryName(c) })));
+        const menuProducts = extractRows(catalog.rows).map(normalizeProduct);
+        setProducts(menuProducts);
+        const rowsOf = (res: any) => {
+          const d = res?.data?.data ?? res?.data ?? [];
+          return Array.isArray(d) ? d : [];
+        };
+        setFavorites(rowsOf(favoritesRes));
+        setPopularItems(rowsOf(popularRes));
+        setMenuSections(rowsOf(sectionsRes));
+        setBundles(
+          rowsOf(bundlesRes)
+            .filter((b: any) => b.is_active && b.items && b.items.length > 0)
+            .map((b: any) => ({
+              ...b,
+              items: (b.items || []).map((bi: any) => ({
+                ...bi,
+                product_name:
+                  bi.product_name || menuProducts.find((p: any) => p.id === bi.product_id)?.name || `Product #${bi.product_id}`,
+              })),
+            })),
+        );
+        if (catalog.catalogFailed) toast.error("Could not load the restaurant menu. Check the connection and reload.");
+        // Only categories that still have a product on the menu.
+        const menuCategoryIds = new Set(menuProducts.map((p: any) => p.category_id));
+        setCategories(
+          extractRows(categoriesRes)
+            .filter((c: any) => menuCategoryIds.has(c.id))
+            .map((c: any) => ({ id: c.id, name: getCategoryName(c) })),
+        );
 
         const types = extractRows(orderTypesRes);
         const dineIn = types.find((o: any) => o.order_mode === "Dine In") ?? types[0];
@@ -235,15 +320,75 @@ export default function WaiterOrderScreen() {
     return () => clearInterval(interval);
   }, [loadSentKots]);
 
-  const filteredProducts = useMemo(
-    () =>
-      products.filter((p) => {
-        if (isService(p)) return false;
-        if (isUnitTracked(p)) return false;
-        return activeCategoryId === "all" || p.category_id === activeCategoryId;
-      }),
-    [products, activeCategoryId],
+  const visibleFavorites = useMemo(() => eligibleFavoriteIds(favorites, products), [favorites, products]);
+  const visibleSections = useMemo(
+    () => eligibleSections(menuSections, products).filter((s) => s.is_active !== false && s.items_count > 0),
+    [menuSections, products],
   );
+  const popularProductIds = useMemo(
+    () => popularItems.filter((i) => !i.is_bundle && i.product_id).map((i) => Number(i.product_id)),
+    [popularItems],
+  );
+  const popularCombos = useMemo(() => {
+    const ids = new Set(popularItems.filter((i) => i.is_bundle && i.bundle_id).map((i) => Number(i.bundle_id)));
+    return bundles.filter((b) => ids.has(b.id));
+  }, [popularItems, bundles]);
+
+  // Tabs: only the ones that have something to show.
+  const specialTabs = useMemo(() => {
+    const tabs: { id: string; label: string }[] = [];
+    if (visibleFavorites.length > 0) tabs.push({ id: "favorites", label: "Favorites" });
+    if (popularProductIds.length > 0 || popularCombos.length > 0) tabs.push({ id: "popular", label: "Popular" });
+    if (bundles.length > 0) tabs.push({ id: "combos", label: "Combos" });
+    visibleSections.forEach((s) => tabs.push({ id: `sec-${s.id}`, label: s.section_name }));
+    return tabs;
+  }, [visibleFavorites.length, popularProductIds.length, popularCombos.length, bundles.length, visibleSections]);
+
+  const q = search.trim().toLowerCase();
+  // One tab list for both layouts: top chips on phones, left rail from md up.
+  const navTabs = useMemo(
+    () => [
+      { id: "all" as number | string, label: "All" },
+      ...specialTabs,
+      ...categories.map((c) => ({ id: c.id as number | string, label: c.name })),
+    ],
+    [specialTabs, categories],
+  );
+
+  const tabCombos: Bundle[] = (
+    activeCategoryId === "combos" ? bundles : activeCategoryId === "popular" ? popularCombos : []
+  ).filter(
+    (b) =>
+      !q ||
+      b.name.toLowerCase().includes(q) ||
+      String(b.barcode ?? "").toLowerCase().includes(q) ||
+      (b.items || []).some((i) => String(i.product_name ?? "").toLowerCase().includes(q)),
+  );
+
+  const filteredProducts = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const sellable = products.filter(
+      (p) =>
+        !isService(p) &&
+        !isUnitTracked(p) &&
+        (!needle || String(p.name).toLowerCase().includes(needle) || String(p.code ?? "").toLowerCase().includes(needle)),
+    );
+    if (activeCategoryId === "combos") return [];
+    if (activeCategoryId === "favorites") {
+      const fav = new Set(visibleFavorites);
+      return sellable.filter((p) => fav.has(p.id));
+    }
+    if (activeCategoryId === "popular") {
+      const order = new Map(popularProductIds.map((id, idx) => [id, idx]));
+      return sellable.filter((p) => order.has(p.id)).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    }
+    if (typeof activeCategoryId === "string" && activeCategoryId.startsWith("sec-")) {
+      const sec = visibleSections.find((s) => s.id === Number(activeCategoryId.slice(4)));
+      const order = new Map((sec?.product_ids ?? []).map((id, idx) => [id, idx]));
+      return sellable.filter((p) => order.has(p.id)).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    }
+    return sellable.filter((p) => activeCategoryId === "all" || p.category_id === activeCategoryId);
+  }, [products, activeCategoryId, visibleFavorites, popularProductIds, visibleSections, search]);
 
   // Collapse Half/Full/Quarter siblings sharing a variant_group_key into
   // one tile -- tapping it opens VariantPickerModal instead of adding
@@ -306,8 +451,33 @@ export default function WaiterOrderScreen() {
 
   const removeLine = (key: string) => setCart((prev) => prev.filter((l) => l.key !== key));
 
-  const cartCount = cart.reduce((sum, l) => sum + l.qty, 0);
-  const cartTotal = cart.reduce((sum, l) => sum + l.qty * l.rate * (1 + l.tax_pct / 100), 0);
+  const addCombo = (b: Bundle) => {
+    setComboCart((prev) => {
+      const existing = prev.find((c) => c.bundle_id === b.id);
+      if (existing) return prev.map((c) => (c.bundle_id === b.id ? { ...c, qty: c.qty + 1 } : c));
+      return [
+        ...prev,
+        {
+          key: `combo-${b.id}-${Date.now()}`,
+          bundle_id: b.id,
+          name: b.name,
+          price: Number(b.price) || 0,
+          qty: 1,
+          components: (b.items || []).map((i) => `${i.qty}× ${i.product_name ?? `Product #${i.product_id}`}`),
+        },
+      ];
+    });
+  };
+  const changeComboQty = (bundleId: number, delta: number) =>
+    setComboCart((prev) => prev.map((c) => (c.bundle_id === bundleId ? { ...c, qty: c.qty + delta } : c)).filter((c) => c.qty > 0));
+  const removeCombo = (key: string) => setComboCart((prev) => prev.filter((c) => c.key !== key));
+  const comboQtyInCart = (bundleId: number) => comboCart.find((c) => c.bundle_id === bundleId)?.qty ?? 0;
+
+  const hasNewLines = cart.length > 0 || comboCart.length > 0;
+  const cartCount = cart.reduce((sum, l) => sum + l.qty, 0) + comboCart.reduce((sum, c) => sum + c.qty, 0);
+  const cartTotal =
+    cart.reduce((sum, l) => sum + l.qty * l.rate * (1 + l.tax_pct / 100), 0) +
+    comboCart.reduce((sum, c) => sum + c.qty * c.price, 0);
 
   const openNote = (key: string) => {
     const line = cart.find((l) => l.key === key);
@@ -325,7 +495,7 @@ export default function WaiterOrderScreen() {
   };
 
   const handleSendToKot = useCallback(async () => {
-    if (!state?.tableId || cart.length === 0) return;
+    if (!state?.tableId || (cart.length === 0 && comboCart.length === 0)) return;
     setSending(true);
     try {
       await createKot({
@@ -343,11 +513,13 @@ export default function WaiterOrderScreen() {
           tax_pct: l.tax_pct,
           specification: l.specification || undefined,
         })),
+        combos: comboCart.map((c) => ({ bundle_id: c.bundle_id, qty: c.qty })),
       });
       toast.success("Sent to kitchen");
       if (draftKey) {
         try {
           localStorage.removeItem(draftKey);
+          if (comboDraftKey) localStorage.removeItem(comboDraftKey);
         } catch {
           // best-effort cleanup only
         }
@@ -359,11 +531,11 @@ export default function WaiterOrderScreen() {
     } finally {
       setSending(false);
     }
-  }, [state, cart, orderTypeId, orderTypeName, navigate]);
+  }, [state, cart, comboCart, comboDraftKey, orderTypeId, orderTypeName, navigate]);
 
   if (!state?.tableId) return null;
 
-  const hasSheetContent = cart.length > 0 || sentKots.length > 0;
+  const hasSheetContent = hasNewLines || sentKots.length > 0;
 
   return (
     // lg+ splits into [menu][docked cart panel] side by side; below that
@@ -371,53 +543,98 @@ export default function WaiterOrderScreen() {
     // taking a column, since a phone/portrait-tablet has no width to spare.
     <div className="flex h-dvh flex-col overflow-hidden bg-[#F1F3F6] md:flex-row" onClickCapture={playClick}>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#0D47A1] px-3 py-3 text-white shadow">
+        <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#0D47A1] px-3 py-3 text-white shadow lg:px-4 lg:py-3.5">
           <button type="button" onClick={() => navigate("/waiter")} className="rounded-full p-1 hover:bg-white/15">
             <ArrowLeft size={20} />
           </button>
-          <span className="text-base font-extrabold">{state.tableName}</span>
+          <span className="text-base font-extrabold lg:text-xl">{state.tableName}</span>
         </header>
 
-        {/* Category chips -- directly under the header now, menu grid gets
-            the rest of the screen (no "Already Sent" block pinned above it). */}
-        <div className="flex shrink-0 gap-2 overflow-x-auto bg-[#F1F3F6] px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setActiveCategoryId("all")}
-            className={`h-10 shrink-0 rounded-full px-5 text-sm font-bold ${
-              activeCategoryId === "all" ? "bg-[#0D47A1] text-white" : "border border-slate-200 bg-white text-slate-600"
-            }`}
-          >
-            All
-          </button>
-          {categories.map((c) => (
+        {/* Menu: category rail on the left at every width (narrow on phones), search + an equal-size
+            tile grid (2 per row on phones) on the right. */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <nav
+          aria-label="Menu categories"
+          className="flex w-24 shrink-0 flex-col gap-1 overflow-y-auto border-e border-slate-200 bg-white p-1.5 sm:w-32 md:w-36 md:p-2 lg:w-[216px] lg:p-3"
+        >
+          {navTabs.map((t) => (
             <button
-              key={c.id}
+              key={String(t.id)}
               type="button"
-              onClick={() => setActiveCategoryId(c.id)}
-              className={`h-10 shrink-0 rounded-full px-5 text-sm font-bold ${
-                activeCategoryId === c.id ? "bg-[#0D47A1] text-white" : "border border-slate-200 bg-white text-slate-600"
+              onClick={() => setActiveCategoryId(t.id)}
+              className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-2 text-left text-xs font-bold sm:text-sm md:px-3 lg:min-h-[52px] lg:px-3.5 lg:text-[17px] ${
+                activeCategoryId === t.id ? "bg-[#0D47A1] text-white" : "text-slate-700 hover:bg-slate-100"
               }`}
             >
-              {c.name}
+              {t.id === "favorites" && <Star size={14} className={`shrink-0 ${activeCategoryId === t.id ? "fill-white" : "fill-amber-400 text-amber-500"}`} />}
+              {t.id === "popular" && <Flame size={14} className={`shrink-0 ${activeCategoryId === t.id ? "" : "text-rose-500"}`} />}
+              {t.id === "combos" && <UtensilsCrossed size={14} className={`shrink-0 ${activeCategoryId === t.id ? "" : "text-orange-500"}`} />}
+              <span className="line-clamp-2 min-w-0 break-words">{t.label}</span>
             </button>
           ))}
+        </nav>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="shrink-0 bg-[#F1F3F6] px-2 py-2 sm:px-3 lg:px-4 lg:py-3">
+          <div className="relative">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={activeCategoryId === "combos" ? "Search combos…" : "Search items…"}
+              className="h-11 w-full rounded-full border border-slate-200 bg-white pl-9 pr-9 text-sm lg:h-12 lg:text-[15px] text-slate-900 outline-none focus:border-[#0D47A1]"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Dense product grid -- 2 cols on phones, up to 6 on wide tablets.
-            Whole tile is the tap target (min 48x48 by a wide margin); no
-            separate ADD button anywhere. */}
+        {/* Tile grid: every tile is the same fixed-height rectangle, 2 per row (3-4 on wide screens). The whole
+            tile is the tap target; the note icon is its own button. */}
         <div
-          className={`min-h-0 flex-1 overflow-y-auto p-3 pb-3 ${
+          className={`min-h-0 flex-1 overflow-y-auto px-2 pb-3 sm:px-3 lg:px-4 ${
             hasSheetContent ? "pb-28 md:pb-3" : ""
           }`}
         >
-          {/* Mobile-first: 1-col list below sm (a full-width row per item,
-              image thumbnail small/omitted rather than a tiny square in a
-              cramped 2-up grid). Tablet (sm/md) steps up to a 2-3 col grid;
-              md's column count is a notch lower than lg/xl since the docked
-              cart panel below eats ~35% of the width from md up. */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-3 lg:gap-3 xl:grid-cols-4 2xl:grid-cols-6">
+            {tabCombos.map((combo) => {
+              const comboQty = comboQtyInCart(combo.id);
+              return (
+                <div
+                  key={`combo-${combo.id}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => addCombo(combo)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") addCombo(combo);
+                  }}
+                  className="relative flex h-[132px] lg:h-[158px] cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-xl border border-orange-200 bg-white p-2.5 text-left shadow-sm transition active:scale-95"
+                >
+                  {comboQty > 0 && (
+                    <span className="absolute end-1.5 top-1.5 z-10 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#2E7D32] px-1.5 text-xs font-extrabold text-white shadow">
+                      {comboQty}
+                    </span>
+                  )}
+                  <div className="min-h-0">
+                    <p className="line-clamp-2 pe-6 text-[13px] font-bold leading-tight lg:text-[15.5px] text-slate-900">{combo.name}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500 lg:text-[13px]">
+                      {(combo.items || []).map((i) => `${i.qty}\u00d7 ${i.product_name ?? ""}`).join(", ")}
+                    </p>
+                  </div>
+                  <p className="text-sm font-extrabold text-emerald-600 lg:text-[17px]">
+                    {currencySign()}{formatMoney(Number(combo.price) || 0)}
+                  </p>
+                </div>
+              );
+            })}
             {catalogItems.map((item: any) => {
               const group = isVariantGroup(item) ? (item as VariantGroup) : null;
               const qty = group ? 0 : qtyInCart(item.id);
@@ -427,12 +644,8 @@ export default function WaiterOrderScreen() {
               const price = group ? group.fromPrice : Number(item.price) || 0;
               const image = group ? group.variants[0]?.image_url : item.image_url;
 
-              // A plain <div role="button"> here, not a <button> -- the
-              // note icon below needs to be its own real, independently
-              // tappable <button> nested inside, and a <button> can't
-              // contain another <button> (invalid HTML, breaks click
-              // targeting). Keyboard/a11y activation (Enter/Space) wired
-              // by hand to match.
+              // A plain <div role="button"> (not a <button>): the note icon is its own real button nested inside,
+              // and a <button> cannot contain another <button>.
               const hasNote = !group && Boolean(cart.find((l) => l.product_id === item.id)?.specification);
 
               return (
@@ -445,10 +658,7 @@ export default function WaiterOrderScreen() {
                   onKeyDown={(e) => {
                     if (!outOfStock && (e.key === "Enter" || e.key === " ")) handleTileTap(item);
                   }}
-                  // 2026-09-08 mobile-first pass: below sm this is a
-                  // horizontal list row (small/omitted thumbnail + text);
-                  // sm and up it's the original vertical image-card grid.
-                  className={`relative flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm transition active:scale-95 sm:min-h-[128px] sm:flex-col sm:items-stretch sm:gap-0 sm:p-0 ${
+                  className={`relative flex h-[132px] lg:h-[158px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition active:scale-95 ${
                     outOfStock ? "cursor-not-allowed opacity-50" : "cursor-pointer"
                   }`}
                 >
@@ -457,13 +667,9 @@ export default function WaiterOrderScreen() {
                       {qty}
                     </span>
                   )}
-                  {/* Narration -- lets a waiter attach a note ("no onions",
-                      "extra spicy") right when picking the item, not only
-                      after it's in the cart. Own tap target, stops
-                      propagation so it never also fires the add-to-cart
-                      tile tap. Variant groups skip this -- picking a size
-                      via VariantPickerModal comes first; note still
-                      reachable from the cart sheet afterward like before. */}
+                  {/* Narration: attach a note ("no onions") right when picking the item. Own tap target, stops
+                      propagation so it never also adds the item. Variant groups skip it (pick a size first; the
+                      note is still reachable from the cart afterwards). */}
                   {!group && (
                     <button
                       type="button"
@@ -472,44 +678,49 @@ export default function WaiterOrderScreen() {
                         openNoteForProduct(item);
                       }}
                       title={hasNote ? "Edit note" : "Add note"}
-                      className={`absolute start-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full shadow transition active:scale-95 ${
+                      className={`absolute start-1.5 top-1.5 z-10 flex h-7 w-7 lg:h-[34px] lg:w-[34px] items-center justify-center rounded-full shadow transition active:scale-95 ${
                         hasNote ? "bg-amber-400 text-amber-900" : "bg-white/90 text-slate-500 hover:bg-white"
                       }`}
                     >
                       <StickyNote size={14} />
                     </button>
                   )}
-                  {/* No grey placeholder box when a product has no photo --
-                      a text-only row/card saves real screen space instead
-                      of every un-photographed item wasting a fixed-height
-                      empty block. */}
                   {image && (
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:h-16 sm:w-full sm:rounded-none">
+                    <div className="h-14 w-full shrink-0 bg-slate-100 lg:h-[72px]">
                       <img src={image} alt={name} className="h-full w-full object-cover" />
                     </div>
                   )}
                   <div
-                    className={`flex min-w-0 flex-1 flex-col justify-center gap-0.5 ${
-                      image ? "sm:px-2.5 sm:py-2" : "pt-1 sm:px-2.5 sm:pb-2 sm:pt-7"
+                    className={`flex min-h-0 flex-1 flex-col justify-between gap-1 px-2.5 pb-2 ${
+                      image || group ? "pt-2" : "pt-9 lg:pt-11"
                     }`}
                   >
-                    <p className="line-clamp-2 text-sm font-bold leading-tight text-slate-900">{name}</p>
-                    <p className="text-sm font-extrabold text-emerald-600">
-                      {priceLabel}₹{price.toFixed(2)}
-                    </p>
-                    {outOfStock && (
-                      <span className="mt-0.5 inline-block w-fit rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
-                        Out of Stock
-                      </span>
-                    )}
+                    <p className="line-clamp-2 text-[13px] font-bold leading-tight lg:text-[15.5px] text-slate-900">{name}</p>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {price > 0 ? (
+                        <p className="text-sm font-extrabold text-emerald-600 lg:text-[17px]">
+                          {priceLabel}{currencySign()}{formatMoney(price)}
+                        </p>
+                      ) : (
+                        <p className="text-sm font-bold text-amber-600">Price not set</p>
+                      )}
+                      {outOfStock && (
+                        <span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                          Out of Stock
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
             })}
-            {catalogItems.length === 0 && (
+            {catalogItems.length === 0 && tabCombos.length === 0 && (
               <p className="col-span-full py-10 text-center text-sm text-slate-400">No items in this category.</p>
             )}
           </div>
+        </div>
+
+        </div>
         </div>
 
         {/* Sticky bottom bar (phones/portrait-tablet only, hidden at lg+
@@ -523,17 +734,17 @@ export default function WaiterOrderScreen() {
               type="button"
               onClick={() => setSheetOpen((o) => !o)}
               className={`flex w-full items-center gap-3 border-t border-slate-200 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] ${
-                cart.length > 0 ? "bg-white" : "bg-amber-50"
+                hasNewLines ? "bg-white" : "bg-amber-50"
               }`}
             >
-              <ClipboardList size={20} className={cart.length > 0 ? "text-[#0D47A1]" : "text-amber-600"} />
+              <ClipboardList size={20} className={hasNewLines ? "text-[#0D47A1]" : "text-amber-600"} />
               <span className="flex-1 text-left">
-                {cart.length > 0 ? (
+                {hasNewLines ? (
                   <>
                     <span className="block text-xs text-slate-500">
                       {cartCount} item{cartCount > 1 ? "s" : ""} in this order
                     </span>
-                    <span className="block text-base font-extrabold text-[#0D47A1]">₹{cartTotal.toFixed(2)}</span>
+                    <span className="block text-base font-extrabold text-[#0D47A1] lg:text-lg">{currencySign()}{formatMoney(cartTotal)}</span>
                   </>
                 ) : (
                   <span className="block text-sm font-bold text-amber-800">
@@ -541,7 +752,7 @@ export default function WaiterOrderScreen() {
                   </span>
                 )}
               </span>
-              {cart.length > 0 && (
+              {hasNewLines && (
                 <span
                   onClick={(e) => {
                     e.stopPropagation();
@@ -574,11 +785,14 @@ export default function WaiterOrderScreen() {
               sheetOpen
                 ? "fixed inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.2)]"
                 : "hidden"
-            } md:static md:flex md:h-full md:w-[35%] md:max-w-sm md:max-h-none md:shrink-0 md:rounded-none md:border-s md:border-slate-200 md:shadow-none`}
+            } md:static md:flex md:h-full md:w-[35%] md:max-w-sm lg:max-w-md md:max-h-none md:shrink-0 md:rounded-none md:border-s md:border-slate-200 md:shadow-none`}
           >
             <CartSheetContent
               sentKots={sentKots}
               cart={cart}
+              comboCart={comboCart}
+              onChangeComboQty={changeComboQty}
+              onRemoveCombo={removeCombo}
               cartCount={cartCount}
               cartTotal={cartTotal}
               sending={sending}
@@ -647,6 +861,9 @@ export default function WaiterOrderScreen() {
 function CartSheetContent({
   sentKots,
   cart,
+  comboCart,
+  onChangeComboQty,
+  onRemoveCombo,
   cartCount,
   cartTotal,
   sending,
@@ -658,6 +875,9 @@ function CartSheetContent({
 }: {
   sentKots: SentKot[];
   cart: CartLine[];
+  comboCart: ComboLine[];
+  onChangeComboQty: (bundleId: number, delta: number) => void;
+  onRemoveCombo: (key: string) => void;
   cartCount: number;
   cartTotal: number;
   sending: boolean;
@@ -670,7 +890,7 @@ function CartSheetContent({
   return (
     <>
       <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
-        <p className="text-sm font-extrabold text-[#081b3f]">This Order</p>
+        <p className="text-sm font-extrabold text-[#081b3f] lg:text-lg">This Order</p>
         <button type="button" onClick={onClose} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 md:hidden">
           <X size={18} />
         </button>
@@ -705,10 +925,42 @@ function CartSheetContent({
           </div>
         )}
 
-        {cart.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-400">No new items yet -- tap the menu to add some.</p>
+        {cart.length === 0 && comboCart.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400 lg:text-base">No new items yet -- tap the menu to add some.</p>
         ) : (
-          cart.map((line) => (
+          <>
+          {comboCart.map((c) => (
+            <div key={c.key} className="flex items-center gap-1.5 border-b border-slate-100 py-2.5">
+              <button
+                type="button"
+                onClick={() => onRemoveCombo(c.key)}
+                aria-label="Remove combo"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-red-400 hover:bg-red-50 hover:text-red-600"
+              >
+                <X size={16} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold lg:text-base">{c.name} <span className="text-xs font-bold text-orange-500">COMBO</span></p>
+                <p className="truncate text-xs text-slate-500">{c.components.join(", ")}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onChangeComboQty(c.bundle_id, -1)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-slate-100 active:bg-slate-200"
+              >
+                <Minus size={16} />
+              </button>
+              <span className="w-6 shrink-0 text-center text-sm font-bold">{c.qty}</span>
+              <button
+                type="button"
+                onClick={() => onChangeComboQty(c.bundle_id, 1)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#1565C0] text-white active:bg-[#0d4a8a]"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+          ))}
+          {cart.map((line) => (
             <div key={line.key} className="flex items-center gap-1.5 border-b border-slate-100 py-2.5">
               {/* 2026-09-08: delete moved to the far left, away from the +
                   button, so a fast tap on + can't fat-finger a delete
@@ -722,7 +974,7 @@ function CartSheetContent({
                 <X size={16} />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{line.product_name}</p>
+                <p className="truncate text-sm font-semibold lg:text-base">{line.product_name}</p>
                 {line.specification && <p className="truncate text-xs text-amber-600">{line.specification}</p>}
               </div>
               <button
@@ -750,21 +1002,22 @@ function CartSheetContent({
                 <Plus size={16} />
               </button>
             </div>
-          ))
+          ))}
+          </>
         )}
       </div>
 
-      {cart.length > 0 && (
+      {(cart.length > 0 || comboCart.length > 0) && (
         <div className="shrink-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs text-slate-500">{cartCount} item{cartCount > 1 ? "s" : ""}</span>
-            <span className="text-base font-extrabold text-[#0D47A1]">₹{cartTotal.toFixed(2)}</span>
+            <span className="text-base font-extrabold text-[#0D47A1] lg:text-lg">{currencySign()}{formatMoney(cartTotal)}</span>
           </div>
           <button
             type="button"
             onClick={onSend}
             disabled={sending}
-            className="h-12 w-full rounded-md bg-[#2E7D32] text-sm font-bold text-white active:scale-95 disabled:opacity-50"
+            className="h-12 w-full rounded-md bg-[#2E7D32] text-sm font-bold lg:h-12 lg:text-base text-white active:scale-95 disabled:opacity-50"
           >
             {sending ? "Sending…" : "SEND TO KOT"}
           </button>

@@ -17,6 +17,7 @@ function load(relative, imports = {}) {
 }
 const balance = load("./useCustomers.ts", {
   "../../services/creations/customerService": {},
+  "../../utils/currency": { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) },
 });
 
 test("one current ledger balance uses Dr/Cr, never an invented zero", () => {

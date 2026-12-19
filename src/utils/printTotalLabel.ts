@@ -1,3 +1,4 @@
+import { moneyTolerance } from "./money";
 // Final-amount label for a print type. Only document families whose meaning
 // is certain from the print type get a label; everything else keeps the
 // neutral default ("Total" / legacy "NET AMOUNT"). Credit/Debit notes and
@@ -62,7 +63,7 @@ export function hasFinancialBreakdown(d: SummaryAmounts): boolean {
     Number(d.taxAmount) > 0 ||
     Number(d.discount) > 0 ||
     (d.adjustment !== undefined && Number(d.adjustment) !== 0) ||
-    Math.abs(Number(d.subtotal ?? 0) - Number(d.total ?? 0)) >= 0.005
+    Math.abs(Number(d.subtotal ?? 0) - Number(d.total ?? 0)) >= moneyTolerance()
   );
 }
 

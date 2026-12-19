@@ -1,19 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import {
-  ArrowLeft,
-  BarChart3,
-  History,
-  Home,
-  LayoutGrid,
-  Maximize2,
-  Menu,
-  Minimize2,
-  ShoppingCart,
-  Wallet,
-  X,
-} from "lucide-react";
 
 import RightDrawer from "../../components/common/RightDrawer";
 import ItemForm from "../../components/creation/productForm";
@@ -28,10 +15,6 @@ import { usePrintableBanks } from "../../utils/printBankDetails";
 import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 
-import POSHeader from "../../components/POS/POSHeader";
-import ProductGrid from "../../components/POS/ProductGrid";
-import POSSidebar from "../../components/POS/POSSidebar";
-import CommonModal from "../../components/POS/CommonModal";
 
 import {
   CustomerModal,
@@ -62,7 +45,6 @@ import {
   getBatchByBarcode,
 } from "../../services/inventory/batchService";
 import { getAllBundles, getBundleByBarcode, type Bundle } from "../../services/inventory/bundleService";
-import { COMBOS_CATEGORY_KEY, searchActiveBundles } from "../../services/inventory/bundleCatalog";
 import { bundleAllocatedRate, bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
@@ -70,14 +52,11 @@ import { getStockLocationPreference } from "../../services/creations/stockLocati
 import { getEmployeeSelection } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import {
-  getAllInvoices,
   getInvoiceById,
-  getNextInvoiceNo,
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
-import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
-import { hasPayableItems, isKnownOutOfStock, posStockFor } from "./posCheckoutGuards";
+import { getPaymentBlock } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
@@ -87,89 +66,18 @@ import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
-import type { OfferPreview } from "../../services/billing/offerResolutionService";
-import Select from "../../components/common/Select";
-import { backdropDismiss } from "../../utils/backdropDismiss";
-import { resolveBatchPrice } from "../../utils/batchPricing";
 import { usePosListPrices } from "../../components/hooks/usePosListPrices";
+import { formatMoney } from "../../utils/currency";
+import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct } from "./pos/posHelpers";
+import { usePosCatalog } from "./pos/usePosCatalog";
+import { POSStackedLayout, POSWideLayout } from "./pos/POSLayouts";
+import { addProductLine, changeLineQty, getUnsellableReason, isStockTracked, isUnitTracked, makeLineKey } from "./pos/posCartRules";
+import { usePosHolds } from "./pos/usePosHolds";
+import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
+import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
+import CartItemEditModal from "./pos/CartItemEditModal";
+import MoreSalesInfoModal, { type SalesInfo } from "./pos/MoreSalesInfoModal";
 
-const normalizeText = (value: any) =>
-  String(value || "")
-    .trim()
-    .toLowerCase();
-const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
-const POS_GRID_LAYOUT_STORAGE_KEY = "paynttax_pos_grid_layout";
-const todayISO = () => todayLocalDate();
-const extractRows = (response: any) => {
-  const data = response?.data?.data ?? response?.data ?? [];
-
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.rows)) return data.rows;
-  if (Array.isArray(data?.data)) return data.data;
-
-  return [];
-};
-
-const getCategoryName = (category: any) =>
-  category?.name ??
-  category?.category_name ??
-  category?.label ??
-  category?.title ??
-  "";
-
-const getCategoryId = (value: any) =>
-  value?.category_id ?? value?.categoryId ?? value?.category?.id ?? null;
-
-const isSameCategory = (left: any, right: any) =>
-  normalizeText(left) === normalizeText(right);
-
-const normalizeProduct = (product: any) => {
-  const price =
-    Number(
-      product.price ??
-        product.selling_price_exc_tax ??
-        product.selling_price_inc_tax ??
-        product.min_selling_rate ??
-        product.max_selling_rate ??
-        product.sales_price ??
-        product.sale_price ??
-        product.rate ??
-        product.mrp ??
-        product.purchase_cost ??
-        0,
-    ) || 0;
-
-  return {
-    ...product,
-    id: product.id,
-    name: product.name ?? product.product_name ?? product.item_name ?? "",
-    product_name:
-      product.product_name ?? product.name ?? product.item_name ?? "",
-    product_code: product.product_code ?? product.code ?? "",
-    price,
-    category_id: getCategoryId(product),
-    category:
-      product.category_name ??
-      product.categoryName ??
-      product.category?.name ??
-      product.category?.category_name ??
-      product.category ??
-      "",
-    unit: product.unit_name ?? product.unit ?? "Nos",
-    // Tax Master first (the product's default sales tax rate is the authoritative one; the stored
-    // sale_tax_percent can be stale after a Tax Master rate change).
-    tax_pct:
-      Number(
-        (product.default_sales_tax_id ? product.default_sales_tax_rate : undefined) ??
-          product.sale_tax_percent ??
-          product.tax_pct ??
-          product.tax_rate ??
-          product.vat ??
-          0,
-      ) || 0,
-  };
-};
 
 export default function POS() {
   const offlineSync = useOfflineSync();
@@ -221,7 +129,7 @@ export default function POS() {
   const latestCart = useRef(cart);
   useEffect(() => { latestCart.current = cart; }, [cart]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
-  const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
+  const { heldInvoices, addHold, removeHold } = usePosHolds();
   const [, setCartUndoStack] = useState<any[][]>([]);
   const [, setCartRedoStack] = useState<any[][]>([]);
 
@@ -233,14 +141,12 @@ export default function POS() {
   // draft; set == cart currently mirrors that saved invoice, read/copy
   // only (see POSSidebar isBrowsing — Pay/Hold disabled there, POS has no
   // update-invoice path so re-paying would silently duplicate the sale).
-  const [posInvoices, setPosInvoices] = useState<InvoiceOut[]>([]);
-  const [allRecentInvoices, setAllRecentInvoices] = useState<InvoiceOut[]>([]);
+  const { posInvoices, allRecentInvoices, nextInvoiceNo, refreshNextInvoiceNo } = usePosInvoiceLists();
   const [showInvoiceHistory, setShowInvoiceHistory] = useState(false);
   const [reprintTarget, setReprintTarget] = useState<InvoiceOut | null>(null);
   const [browsingInvoiceFull, setBrowsingInvoiceFull] = useState<InvoiceOut | null>(null);
   const { openPrintForm } = usePrintModal();
   const banks = usePrintableBanks();
-  const [nextInvoiceNo, setNextInvoiceNo] = useState<string>("");
   const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(
     null,
   );
@@ -671,55 +577,6 @@ export default function POS() {
       });
   }, []);
 
-  // Cache of saved POS invoices for Previous/Next browsing + the sidebar
-  // search box. Read-only GET, fetched once — Prev/Next/search all work
-  // off this local list rather than round-tripping per click.
-  useEffect(() => {
-    // Backend caps limit at MAX_LIST_LIMIT=200 (get_all_invoices_handler,
-    // Query(..., le=200)) -- 500 fails validation with 422.
-    getAllInvoices({ limit: 200 })
-      .then((res) => {
-        const raw = res?.data?.data;
-        const list = Array.isArray(raw) ? raw : [];
-        setAllRecentInvoices(list);
-        // Previous/Next steps through today's invoices -- an older
-        // invoice_date sits outside a cashier's current till session.
-        const today = todayLocalDate();
-        const todays = list.filter(
-          (inv: InvoiceOut) => (inv.invoice_date || "").slice(0, 10) === today,
-        );
-        setPosInvoices(todays.sort((a, b) => a.id - b.id));
-      })
-      .catch(() => {
-        setAllRecentInvoices([]);
-        setPosInvoices([]);
-      });
-  }, []);
-
-  // Live "next invoice no" for the sidebar header when not browsing a
-  // saved invoice — same read-only endpoint POSPaymentPage itself calls
-  // when the payment drawer opens.
-  const refreshNextInvoiceNo = useCallback(() => {
-    getNextInvoiceNo()
-      .then((res) => {
-        // Backend shape is {success, data: {invoice_no}} (see
-        // get_next_invoice_no_handler) -- res.data.data.invoice_no should
-        // always be a string/number. Guard against anything else (a
-        // shape drift, a proxy returning the raw envelope, etc.) so a
-        // stray object can never render as the literal text
-        // "[object Object]" in the sidebar.
-        const nextNo = res?.data?.data?.invoice_no ?? res?.data?.invoice_no;
-        if (typeof nextNo === "string" || typeof nextNo === "number") {
-          setNextInvoiceNo(String(nextNo));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    refreshNextInvoiceNo();
-  }, [refreshNextInvoiceNo]);
-
   // Only the employees this account may bill as (the server refuses any other),
   // so staff never see colleagues they are not assigned to.
   const loadEmployees = async (): Promise<any[]> => {
@@ -805,194 +662,29 @@ export default function POS() {
     loadCustomers();
   }, []);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(POS_HOLDS_STORAGE_KEY);
-      setHeldInvoices(saved ? JSON.parse(saved) : []);
-    } catch {
-      setHeldInvoices([]);
-    }
-  }, []);
+  const {
+    productsForPos,
+    searchedProducts,
+    searchedBundles,
+    visibleBundles,
+    categoryOptions,
+    filteredProducts,
+  } = usePosCatalog({
+    products,
+    masterCategories,
+    bundles,
+    stockByProductId,
+    canUseSerializedInventory,
+    search,
+    selectedCategory,
+    setSelectedCategory,
+  });
 
-  const persistHeldInvoices = (nextHolds: HoldItem[]) => {
-    try {
-      window.localStorage.setItem(
-        POS_HOLDS_STORAGE_KEY,
-        JSON.stringify(nextHolds),
-      );
-      setHeldInvoices(nextHolds);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
-  const categoryNameById = useMemo(() => {
-    const map = new Map<string, string>();
 
-    masterCategories.forEach((category: any) => {
-      const id = category?.id ?? category?.category_id;
-      const name = getCategoryName(category);
 
-      if (id !== null && id !== undefined && name) {
-        map.set(String(id), name);
-      }
-    });
 
-    return map;
-  }, [masterCategories]);
 
-  // Raw Materials are purchase/stock-only -- assert_no_raw_material_items
-  // rejects them server-side on create_invoice, so they must never reach
-  // the POS grid/cart in the first place (matches ProductSearchInput.tsx's
-  // isRawMaterial exclusion on the sales side).
-  const isRawMaterial = (product: any) =>
-    String(product.item_type || "product").toLowerCase() === "raw_material";
-
-  const productsForPos = useMemo(() => {
-    return products
-      .filter((product: any) => !isRawMaterial(product))
-      .filter(
-        (product: any) =>
-          canUseSerializedInventory ||
-          !["serial", "imei"].includes(
-            String(product.tracking_mode || "quantity").toLowerCase(),
-          ),
-      )
-      .map((product: any) => {
-        const normalizedProduct = normalizeProduct(product);
-        const categoryId = getCategoryId(normalizedProduct);
-
-        const categoryFromId =
-          categoryId !== null && categoryId !== undefined
-            ? categoryNameById.get(String(categoryId))
-            : "";
-
-        return {
-          ...normalizedProduct,
-          category: categoryFromId || normalizedProduct.category || "General",
-          stock: posStockFor(stockByProductId, normalizedProduct.id),
-        };
-      });
-  }, [products, categoryNameById, stockByProductId, canUseSerializedInventory]);
-
-  // Services and Non-Inventory items never carry stock — same rule the rest
-  // of the app uses (see is_inventory_tracked backend-side, and the same
-  // prefer-backend-flag/case-normalized-fallback pattern as
-  // ProductSearchInput.tsx's isProductInventoryTracked). Only actual
-  // stock-tracked products need a stock check before sale.
-  const isStockTracked = (product: any) =>
-    product.is_inventory_tracked ??
-    (!product.is_non_inventory &&
-      String(product.item_type || "product").toLowerCase() !== "service");
-
-  // Phase 3D -- same guard as billingPage.tsx/ProductTable.tsx's
-  // inventoryUnitMode="sell" gate: a serial/IMEI-tracked product has no
-  // batch concept and must go through the InventoryUnit picker instead of
-  // the batch-resolution/qty-increment path below (see addToCart and
-  // updateQty).
-  const isUnitTracked = (product: any) => {
-    const mode = String(product.tracking_mode || "quantity").toLowerCase();
-    return mode === "serial" || mode === "imei";
-  };
-
-  // Blocks adding a product that can't actually be sold: no sellable price,
-  // or (for stock-tracked items) nothing left in stock. Returns a reason
-  // string for the toast, or null if the product is sellable.
-  const getUnsellableReason = (product: any): string | null => {
-    // Defensive second gate -- productsForPos already excludes Raw
-    // Materials, but this catches anything that reaches addToCart some
-    // other way (held invoice replay, stale cart data, future call site).
-    if (isRawMaterial(product)) {
-      return `${product.name || "Item"} is a Raw Material and cannot be sold directly`;
-    }
-    if (!(Number(product.price) > 0)) {
-      return `${product.name || "Item"} has no selling price set`;
-    }
-    if (isStockTracked(product) && isKnownOutOfStock(product.stock)) {
-      return `${product.name || "Item"} is out of stock`;
-    }
-    return null;
-  };
-
-  const searchedProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
-
-    if (!term) return productsForPos;
-
-    return productsForPos.filter((product: any) => {
-      const name = String(product.name || product.product_name || "");
-      const code = String(product.product_code || "");
-      const category = String(product.category || "");
-
-      return [name, code, category].some((value) =>
-        value.toLowerCase().includes(term),
-      );
-    });
-  }, [productsForPos, search]);
-
-  const searchedBundles = useMemo(() => searchActiveBundles(bundles, search), [bundles, search]);
-  const visibleBundles = !selectedCategory || selectedCategory === COMBOS_CATEGORY_KEY ? searchedBundles : [];
-
-  const categoryOptions = useMemo(() => {
-    const countMap = new Map<string, number>();
-    const labelMap = new Map<string, string>();
-
-    searchedProducts.forEach((product: any) => {
-      const categoryName = product.category || "General";
-      const key = normalizeText(categoryName);
-
-      countMap.set(key, (countMap.get(key) || 0) + 1);
-      labelMap.set(key, categoryName);
-    });
-
-    masterCategories.forEach((category: any) => {
-      const categoryName = getCategoryName(category);
-
-      if (!categoryName) return;
-
-      const key = normalizeText(categoryName);
-
-      if (!labelMap.has(key)) {
-        labelMap.set(key, categoryName);
-      }
-
-      if (!countMap.has(key)) {
-        countMap.set(key, 0);
-      }
-    });
-
-    const categories = Array.from(labelMap.entries())
-      .map(([key, name]) => ({
-        key: name,
-        name,
-        count: countMap.get(key) || 0,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    return [{ key: COMBOS_CATEGORY_KEY, name: "Combos", count: searchedBundles.length }, ...categories];
-  }, [searchedProducts, masterCategories, searchedBundles]);
-
-  const filteredProducts = useMemo(() => {
-    if (selectedCategory === COMBOS_CATEGORY_KEY) return [];
-    if (!selectedCategory) return searchedProducts;
-
-    return searchedProducts.filter((product: any) =>
-      isSameCategory(product.category, selectedCategory),
-    );
-  }, [searchedProducts, selectedCategory]);
-
-  useEffect(() => {
-    if (!selectedCategory) return;
-
-    const selectedStillExists = categoryOptions.some((category) =>
-      isSameCategory(category.key, selectedCategory),
-    );
-
-    if (!selectedStillExists) {
-      setSelectedCategory("");
-    }
-  }, [categoryOptions, selectedCategory]);
 
   // Price-list prices of the active sale (rules in usePosListPrices). Declared after latestCart, which it updates.
   const { priceProduct, priceAll, changeCustomer: changeListPriceCustomer, trackSale } =
@@ -1018,24 +710,6 @@ export default function POS() {
     commitCartChange([]);
   };
 
-  // Cart line identity: product_id alone is NOT a unique line identifier
-  // once batches exist — the same product can legitimately have two cart
-  // lines (one per batch). Every cart item carries a `line_key` computed
-  // from (product_id, batch_id), and every operation that targets "this
-  // one line" (qty +/-, remove, edit) must match on line_key, never on
-  // item.id/product_id alone.
-  //
-  // RULE (project-wide, not just this file): line_key is only correct as
-  // long as (product_id, batch_id) don't change after a line is created.
-  // Today that holds by construction — CartItemEditModal has no batch
-  // selector, so product_id/batch_id are immutable post-add for every
-  // existing code path. If a future change ever lets a cart line's batch
-  // (or product) be reassigned in place, line_key MUST be regenerated at
-  // that point, not carried over stale. updateCartItem below already
-  // regenerates defensively so this holds automatically even if that
-  // happens without every caller remembering the rule.
-  const makeLineKey = (productId: any, batchId?: number | null) =>
-    `${productId}::${batchId || "none"}`;
 
   // Adds `product` (already batch-resolved, batch_id may be undefined for
   // non-batch-tracked items) to the cart — the actual qty-increment /
@@ -1054,39 +728,19 @@ export default function POS() {
       [key: string]: any;
     } | null,
   ) => {
-    const pricing = resolveBatchPrice(batchRates, product, "exclusive");
-    const lineKey = makeLineKey(product.id, batchId);
-    const exist = cart.find((item) => item.line_key === lineKey);
-
-    if (exist) {
-      commitCartChange(
-        cart.map((item) =>
-          item.line_key === lineKey ? { ...item, qty: item.qty + 1 } : item,
-        ),
-      );
-      return;
+    const added = addProductLine(
+      cart,
+      product,
+      batchId,
+      batchNo,
+      expiryDate,
+      batchCost,
+      batchRates,
+    );
+    commitCartChange(added.cart);
+    if (added.isNew && !batchId) {
+      priceProduct(Number(product.id));
     }
-
-    commitCartChange([
-      ...cart,
-      {
-        ...product,
-        qty: 1,
-        price: pricing.price,
-        rate: pricing.rate,
-        batch_id: batchId,
-        batch_no: batchNo,
-        // Tax-on-Margin preview only: lot cost wins over product cost,
-        // same priority as the backend (marginTaxService.py).
-        batch_cost: Number(batchCost) || 0,
-        batch_tax_excl_rate: batchRates?.tax_excl_rate,
-        batch_tax_incl_rate: batchRates?.tax_incl_rate,
-        batch_msp: pricing.effectiveMsp,
-        expiry_date: expiryDate ?? null,
-        line_key: lineKey,
-      },
-    ]);
-    if (!batchId) priceProduct(Number(product.id));
   };
 
   // Resolves which batch (if any) a stock-out of `product` should use,
@@ -1423,57 +1077,16 @@ export default function POS() {
   // when the same product appears on multiple lines for different batches.
   const updateQty = (lineKey: string, type: string) => {
     if (blockEdit()) return;
-    const item = cart.find((i) => i.line_key === lineKey);
-
-    // Phase 3D -- a tracked line's qty is always the selection count, so
-    // plain +/- (which only ever adds/subtracts 1 from qty, never
-    // touching unit_ids) would desync the two. "+" reopens the picker
-    // (reuses addToCart, which pre-checks this line's current
-    // selection); "-" drops the last selected unit, or removes the line
-    // entirely once nothing would be left -- matching the qty-hits-0
-    // removal behavior below. "remove" falls through unchanged: nothing
-    // is reserved server-side for a draft selection (Phase 3D has no
-    // RESERVED status), so there is nothing to release here.
-    if (item && isUnitTracked(item) && type !== "remove") {
-      if (type === "inc") {
-        addToCart(item);
-        return;
-      }
-      const currentIds: number[] = Array.isArray(item.unit_ids)
-        ? item.unit_ids
-        : [];
-      if (currentIds.length <= 1) {
-        commitCartChange(cart.filter((i) => i.line_key !== lineKey));
-        return;
-      }
-      const nextIds = currentIds.slice(0, -1);
-      commitCartChange(
-        cart.map((i) =>
-          i.line_key === lineKey
-            ? { ...i, qty: nextIds.length, unit_ids: nextIds }
-            : i,
-        ),
-      );
+    // A serial/IMEI line's qty is its selected-unit count: "+" reopens the
+    // unit picker (addToCart pre-checks the current selection); "-" drops the
+    // last unit; "remove" removes the line. Nothing is reserved server-side
+    // for a draft selection, so there is nothing to release here.
+    const change = changeLineQty(cart, lineKey, type);
+    if (change.kind === "reopen-picker") {
+      addToCart(change.item);
       return;
     }
-
-    const nextCart = cart
-      .map((item) =>
-        item.line_key === lineKey
-          ? {
-              ...item,
-              qty:
-                type === "remove"
-                  ? 0
-                  : type === "inc"
-                    ? item.qty + 1
-                    : item.qty - 1,
-            }
-          : item,
-      )
-      .filter((item) => item.qty > 0);
-
-    commitCartChange(nextCart);
+    commitCartChange(change.cart);
   };
 
   // Phase 3D -- commits the InventoryUnit picker's selection onto the
@@ -1514,6 +1127,9 @@ export default function POS() {
 
   const updateCartItem = (updatedItem: any) => {
     if (blockEdit()) return;
+    const safePrice = Math.max(Number(updatedItem.price || updatedItem.rate || 0) || 0, 0);
+    const safeQty = Math.max(Number(updatedItem.qty || 0) || 0, 0);
+    const safeDiscPct = Math.min(Math.max(Number(updatedItem.discount_pct || 0) || 0, 0), 100);
     commitCartChange(
       cart
         .map((item) => {
@@ -1521,12 +1137,11 @@ export default function POS() {
           const merged = {
             ...item,
             ...updatedItem,
-            price_source: Number(updatedItem.price || updatedItem.rate || 0) === Number(item.price || item.rate || 0)
-              ? item.price_source : "manual",
-            price: Number(updatedItem.price || updatedItem.rate || 0),
-            rate: Number(updatedItem.price || updatedItem.rate || 0),
-            qty: Number(updatedItem.qty || 0),
-            discount_pct: Number(updatedItem.discount_pct || 0),
+            price_source: safePrice === Number(item.price || item.rate || 0) ? item.price_source : "manual",
+            price: safePrice,
+            rate: safePrice,
+            qty: safeQty,
+            discount_pct: safeDiscPct,
             unit: updatedItem.unit || item.unit || "Nos",
             specification: updatedItem.specification || "",
           };
@@ -1557,13 +1172,19 @@ export default function POS() {
     const priced = calcPreviewSalesLine(line, "exclusive");
     return { line, total: priced.total, taxAmount: priced.tax_amt };
   });
-  const grandTotal = round4(
-    pricingCart.reduce((sum, item) => {
-      // Tax-on-Margin aware preview (same rule the backend applies on save).
+  const cartSummary = pricingCart.reduce(
+    (acc, item) => {
       const calc = calcPreviewSalesLine({ ...item, rate: item.price }, "exclusive");
-      return sum + calc.total;
-    }, 0),
+      return {
+        subTotal: round4(acc.subTotal + calc.net),
+        discount: round4(acc.discount + calc.discount_amt),
+        tax: round4(acc.tax + calc.tax_amt),
+        total: round4(acc.total + calc.total),
+      };
+    },
+    { subTotal: 0, discount: 0, tax: 0, total: 0 },
   );
+  const grandTotal = cartSummary.total;
 
   const handleHoldInvoice = (description: string) => {
     if (cart.length === 0) {
@@ -1584,7 +1205,7 @@ export default function POS() {
       salesInfo,
     };
 
-    if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
+    if (!addHold(heldInvoice)) {
       alert(
         "Could not hold this invoice. Please try again or complete the sale.",
       );
@@ -1670,30 +1291,9 @@ export default function POS() {
     }
     setCartUndoStack([]);
     setCartRedoStack([]);
-    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+    removeHold(hold.id);
     setShowRecall(false);
   };
-
-  // Maps a saved InvoiceOut's items into the cart-item shape POSSidebar /
-  // CartItemCard / the grandTotal calc expect (price+rate both set,
-  // line_key unique per row). batch_id is intentionally left undefined —
-  // InvoiceItemOut doesn't carry it, and Pay/Hold are disabled in browse
-  // mode anyway (see POSSidebar isBrowsing), so no stock/batch resolution
-  // is ever attempted off this data.
-  const mapInvoiceToCart = (full: InvoiceOut) =>
-    (full.items || []).map((item) => ({
-      id: item.product_id,
-      product_id: item.product_id,
-      name: item.product_name,
-      product_name: item.product_name,
-      unit: item.unit || "Nos",
-      qty: Number(item.qty || 0),
-      price: Number(item.rate || 0),
-      rate: Number(item.rate || 0),
-      discount_pct: Number(item.discount_pct || 0),
-      tax_pct: Number(item.tax_pct || 0),
-      line_key: `${item.product_id ?? "x"}::none::${item.id}`,
-    }));
 
   const loadInvoiceIntoBrowse = async (invoiceId: number) => {
     setBrowseLoading(true);
@@ -1760,48 +1360,21 @@ export default function POS() {
     setInvoiceSearch("");
   };
 
-  const handlePrevInvoice = () => {
-    if (posInvoices.length === 0) {
-      toast.error("No invoices found for today");
-      return;
-    }
-    if (browsingInvoiceId == null) {
-      // Not browsing yet -- Previous starts at the most recently saved
-      // invoice.
-      loadInvoiceIntoBrowse(posInvoices[posInvoices.length - 1].id);
-      return;
-    }
-    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
-    if (idx <= 0) {
-      toast.error("No older invoices today");
-      return;
-    }
-    loadInvoiceIntoBrowse(posInvoices[idx - 1].id);
+  const runBrowseStep = (step: BrowseStep) => {
+    if (step.kind === "load") loadInvoiceIntoBrowse(step.id);
+    else if (step.kind === "exit") exitInvoiceBrowse();
+    else if (step.message) toast.error(step.message);
   };
 
-  const handleNextInvoice = () => {
-    if (browsingInvoiceId == null) return; // already at the fresh draft
-    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
-    if (idx === -1 || idx >= posInvoices.length - 1) {
-      // Past the newest saved invoice -- back to a fresh draft.
-      exitInvoiceBrowse();
-      return;
-    }
-    loadInvoiceIntoBrowse(posInvoices[idx + 1].id);
-  };
+  const handlePrevInvoice = () =>
+    runBrowseStep(previousInvoiceStep(posInvoices, browsingInvoiceId));
+
+  const handleNextInvoice = () =>
+    runBrowseStep(nextInvoiceStep(posInvoices, browsingInvoiceId));
 
   const handleInvoiceSearchSubmit = () => {
-    const q = invoiceSearch.trim().toLowerCase();
-    if (!q) return;
-    const match =
-      posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
-      allRecentInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
-      posInvoices.find((inv) =>
-        (inv.invoice_no || "").toLowerCase().includes(q),
-      ) ||
-      allRecentInvoices.find((inv) =>
-        (inv.invoice_no || "").toLowerCase().includes(q),
-      );
+    if (!invoiceSearch.trim()) return;
+    const match = findInvoiceByQuery(invoiceSearch, posInvoices, allRecentInvoices);
     if (!match) {
       toast.error(`No invoice found for "${invoiceSearch}" in recent records`);
       return;
@@ -1846,7 +1419,7 @@ export default function POS() {
   };
 
   const handleDeleteHold = (hold: HoldItem) => {
-    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+    removeHold(hold.id);
   };
 
   const handleSelectEmployee = (employee: any | null) => {
@@ -1880,6 +1453,13 @@ export default function POS() {
     cart: pricedCart,
     // Saved invoice view shows the saved grand total (adjustment/header discount included).
     total: browsedInvoiceTotal(browsingInvoiceFull, grandTotal),
+    summary: browsingInvoiceId != null && browsingInvoiceFull
+      ? {
+          subTotal: Number(browsingInvoiceFull.sub_total ?? 0),
+          discount: Number(browsingInvoiceFull.discount_amount ?? 0),
+          tax: Number(browsingInvoiceFull.tax_amount ?? 0),
+        }
+      : cartSummary,
     currency: tenantCurrency,
     updateQty,
     onEditItem: (item: (typeof cart)[number]) => {
@@ -1914,28 +1494,10 @@ export default function POS() {
     recallCount: heldInvoices.length,
     onPayClick: () => {
       if (browsingInvoiceId != null) return;
-      if (!selectedEmployee) {
-        toast.error("Please select an employee");
-        setShowEmployee(true);
-        return;
-      }
-      if (!hasPayableItems(cart)) {
-        toast.error("Add at least one item before payment.");
-        return;
-      }
-      // Backend remains authoritative on availability. Block checkout when
-      // a serial/IMEI line has no exact unit selection or qty is desynced.
-      const incompleteUnitLine = cart.find(
-        (item) =>
-          isUnitTracked(item) &&
-          (!Array.isArray(item.unit_ids) ||
-            item.unit_ids.length === 0 ||
-            item.unit_ids.length !== item.qty),
-      );
-      if (incompleteUnitLine) {
-        toast.error(
-          `${incompleteUnitLine.name || incompleteUnitLine.product_name || "Item"}: select the exact unit(s) before checkout.`,
-        );
+      const block = getPaymentBlock(cart, !!selectedEmployee);
+      if (block) {
+        toast.error(block.message);
+        if (block.openEmployee) setShowEmployee(true);
         return;
       }
       setShowPaymentPage(true);
@@ -1992,6 +1554,38 @@ export default function POS() {
     onInvoiceHistory: closeMenuAnd(actionRailProps.onInvoiceHistory),
   };
 
+  const headerProps = {
+    onAddItem: canCreateItem ? handleOpenCreateItem : undefined,
+    search,
+    setSearch,
+    onScan: handleScan,
+    scanInputRef,
+  };
+  const gridProps = {
+    products: filteredProducts,
+    bundles: visibleBundles,
+    onAddBundle: handleBundleCard,
+    addToCart,
+    layout: gridLayout,
+    onEditProduct: handleEditProductFromPOS,
+  };
+  const categoryProps = {
+    categorySearch,
+    setCategorySearch,
+    categoryOptions,
+    selectedCategory,
+    onSelectCategory: setSelectedCategory,
+    totalCount: searchedProducts.length + searchedBundles.length,
+  };
+  const wideLayoutProps = {
+    header: headerProps,
+    grid: gridProps,
+    loading: productsLoading,
+    actionRail: actionRailProps,
+    categories: categoryProps,
+    sidebar: sidebarSharedProps,
+  };
+
   return (
     // This screen's layout (fixed pixel widths, a top-left scale transform,
     // and absolute-positioned popovers) predates i18n and assumes LTR math
@@ -2046,190 +1640,32 @@ export default function POS() {
         style={{ textAlign: "left" }}
       >
         {!isCompactPOS && (
-          <div
-            className="flex"
-            style={{
-              height: "125vh",
-              transform: "scale(0.8)",
-              transformOrigin: "top left",
-              width: "125vw",
-            }}
-          >
-            <POSActionRail {...actionRailProps} />
-
-            <main className="flex min-w-0 flex-1 flex-col p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
-                <ProductGrid
-                  products={filteredProducts}
-                  bundles={visibleBundles}
-                  onAddBundle={handleBundleCard}
-                  addToCart={addToCart}
-                  layout={gridLayout}
-                  loading={productsLoading}
-                  onEditProduct={handleEditProductFromPOS}
-                />
-              </div>
-            </main>
-
-            <CategorySection
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <POSSidebar variant="panel" {...sidebarSharedProps} />
-          </div>
+          <POSWideLayout scaled {...wideLayoutProps} />
         )}
 
         {isCompactPOS && !isStackedPOS && (
-          // Tablet landscape (1024-1199px): keep the side-by-side workflow,
-          // just as a real (non-scaled) layout with a narrower, always-
-          // visible cart panel. Product grid is already fluid (auto-fill),
-          // so it naturally lands around 3-4 columns in the space left.
-          <div className="flex h-full min-h-0">
-            <POSActionRail {...actionRailProps} />
-
-            <main className="flex min-w-0 flex-1 flex-col p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
-                <ProductGrid
-                  products={filteredProducts}
-                  bundles={visibleBundles}
-                  onAddBundle={handleBundleCard}
-                  addToCart={addToCart}
-                  layout={gridLayout}
-                  loading={productsLoading}
-                  onEditProduct={handleEditProductFromPOS}
-                />
-              </div>
-            </main>
-
-            <CategorySection
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <POSSidebar variant="panel-narrow" {...sidebarSharedProps} />
-          </div>
+          // Tablet landscape (1024-1199px): same side-by-side workflow at
+          // real size with a narrower, always-visible cart panel.
+          <POSWideLayout scaled={false} {...wideLayoutProps} />
         )}
 
         {isStackedPOS && (
-          // Tablet portrait (768-1023px) + mobile (<768px): product
-          // browsing takes the full width; cart collapses to a sticky bar
-          // that opens a bottom sheet. Same pattern at both widths -- the
-          // fluid ProductGrid naturally shows denser columns as width grows.
-          <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-2 py-2">
-              <button
-                type="button"
-                onClick={() => setPosMenuOpen(true)}
-                aria-label="Menu"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#081b3f] transition hover:bg-slate-100"
-              >
-                <Menu size={22} />
-              </button>
-              <span className="flex-1 truncate text-base font-bold text-[#081b3f]">
-                POS
-              </span>
-            </div>
-
-            <div className="border-b border-slate-200 bg-white p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-            </div>
-
-            <CategoryChipsBar
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-3">
-              <ProductGrid
-                products={filteredProducts}
-                bundles={visibleBundles}
-                onAddBundle={handleBundleCard}
-                addToCart={addToCart}
-                layout={gridLayout}
-                onEditProduct={handleEditProductFromPOS}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setCartSheetOpen(true)}
-              className="fixed inset-x-0 bottom-0 z-40 flex min-h-14 pb-[max(0px,env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-300 bg-[#0146AD] px-4 text-white shadow-[0_-4px_12px_rgba(0,0,0,0.18)]"
-            >
-              <span className="flex items-center gap-2 text-sm font-bold">
-                <ShoppingCart size={20} />
-                {cart.length} item{cart.length === 1 ? "" : "s"}
-              </span>
-              <span className="text-base font-bold">
-                {tenantCurrency} {browsedInvoiceTotal(browsingInvoiceFull, grandTotal).toFixed(2)}
-              </span>
-              <span className="rounded-md bg-white/15 px-3 py-2 text-sm font-bold">
-                View Cart
-              </span>
-            </button>
-
-            {posMenuOpen && (
-              <div className="fixed inset-0 z-[80] flex">
-                <div className="h-full">
-                  <POSActionRail {...stackedActionRailProps} />
-                </div>
-                <div
-                  className="flex-1 bg-black/40"
-                  onClick={() => setPosMenuOpen(false)}
-                />
-              </div>
-            )}
-
-            {cartSheetOpen && (
-              <div className="fixed inset-0 z-50 flex flex-col justify-end">
-                <div
-                  className="flex-1 bg-black/40"
-                  onClick={() => setCartSheetOpen(false)}
-                />
-                <div className="flex h-[85vh] w-full flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.25)]">
-                  <POSSidebar
-                    variant="sheet"
-                    onClose={() => setCartSheetOpen(false)}
-                    {...sidebarSharedProps}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+          // Tablet portrait (768-1023px) + mobile (<768px): products take the
+          // full width; the cart collapses to a sticky bar + bottom sheet.
+          <POSStackedLayout
+            header={headerProps}
+            grid={gridProps}
+            categories={categoryProps}
+            actionRail={stackedActionRailProps}
+            sidebar={sidebarSharedProps}
+            menuOpen={posMenuOpen}
+            setMenuOpen={setPosMenuOpen}
+            cartSheetOpen={cartSheetOpen}
+            setCartSheetOpen={setCartSheetOpen}
+            cartCount={cart.length}
+            currency={tenantCurrency}
+            totalLabel={formatMoney(browsedInvoiceTotal(browsingInvoiceFull, grandTotal))}
+          />
         )}
 
         <BatchPickerModal
@@ -2403,823 +1839,5 @@ export default function POS() {
         />
       )}
     </>
-  );
-}
-
-function CartItemEditModal({
-  item,
-  offerPreview,
-  onClose,
-  onDone,
-}: {
-  item: any | null;
-  offerPreview?: OfferPreview;
-  onClose: () => void;
-  onDone: (item: any) => void;
-}) {
-  const [form, setForm] = useState({
-    price: "0",
-    qty: "1",
-    unit: "Nos",
-    discountPct: "0",
-    discountAmount: "0.00",
-    specification: "",
-  });
-
-  useEffect(() => {
-    if (!item) return;
-    const price = Number(item.price || item.rate || 0);
-    const qty = Number(item.qty || 0);
-    const discountPct = Number(item.discount_pct || 0);
-    const amount = price * qty;
-
-    setForm({
-      price: String(price),
-      qty: String(qty),
-      unit: item.unit || "Nos",
-      discountPct: String(discountPct),
-      discountAmount: ((amount * discountPct) / 100).toFixed(2),
-      specification: item.specification || "",
-    });
-  }, [item]);
-
-  const amount = Number(form.price || 0) * Number(form.qty || 0);
-  const itemName = item?.name || item?.product_name || "Item";
-
-  const updateDiscountPct = (value: string) => {
-    const pct = Number(value || 0);
-    setForm((prev) => ({
-      ...prev,
-      discountPct: value,
-      discountAmount: ((amount * pct) / 100).toFixed(2),
-    }));
-  };
-
-  const updateDiscountAmount = (value: string) => {
-    const discountAmount = Number(value || 0);
-    const pct = amount > 0 ? (discountAmount / amount) * 100 : 0;
-    setForm((prev) => ({
-      ...prev,
-      discountAmount: value,
-      discountPct: pct.toFixed(2),
-    }));
-  };
-
-  const handleDone = () => {
-    if (!item) return;
-    const editedPrice = Number(form.price || 0);
-
-    onDone({
-      ...item,
-      price: editedPrice,
-      rate: editedPrice,
-      qty: Number(form.qty || 0),
-      unit: form.unit || "Nos",
-      discount_pct: Number(form.discountPct || 0),
-      specification: form.specification,
-    });
-  };
-
-  const fieldCls =
-    "h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
-  const labelCls = "text-xs font-semibold text-[#081b3f]";
-
-  return (
-    <CommonModal
-      open={Boolean(item)}
-      onClose={onClose}
-      title="Edit"
-      width="max-w-md"
-    >
-      <div className="space-y-3">
-        <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
-          <p className="font-semibold text-[#081b3f]">{itemName}</p>
-          {item?.batch_no ? (
-            <p className="mt-0.5 text-xs text-slate-500">
-              Batch:{" "}
-              <span className="font-medium text-[#0146AD]">
-                {item.batch_no}
-              </span>
-              {item?.expiry_date ? ` · Expiry: ${item.expiry_date}` : ""}
-            </p>
-          ) : (
-            <p className="mt-0.5 text-xs text-slate-400">
-              No batch (not batch-tracked)
-            </p>
-          )}
-        </div>
-
-        {offerPreview?.applies ? (
-          <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-            <p className="font-semibold">
-              Offer: {offerPreview.campaign_name || "Campaign"} — Normal {offerPreview.normal_rate.toFixed(2)} to Rate {offerPreview.offer_rate ?? "-"}
-              {offerPreview.offer_percent != null ? ` (${offerPreview.offer_percent}% off)` : ""}
-            </p>
-            {offerPreview.offer_rate != null && (
-              <p className="mt-0.5">
-                Discount: {(offerPreview.normal_rate - offerPreview.offer_rate).toFixed(2)}/unit
-              </p>
-            )}
-            {offerPreview.normal_qty > 0 ? (
-              <p className="mt-0.5">
-                Partial: {offerPreview.eligible_qty} qty at offer rate, {offerPreview.normal_qty} qty at normal rate
-                (cap reached).
-              </p>
-            ) : (
-              <p className="mt-0.5">Eligible qty: {offerPreview.eligible_qty}</p>
-            )}
-          </div>
-        ) : offerPreview && offerPreview.reason === "limit_exhausted" ? (
-          <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Offer cap already used for this customer. Normal rate applies.
-          </div>
-        ) : null}
-
-        <label className="block space-y-2">
-          <span className={labelCls}>Rate (Exc Rate)</span>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.price}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, price: event.target.value }))
-            }
-            className={fieldCls}
-          />
-        </label>
-
-        <div className="grid grid-cols-2 gap-4">
-          <label className="block space-y-2">
-            <span className={labelCls}>Quantity</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.qty}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, qty: event.target.value }))
-              }
-              className={fieldCls}
-            />
-          </label>
-
-          <label className="block space-y-2">
-            <span className={labelCls}>Unit</span>
-            <Select
-              value={form.unit}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, unit: event.target.value }))
-              }
-              className={fieldCls}
-            >
-              {[form.unit, "Nos", "Pcs", "Kg", "Ltr", "Cm", "Sq.Cm"]
-                .filter(Boolean)
-                .filter((unit, index, units) => units.indexOf(unit) === index)
-                .map((unit) => (
-                  <option key={unit} value={unit}>
-                    {unit}
-                  </option>
-                ))}
-            </Select>
-          </label>
-        </div>
-
-        <label className="block space-y-2">
-          <span className={labelCls}>Discount Percentage</span>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.discountPct}
-            onChange={(event) => updateDiscountPct(event.target.value)}
-            className={fieldCls}
-          />
-          {offerPreview?.applies && Number(form.discountPct || 0) > 0 ? (
-            <span className="block text-xs font-medium text-red-600">
-              Manual discount + campaign offer cannot combine on same line. Server will reject this.
-            </span>
-          ) : null}
-        </label>
-
-        <label className="block space-y-2">
-          <span className={labelCls}>Discount Amount</span>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.discountAmount}
-            onChange={(event) => updateDiscountAmount(event.target.value)}
-            className={fieldCls}
-          />
-        </label>
-
-        <label className="block space-y-2">
-          <span className={labelCls}>Specification</span>
-          <textarea
-            value={form.specification}
-            onChange={(event) =>
-              setForm((prev) => ({
-                ...prev,
-                specification: event.target.value,
-              }))
-            }
-            placeholder="Specification"
-            className={`${fieldCls} min-h-14 resize-none py-2`}
-          />
-        </label>
-      </div>
-
-      <div className="-mx-5 -mb-5 mt-4 flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-9 rounded-md bg-red-500 px-5 text-sm font-bold text-white transition hover:bg-red-600"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleDone}
-          className="h-9 rounded-md bg-[#0146AD] px-7 text-sm font-bold text-white transition hover:bg-[#003f98]"
-        >
-          Done
-        </button>
-      </div>
-    </CommonModal>
-  );
-}
-
-function POSActionRail({
-  onHome,
-  onResetCart,
-  onFullscreen,
-  isFullscreen,
-  onSalesReport,
-  onSalesReturnReport,
-  gridLayout,
-  onSelectLayout,
-  onQuickPayment,
-  onInvoiceHistory,
-}: {
-  onHome: () => void;
-  onResetCart: () => void;
-  onFullscreen: () => void;
-  isFullscreen: boolean;
-  onSalesReport: () => void;
-  onSalesReturnReport: () => void;
-  gridLayout: "compact" | "normal" | "large";
-  onSelectLayout: (layout: "compact" | "normal" | "large") => void;
-  onQuickPayment: () => void;
-  onInvoiceHistory: () => void;
-}) {
-  const [layoutOpen, setLayoutOpen] = useState(false);
-  const [hoveredAction, setHoveredAction] = useState<string | null>(null);
-  // Quick Payment is hidden for everyone: it posts a GL-only Payment voucher that never
-  // reaches the POS shift's cash movements, so the drawer count would show a false variance.
-  // Re-enable only once it goes through the shift payout workflow (needs an open shift).
-  const QUICK_PAYMENT_ENABLED = false;
-
-  const actions: {
-    label: string;
-    icon: ComponentType<{ size?: number; strokeWidth?: number }>;
-    onClick: () => void;
-    disabled?: boolean;
-  }[] = [
-    { label: "Home", icon: Home, onClick: onHome },
-    { label: "Reset Cart", icon: SlashedCartIcon, onClick: onResetCart },
-    {
-      label: isFullscreen ? "Exit Fullscreen" : "Fullscreen",
-      icon: isFullscreen ? Minimize2 : Maximize2,
-      onClick: onFullscreen,
-    },
-    { label: "Sales Report", icon: BarChart3, onClick: onSalesReport },
-    {
-      label: "Sales Return Report",
-      icon: ArrowLeft,
-      onClick: onSalesReturnReport,
-    },
-    ...(QUICK_PAYMENT_ENABLED
-      ? [{ label: "Quick Payment", icon: Wallet, onClick: onQuickPayment }]
-      : []),
-    { label: "Invoice History", icon: History, onClick: onInvoiceHistory },
-    {
-      label: "Select Layout",
-      icon: LayoutGrid,
-      onClick: () => setLayoutOpen((open) => !open),
-    },
-  ];
-
-  return (
-    <aside className="flex h-full w-18 shrink-0 flex-col items-center border-r border-slate-200 bg-white py-2.5">
-      <div className="relative flex flex-1 flex-col items-center gap-8.5">
-        {actions.map(({ label, icon: Icon, onClick, disabled }) => (
-          <div key={label} className="relative">
-            <button
-              type="button"
-              onClick={disabled ? undefined : onClick}
-              onMouseEnter={() => setHoveredAction(label)}
-              onMouseLeave={() =>
-                setHoveredAction((current) =>
-                  current === label ? null : current,
-                )
-              }
-              onFocus={() => setHoveredAction(label)}
-              onBlur={() =>
-                setHoveredAction((current) =>
-                  current === label ? null : current,
-                )
-              }
-              disabled={disabled}
-              aria-label={label}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#0146AD]"
-            >
-              <Icon size={23} strokeWidth={3} />
-            </button>
-            {hoveredAction === label && (
-              <div className="pointer-events-none absolute left-[46px] top-1/2 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white opacity-100 shadow-lg">
-                {label}
-              </div>
-            )}
-          </div>
-        ))}
-
-        {layoutOpen && (
-          <div className="absolute bottom-0 left-13.5 z-50 w-59 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_16px_38px_rgba(15,23,42,0.22)]">
-            <div className="border-b border-slate-100 px-4 py-3">
-              <p className="text-sm font-bold text-[#081b3f]">Select Layout</p>
-              <p className="mt-0.5 text-[11px] font-medium text-slate-400">
-                Change product grid size
-              </p>
-            </div>
-
-            <div className="space-y-1 p-2">
-              {[
-                { key: "compact", label: "Compact Grid", hint: "More items" },
-                { key: "normal", label: "Normal Grid", hint: "Default" },
-                { key: "large", label: "Large Grid", hint: "Bigger cards" },
-              ].map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => {
-                    onSelectLayout(
-                      option.key as "compact" | "normal" | "large",
-                    );
-                    setLayoutOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition hover:bg-slate-50 ${
-                    gridLayout === option.key
-                      ? "bg-blue-50 text-[#0146AD]"
-                      : "text-[#081b3f]"
-                  }`}
-                >
-                  <LayoutPreviewIcon
-                    variant={option.key as "compact" | "normal" | "large"}
-                    active={gridLayout === option.key}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold">
-                      {option.label}
-                    </span>
-                    <span className="block text-[11px] font-medium text-slate-400">
-                      {option.hint}
-                    </span>
-                  </span>
-                  {gridLayout === option.key && (
-                    <span className="rounded-full bg-[#0146AD] px-2 py-0.5 text-[10px] font-bold text-white">
-                      ON
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
-
-function LayoutPreviewIcon({
-  variant,
-  active,
-}: {
-  variant: "compact" | "normal" | "large";
-  active: boolean;
-}) {
-  const cells = {
-    compact: 9,
-    normal: 6,
-    large: 4,
-  }[variant];
-
-  return (
-    <span
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-md border ${
-        active
-          ? "border-[#0146AD] bg-white text-[#0146AD]"
-          : "border-slate-200 bg-slate-50 text-slate-400"
-      }`}
-    >
-      <span
-        className={`grid gap-0.5 ${
-          variant === "large" ? "grid-cols-2" : "grid-cols-3"
-        }`}
-      >
-        {Array.from({ length: cells }).map((_, index) => (
-          <span
-            key={index}
-            className="block h-1.5 w-1.5 rounded-[1px] bg-current"
-          />
-        ))}
-      </span>
-    </span>
-  );
-}
-
-function SlashedCartIcon({
-  size = 29,
-  strokeWidth = 3,
-}: {
-  size?: number;
-  strokeWidth?: number;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3 3l18 18M3.8 6h2.6l2.1 9.2h8.3c.9 0 1.7-.6 2-1.4l1.1-3.5H8.1M9.2 19.2h.1M17.2 19.2h.1"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function CategorySection({
-  categorySearch,
-  setCategorySearch,
-  categoryOptions,
-  selectedCategory,
-  onSelectCategory,
-  totalCount,
-}: {
-  categorySearch: string;
-  setCategorySearch: (value: string) => void;
-  categoryOptions: { key: string; name: string; count: number }[];
-  selectedCategory: string;
-  onSelectCategory: (value: string) => void;
-  totalCount: number;
-}) {
-  const term = categorySearch.trim().toLowerCase();
-  const visibleCategories = categoryOptions.filter((category) =>
-    category.name.toLowerCase().includes(term),
-  );
-
-  return (
-    <aside className="h-full w-63.75 shrink-0 border-l border-r border-slate-200 bg-white p-3">
-      <h2 className="mb-3 text-base font-bold text-[#081b3f]">Categories</h2>
-
-      <div className="relative mb-3">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="m21 21-4.35-4.35M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </span>
-        <input
-          value={categorySearch}
-          onChange={(event) => setCategorySearch(event.target.value)}
-          placeholder="Search category..."
-          className="h-10 w-full cursor-text rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm caret-[#0146AD] outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
-        />
-      </div>
-
-      <div className="space-y-2 overflow-y-auto pb-3">
-        {!term && (
-          <button
-            type="button"
-            onClick={() => onSelectCategory("")}
-            className={`flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition ${
-              selectedCategory === ""
-                ? "border-[#0146AD] bg-[#0146AD] text-white"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#0146AD] hover:text-[#0146AD]"
-            }`}
-          >
-            <span>All Items</span>
-
-            <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs">
-              {totalCount}
-            </span>
-          </button>
-        )}
-
-        {visibleCategories.map((category) => (
-          <button
-            key={category.key}
-            type="button"
-            onClick={() => onSelectCategory(category.key)}
-            className={`flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition ${
-              isSameCategory(selectedCategory, category.key)
-                ? "border-[#0146AD] bg-[#0146AD] text-white"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#0146AD] hover:text-[#0146AD]"
-            }`}
-          >
-            <span className="truncate">{category.name}</span>
-
-            <span className="ml-2 rounded-full bg-black/10 px-2 py-0.5 text-xs">
-              {category.count}
-            </span>
-          </button>
-        ))}
-
-        {visibleCategories.length === 0 && (
-          <div className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400">
-            No categories found
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
-
-// Same data/selection logic as CategorySection (search + select) but laid
-// out as a horizontally-scrolling chip row for the mobile/tablet-portrait
-// stacked layout, where a permanent vertical category sidebar would eat
-// into the full-width product browsing area.
-function CategoryChipsBar({
-  categorySearch,
-  setCategorySearch,
-  categoryOptions,
-  selectedCategory,
-  onSelectCategory,
-  totalCount,
-}: {
-  categorySearch: string;
-  setCategorySearch: (value: string) => void;
-  categoryOptions: { key: string; name: string; count: number }[];
-  selectedCategory: string;
-  onSelectCategory: (value: string) => void;
-  totalCount: number;
-}) {
-  const term = categorySearch.trim().toLowerCase();
-  const visibleCategories = categoryOptions.filter((category) =>
-    category.name.toLowerCase().includes(term),
-  );
-
-  return (
-    <div className="border-b border-slate-200 bg-white px-2 pb-2 pt-2">
-      <div className="relative mb-2">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="m21 21-4.35-4.35M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          </svg>
-        </span>
-        <input
-          value={categorySearch}
-          onChange={(event) => setCategorySearch(event.target.value)}
-          placeholder="Search category..."
-          className="h-10 w-full cursor-text rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm caret-[#0146AD] outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
-        />
-      </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {!term && (
-          <button
-            type="button"
-            onClick={() => onSelectCategory("")}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-sm font-semibold transition ${
-              selectedCategory === ""
-                ? "border-[#0146AD] bg-[#0146AD] text-white"
-                : "border-slate-200 bg-white text-slate-700"
-            }`}
-          >
-            <span>All Items</span>
-            <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px]">
-              {totalCount}
-            </span>
-          </button>
-        )}
-
-        {visibleCategories.map((category) => (
-          <button
-            key={category.key}
-            type="button"
-            onClick={() => onSelectCategory(category.key)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-sm font-semibold transition ${
-              isSameCategory(selectedCategory, category.key)
-                ? "border-[#0146AD] bg-[#0146AD] text-white"
-                : "border-slate-200 bg-white text-slate-700"
-            }`}
-          >
-            <span className="max-w-[140px] truncate">{category.name}</span>
-            <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px]">
-              {category.count}
-            </span>
-          </button>
-        ))}
-
-        {term && visibleCategories.length === 0 && (
-          <span className="shrink-0 text-sm text-slate-400">No categories found</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-type SalesInfo = {
-  date: string;
-  employee: string;
-  stockLocation: string;
-  stockLocationId: number | null;
-};
-
-function MoreSalesInfoModal({
-  open,
-  value,
-  onChange,
-  onClose,
-  employees,
-  selectedEmployee,
-  onEmployeeSelect,
-}: {
-  open: boolean;
-  value: SalesInfo;
-  onChange: (value: SalesInfo) => void;
-  onClose: () => void;
-  employees: any[];
-  selectedEmployee: any;
-  onEmployeeSelect: (employee: any | null) => void;
-}) {
-  useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
-
-  if (!open) return null;
-
-  const update = (key: keyof SalesInfo, nextValue: string) => {
-    onChange({ ...value, [key]: nextValue });
-  };
-
-  const employeeOptions = [
-    "Default",
-    ...employees
-      .map((employee) => employee.name || employee.employee_name)
-      .filter(Boolean),
-  ];
-
-  const updateEmployee = (nextValue: string) => {
-    if (nextValue === "Default") {
-      onEmployeeSelect(null);
-      onChange({ ...value, employee: "Default" });
-      return;
-    }
-
-    const employee = employees.find(
-      (item) => (item.name || item.employee_name) === nextValue,
-    );
-
-    onEmployeeSelect(employee || null);
-    onChange({ ...value, employee: nextValue });
-  };
-
-  return (
-    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
-      <aside className="flex h-full w-full max-w-117.5 flex-col bg-white shadow-xl">
-        <header className="flex items-center justify-between bg-[#24395d] px-4 py-3 text-white">
-          <h2 className="text-sm font-semibold">More Sales Info</h2>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/10"
-            aria-label="Close"
-          >
-            <X size={20} />
-          </button>
-        </header>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
-          <InfoInput
-            label="Date"
-            type="date"
-            value={value.date}
-            onChange={(nextValue) => update("date", nextValue)}
-          />
-
-          <InfoSelect
-            label="Employee"
-            value={
-              selectedEmployee?.name ||
-              selectedEmployee?.employee_name ||
-              value.employee
-            }
-            options={employeeOptions}
-            onChange={updateEmployee}
-          />
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold text-[#263955]">Stock Location</span>
-            <input
-              value={value.stockLocation || "Not set"}
-              readOnly
-              disabled
-              className="input"
-              title="Change your stock location from a Sales page header"
-            />
-          </label>
-        </div>
-
-        <footer className="flex gap-3 bg-[#24395d] p-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 rounded-md bg-[#0146AD] py-2 text-sm font-semibold text-white transition hover:bg-[#003f98]"
-          >
-            Done
-          </button>
-        </footer>
-      </aside>
-    </div>
-  );
-}
-
-function InfoInput({
-  label,
-  type = "text",
-  value,
-  onChange,
-}: {
-  label: string;
-  type?: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-semibold text-[#263955]">
-        {label}
-      </span>
-
-      <input
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="input"
-      />
-    </label>
-  );
-}
-
-function InfoSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-semibold text-[#263955]">
-        {label}
-      </span>
-
-      <Select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="input bg-white"
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </Select>
-    </label>
   );
 }

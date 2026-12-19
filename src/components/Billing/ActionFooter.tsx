@@ -1,6 +1,7 @@
 import { useUIStore } from "../../store/uiStore";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
+import { formatMoney } from "../../utils/currency";
 
 type ActionFooterProps = {
   grandTotal: number;
@@ -63,20 +64,20 @@ export default function ActionFooter({
   // gutter as its right edge instead of leaving a huge blank strip (or
   // pushing content off-screen) on phones/tablet-portrait.
   const wrapperClass = sticky
-    ? `fixed inset-x-0 bottom-0 z-20 bg-white border-t border-gray-200 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md sm:inset-x-2 sm:px-4 transition-all duration-300 ${
+    ? `fixed inset-x-0 bottom-0 z-20 bg-white border-t border-gray-200 pl-3 pr-24 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md sm:inset-x-2 sm:pl-4 sm:pr-28 transition-all duration-300 ${
         collapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
       }`
     : "border-t border-gray-200 px-3 py-2 sm:px-4 sm:py-1.5 bg-gray-50 rounded-b-xl";
 
   const grandTotalText =
     currencyPosition === "after"
-      ? `${grandTotal.toFixed(2)} ${currency}`
-      : `${currency} ${grandTotal.toFixed(2)}`;
+      ? `${formatMoney(grandTotal)} ${currency}`
+      : `${currency} ${formatMoney(grandTotal)}`;
   const taxAmountText =
     typeof taxAmount === "number"
       ? currencyPosition === "after"
-        ? `${taxAmount.toFixed(2)} ${currency}`
-        : `${currency} ${taxAmount.toFixed(2)}`
+        ? `${formatMoney(taxAmount)} ${currency}`
+        : `${currency} ${formatMoney(taxAmount)}`
       : "";
   const tertiaryClass =
     tertiaryVariant === "outline"
@@ -85,7 +86,7 @@ export default function ActionFooter({
 
   return (
     <div className={wrapperClass}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
         <div className="flex items-baseline justify-between gap-3 leading-tight sm:block sm:space-y-0">
           <p className="text-sm font-semibold leading-5 text-[#102c57]">
             {totalLabel} : {grandTotalText}

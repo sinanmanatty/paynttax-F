@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { getAllProducts } from "../../services/inventory/productService";
 import { useAuthStore } from "../../store/authStore";
+import { numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 export interface Product {
   id: number;
@@ -364,9 +366,7 @@ export default function ProductSearchInput({
                   <span className="text-xs font-medium text-gray-600">
                     Rate :{" "}
                     <strong>
-                      {displayRate(p).toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                      })}{" "}
+                      {displayRate(p).toLocaleString(numberLocale(), moneyDigits())}{" "}
                       / {p.unit_name || "Nos"}
                     </strong>
                   </span>

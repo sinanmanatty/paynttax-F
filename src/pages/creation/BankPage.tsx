@@ -74,6 +74,9 @@ const config: CreationListPageConfig<Bank> = {
     branch_address: f?.branch_address || "",
     is_primary: f?.is_primary ?? false,
     is_default: f?.is_default ?? false,
+    ...(f?.ledger_id ? { ledger_id: Number(f.ledger_id) } : {}),
+    ...(f?.opening_balance !== undefined ? { opening_balance: Number(f.opening_balance) || 0 } : {}),
+    ...(f?.opening_type ? { opening_type: f.opening_type } : {}),
   }),
   // QA-015: no client-side check meant a blank/whitespace name always
   // reached the backend. Same pattern as CategoryPage/UnitPage/BranchPage.

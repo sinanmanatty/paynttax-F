@@ -1,5 +1,6 @@
 import type { Column } from "../Billing/NormalTable";
 import type { Product } from "../../types/creationTable";
+import { formatMoney } from "../../utils/currency";
 
 export const productColumns: Column<Product>[] = [
   {
@@ -102,7 +103,7 @@ export const productColumns: Column<Product>[] = [
     key: "purchase_cost",
     label: "LANDING COST",
     render: (row) => (
-      <span className="text-gray-700">{row.purchase_cost.toFixed(2)}</span>
+      <span className="text-gray-700">{formatMoney(row.purchase_cost)}</span>
     ),
   },
   {
@@ -110,7 +111,7 @@ export const productColumns: Column<Product>[] = [
     label: "SELLING PRICE",
     render: (row) => (
       <span className="font-medium text-[#0146AD]">
-        {row.selling_price_exc_tax.toFixed(2)}
+        {formatMoney(row.selling_price_exc_tax)}
       </span>
     ),
   },

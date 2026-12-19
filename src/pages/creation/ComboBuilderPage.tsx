@@ -22,6 +22,8 @@ import {
   type Bundle,
   type BundleItemPayload,
 } from "../../services/inventory/bundleService";
+import { currencySign, formatMoney } from "../../utils/currency";
+import { moneyStep } from "../../utils/money";
 
 // Same price-field fallback order pos.tsx's normalizeProduct uses -- kept
 // identical so "Standard Price" here always agrees with what the product
@@ -44,7 +46,7 @@ const resolveProductPrice = (product: any): number =>
 
 type ProductOption = { id: number; name: string; price: number };
 
-const money = (value: unknown) => `₹${Number(value || 0).toFixed(2)}`;
+const money = (value: unknown) => `${currencySign()}${formatMoney(Number(value || 0))}`;
 
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =
@@ -363,7 +365,7 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step={moneyStep()}
                 inputMode="decimal"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}

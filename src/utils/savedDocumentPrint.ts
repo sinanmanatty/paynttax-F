@@ -6,6 +6,7 @@
 import type { PrintCompanyProfile } from "./printCompanyProfile";
 import { printableDate } from "./savedInvoicePrint";
 import { withPartyIdentity } from "./printPartyIdentity";
+import { toNumber as num } from "./number";
 
 export type DocumentKind =
   | "sales_order"
@@ -41,7 +42,6 @@ export const DOCUMENT_CONFIG: Record<DocumentKind, KindConfig> = {
   proforma_invoice: { title: "Proforma Invoice", numberLabel: "Proforma No", numberKey: "proforma_no", dateKey: "proforma_date", party: "customer" },
 };
 
-const num = (value: unknown) => Number(value ?? 0) || 0;
 
 export const documentNumber = (kind: DocumentKind, doc: SavedDocument) =>
   String(doc[DOCUMENT_CONFIG[kind].numberKey] ?? "");

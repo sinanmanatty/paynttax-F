@@ -26,6 +26,7 @@ import { NarrationModal } from "../POS/NarrationModal";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
 import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "./useCustomers";
+import { formatMoney } from "../../utils/currency";
 
 const ATTACHMENT_HEADINGS: Partial<Record<PageType, string>> = {
   quotation: "Attach File(s) to Quotation",
@@ -112,6 +113,7 @@ export default function PaymentSection({
   const config = paymentData[type] ?? paymentData.billing!;
   const [paymentLedgerModes, setPaymentLedgerModes] = useState<string[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
+  const [banksLoaded, setBanksLoaded] = useState(false);
   const [bankChooserOpen, setBankChooserOpen] = useState(false);
   const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
   const [bankSwitchError, setBankSwitchError] = useState("");
@@ -142,16 +144,19 @@ export default function PaymentSection({
   // India") are deliberately NOT mixed in here: a Bank is an account BANK
   // resolves to, not a mode of its own. See resolvedBank/eligibleBanks
   // below for how BANK picks which account.
-  const paymentModes = useMemo(
-    () => type === "sales_return" ? ["CREDIT_NOTE"] :
-      activePaymentModes(Array.from(new Set([...config.methods, ...paymentLedgerModes]))),
-    [config.methods, paymentLedgerModes, type],
-  );
-  const hasBanks = banks.length > 0;
   const eligibleBanks = useMemo(
     () => banks.filter((bank) => bank.payment_eligible),
     [banks],
   );
+  const hasBanks = eligibleBanks.length > 0;
+  const paymentModes = useMemo(() => {
+    if (type === "sales_return") return ["CREDIT_NOTE"];
+    const baseMethods =
+      banksLoaded && !hasBanks
+        ? config.methods.filter((m) => !bankPaymentModeKeys.has(normalizePaymentMode(m)))
+        : config.methods;
+    return activePaymentModes(Array.from(new Set([...baseMethods, ...paymentLedgerModes])));
+  }, [config.methods, paymentLedgerModes, type, banksLoaded, hasBanks]);
   // Deterministic default when no bank has been explicitly chosen for
   // this document/split: this admin's Primary Bank among ELIGIBLE banks,
   // or the sole eligible bank if there's exactly one. Mirrors
@@ -173,7 +178,8 @@ export default function PaymentSection({
   const loadBanks = () =>
     getBanks()
       .then((res) => setBanks(getResponseList<BankOption>(res)))
-      .catch(() => setBanks([]));
+      .catch(() => setBanks([]))
+      .finally(() => setBanksLoaded(true));
 
   useEffect(() => {
     loadPaymentLedgers();
@@ -228,6 +234,9 @@ export default function PaymentSection({
   // sole eligible bank) so it works out of the box; "Change" remains how
   // you pick a different one for this document only.
   useEffect(() => {
+    if (banksLoaded && !hasBanks && isBankPaymentMode(paymentMethod) && paymentModes.length > 0) {
+      onPaymentMethodChange(paymentModes[0]);
+    }
     if (!onBankIdChange) return;
     if (!isBankPaymentMode(paymentMethod)) {
       if (bankId != null) onBankIdChange(null);
@@ -237,7 +246,7 @@ export default function PaymentSection({
       onBankIdChange(getBankId(defaultEligibleBank) ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentMethod, defaultEligibleBank]);
+  }, [paymentMethod, defaultEligibleBank, banksLoaded, hasBanks]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
@@ -409,7 +418,7 @@ export default function PaymentSection({
                 : type === "purchase" ? payment.mode.toUpperCase()
                 : payment.mode.toUpperCase() === "CREDIT"
                   ? payment.uses_existing_ledger_credit ? "Existing ledger Cr" : "Unpaid CREDIT"
-                  : payment.mode.toUpperCase()} {currency ? `${currency} ` : ""}{Number(payment.amount).toFixed(2)}
+                  : payment.mode.toUpperCase()} {currency ? `${currency} ` : ""}{formatMoney(Number(payment.amount))}
             </span>
           ))}
         </div>

@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
+import { currencyCode, formatMoney } from "../../utils/currency";
+import { moneyTolerance } from "../../utils/money";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -116,7 +118,7 @@ type LedgerSelectProps = {
 
 const formatLedgerClosingBalance = (raw: number | null | undefined, currency: string) => {
   const bal = Number(raw ?? 0);
-  if (!Number.isFinite(bal) || Math.abs(bal) < 0.005) {
+  if (!Number.isFinite(bal) || Math.abs(bal) < moneyTolerance()) {
     return {
       text: `CLOSING BALANCE: ${currency} 0.00`,
       tone: "text-slate-500",
@@ -125,12 +127,12 @@ const formatLedgerClosingBalance = (raw: number | null | undefined, currency: st
   const side = bal > 0 ? "Dr" : "Cr";
   const tone = bal > 0 ? "text-emerald-600" : "text-red-600";
   return {
-    text: `CLOSING BALANCE: ${currency} ${Math.abs(bal).toFixed(2)} ${side}`,
+    text: `CLOSING BALANCE: ${currency} ${formatMoney(Math.abs(bal))} ${side}`,
     tone,
   };
 };
 
-export function LedgerSelect({ value, ledgers, currency = "INR", onChange }: LedgerSelectProps) {
+export function LedgerSelect({ value, ledgers, currency = currencyCode(), onChange }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const [hasTypedSearch, setHasTypedSearch] = useState(false);
@@ -264,7 +266,7 @@ type ExchangeRateActionProps = {
   onClick: () => void;
 };
 
-export function ExchangeRateAction({ currency = "INR", onClick }: ExchangeRateActionProps) {
+export function ExchangeRateAction({ currency = currencyCode(), onClick }: ExchangeRateActionProps) {
   return (
     <button
       type="button"

@@ -12,12 +12,14 @@ type Props = {
   columns: Column[]; // ← dynamic columns passed from parent
   onFilter: (filters: any) => void;
   showDate?: boolean;
+  live?: boolean;
 };
 
 export default function SmartSearch({
   columns,
   onFilter,
   showDate = false,
+  live = false,
 }: Props) {
   const [type, setType] = useState("");
   const [value, setValue] = useState("");
@@ -44,8 +46,10 @@ export default function SmartSearch({
         <Select
           value={type}
           onChange={(e) => {
-            setType(e.target.value);
+            const nextType = e.target.value;
+            setType(nextType);
             setValue("");
+            if (live) onFilter({ type: nextType, value: "", fromDate, toDate });
           }}
           className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
         >
@@ -68,7 +72,11 @@ export default function SmartSearch({
             <Search size={12} className="absolute left-2 text-gray-400" />
             <input
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setValue(nextVal);
+                if (live) onFilter({ type, value: nextVal, fromDate, toDate });
+              }}
               placeholder={`Search ${columns.find((c) => c.key === type)?.label}...`}
               className=" h-7 pl-7 pr-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
             />

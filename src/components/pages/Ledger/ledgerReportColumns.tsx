@@ -1,5 +1,5 @@
 import type { Column } from "../../Billing/NormalTable";
-import { formatBalance } from "../../../utils/currency";
+import { formatBalance, currencyMark } from "../../../utils/currency";
 
 export const ledgerReportColumns: Column<any>[] = [
   {
@@ -34,7 +34,7 @@ export const ledgerReportColumns: Column<any>[] = [
       const { text, isDebit } = formatBalance(row.payments);
       return (
         <span className={`font-semibold ${isDebit ? "text-red-500" : "text-green-600"}`}>
-          ₹ {text}
+          {currencyMark()} {text}
         </span>
       );
     },
@@ -42,7 +42,7 @@ export const ledgerReportColumns: Column<any>[] = [
       const { text, isDebit } = formatBalance(total);
       return (
         <span className={`font-semibold ${isDebit ? "text-red-500" : "text-green-600"}`}>
-          ₹ {text}
+          {currencyMark()} {text}
         </span>
       );
     },

@@ -168,20 +168,20 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       const text = container.textContent || "";
 
       // Header names the two-line row and the amount
-      expect(text).toContain("Item / Qty × Rate");
+      expect(text).toContain("Item");
       expect(text).toContain("Amount");
 
-      // Line 2 shows Qty x Rate
-      expect(text).toContain("5 × 125.50");
-      expect(text).toContain("2 × 45.00");
+      // Line 2 puts qty and rate under their headings
+      expect([...container.querySelectorAll('[data-thermal-cell="rate"]')].map((n) => n.textContent)).toContain("125.50");
+      expect(text).toContain("45.00");
 
       // Amount values are present and unclipped
       expect(text).toContain("627.50");
       expect(text).toContain("90.00");
       expect(text).toContain("AED 735.88");
 
-      // Total column has 38% width for plenty of margin
-      const totalHeader = container.querySelector("th.w-\\[38\\%\\]");
+      // Amount column has 32% width for plenty of margin
+      const totalHeader = container.querySelector("th.w-\\[32\\%\\]");
       expect(totalHeader).toBeTruthy();
     });
   });
@@ -245,11 +245,11 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       expect(text).toContain("1,25,000.00");
       expect(text).toContain("12,50,000.00");
 
-      // Quantity x rate and amount are separate, the amount right-aligned
+      // Qty, rate and amount are separate cells, the amount right-aligned
       const row = container.querySelectorAll("tbody tr")[1] as HTMLElement; // Commercial Equipment A
-      const detail = row.querySelector('[data-thermal-cell="detail"]') as HTMLElement;
+      const rate = row.querySelector('[data-thermal-cell="rate"]') as HTMLElement;
       const amount = row.querySelector('[data-thermal-cell="amount"]') as HTMLElement;
-      expect(detail.textContent).toContain("2 × 24,000.00");
+      expect(rate.textContent).toBe("24,000.00");
       expect(amount.textContent).toBe("48,000.00");
       expect(amount.className).toContain("text-right");
 
@@ -262,11 +262,9 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       const { container } = render(<ThermalReceiptPreview printData={pinv0011} />);
       const text = container.textContent || "";
 
-      expect(text).toContain("2 × 24,000.00");
+      expect(text).toContain("24,000.00");
       expect(text).toContain("48,000.00");
-      expect(text).toContain("1 × 1,25,000.00");
       expect(text).toContain("1,25,000.00");
-      expect(text).toContain("1 × 12,50,000.00");
       expect(text).toContain("12,50,000.00");
     });
   });
@@ -388,13 +386,13 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
         <ThermalReceiptPreview printData={sampleInvoice} customTemplate={customTemplate} />,
       );
 
-      // Card width should be 5.8cm * 34 = 197.2px
+      // 58mm paper prints 48mm wide
       const card = container.querySelector(".bg-white.text-black");
-      expect(card?.getAttribute("style")).toContain("197.2px");
+      expect(card?.getAttribute("style")).toContain("width: 4.8cm");
 
-      // Uses compact two-line layout on 58mm
-      expect(container.textContent).toContain("Item / Details");
-      expect(container.textContent).toContain("5 × 125.50");
+      // Name on its own line, figures under Qty / Rate / Amount
+      expect(container.textContent).toContain("Item");
+      expect(container.textContent).toContain("125.50");
       expect(container.textContent).toContain("627.50");
       expect(container.textContent).toContain("AED 735.88");
     });

@@ -54,6 +54,8 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     name: "Units, Pricing & Returns",
     path: "/inventory/units-pricing",
     permission: "INVENTORY",
+    // Any one of the page's own permissions opens it (same list as the route).
+    anyPermission: ["INVENTORY", "PRICE_LIST", "PRICE_OVERRIDE_APPROVE", "SALES_RETURN"],
   },
 ];
 
@@ -114,6 +116,11 @@ export const inventorySubmenuItems: SidebarItem[] = [
   {
     name: "Bank",
     path: "/creation/bank",
+    permission: "BANK",
+  },
+  {
+    name: "Payment Modes",
+    path: "/creation/payment-mode",
     permission: "BANK",
   },
   {

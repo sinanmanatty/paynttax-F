@@ -6,6 +6,7 @@ import {
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -287,7 +288,7 @@ export default function CreatePurchaseFromModal({
                         <div className="text-sm text-gray-700 space-y-0.5">
                           <p>{sourceLabel} No : {d.doc_no}</p>
                           <p>Date : {d.date}</p>
-                          <p>Amount : {d.amount.toFixed(2)}</p>
+                          <p>Amount : {formatMoney(d.amount)}</p>
                         </div>
                       </label>
                     );

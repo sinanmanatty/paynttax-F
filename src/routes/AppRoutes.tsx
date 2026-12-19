@@ -76,7 +76,6 @@ import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
 import PaymentPage from "../pages/accounting/PaymentPage";
 import ReceiptPage from "../pages/accounting/ReceiptPage";
 import JournalPage from "../pages/accounting/JournalPage";
-import PeriodicInventoryClosePage from "../pages/accounting/PeriodicInventoryClosePage";
 import PettyCashPage from "../pages/accounting/PettyCashPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 import ContraVoucherPage from "../pages/accounting/ContraVoucherPage";
@@ -116,6 +115,7 @@ import TaxDetailsPage from "../pages/creation/TaxDetailsPage";
 import OffersCombosPage from "../pages/creation/OffersCombosPage";
 import OfferCampaignDetailsPage from "../pages/creation/OfferCampaignDetailsPage";
 import BankPage from "../pages/creation/BankPage";
+import PaymentModePage from "../pages/creation/PaymentModePage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
 import StockLocationPage from "../pages/creation/StockLocationPage";
@@ -192,6 +192,12 @@ import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
 import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
 import LaundryTemplatesPage from "../pages/settings/print/LaundryTemplatesPage";
 import LaundryDesignerPage from "../pages/settings/print/LaundryDesignerPage";
+import RestaurantTemplatesPage from "../pages/settings/print/RestaurantTemplatesPage";
+import RestaurantDesignerPage from "../pages/settings/print/RestaurantDesignerPage";
+import KotTemplatesPage from "../pages/settings/print/KotTemplatesPage";
+import DeliveryTemplatesPage from "../pages/settings/print/DeliveryTemplatesPage";
+import DeliveryDesignerPage from "../pages/settings/print/DeliveryDesignerPage";
+import KotDesignerPage from "../pages/settings/print/KotDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
 import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
@@ -258,7 +264,7 @@ export default function AppRoutes() {
       <Route
         path="/kds"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KDS_SCREEN">
             <KDSPage />
           </ProtectedRoute>
         }
@@ -270,7 +276,7 @@ export default function AppRoutes() {
       <Route
         path="/waiter"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="WAITER_SCREEN">
             <WaiterTableGrid />
           </ProtectedRoute>
         }
@@ -279,7 +285,7 @@ export default function AppRoutes() {
       <Route
         path="/waiter/order"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="WAITER_SCREEN">
             <WaiterOrderScreen />
           </ProtectedRoute>
         }
@@ -596,7 +602,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
-            permission="INVENTORY"
+            anyPermission={["INVENTORY", "PRICE_LIST", "PRICE_OVERRIDE_APPROVE", "SALES_RETURN"]}
           >
             <UomGovernancePage />
           </ProtectedRoute>
@@ -718,14 +724,8 @@ export default function AppRoutes() {
         }
       />
 
-      <Route
-        path="/accounting/periodic-close"
-        element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="JOURNAL">
-            <PeriodicInventoryClosePage />
-          </ProtectedRoute>
-        }
-      />
+      {/* Periodic Close was removed; old bookmarks land on Journal. */}
+      <Route path="/accounting/periodic-close" element={<Navigate to="/accounting/journal" replace />} />
 
       <Route
         path="/accounting/petty-cash"
@@ -930,6 +930,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
             <BankPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/payment-mode"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
+            <PaymentModePage />
           </ProtectedRoute>
         }
       />
@@ -1509,6 +1518,78 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <ThermalDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/kot-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <KotTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/kot-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <KotDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/delivery-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <DeliveryTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/delivery-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <DeliveryDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/restaurant-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <RestaurantDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/restaurant-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <RestaurantTemplatesPage />
           </ProtectedRoute>
         }
       />

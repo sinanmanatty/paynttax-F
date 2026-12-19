@@ -1,4 +1,6 @@
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { numberLocale } from "../../../../utils/currency";
+import { moneyDigits } from "../../../../utils/money";
 
 export type VoucherLedgerEntry = {
   id?: number | string;
@@ -68,10 +70,7 @@ export type AccountingVoucherPrintProps = {
 
 const formatAmount = (val: number | undefined | null) => {
   const num = Number(val || 0);
-  return num.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return num.toLocaleString(numberLocale(), moneyDigits());
 };
 
 /**

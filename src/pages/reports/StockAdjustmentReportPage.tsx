@@ -19,10 +19,9 @@ import Select from "../../components/common/Select";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney as formatAmount } from "../../utils/currency";
 
-const toNumber = (value: unknown) => Number(value ?? 0) || 0;
-const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatDate = (value: string) => {
   if (!value) return "-";
   const date = new Date(value);
@@ -78,13 +77,13 @@ const columns: Column<StockAdjustmentListRow>[] = [
     label: "AMOUNT",
     render: (row) =>
       isCancelled(row) ? (
-        <span className="text-slate-400 line-through">{formatAmount(row.amount)} INR</span>
+        <span className="text-slate-400 line-through">{formatAmount(row.amount)} {currencyCode()}</span>
       ) : (
         <span className={row.amount < 0 ? "text-red-600" : "text-green-600"}>
-          {formatAmount(row.amount)} INR
+          {formatAmount(row.amount)} {currencyCode()}
         </span>
       ),
-    renderTotal: (total) => `${formatAmount(total)} INR`,
+    renderTotal: (total) => `${formatAmount(total)} ${currencyCode()}`,
   },
   {
     key: "status",

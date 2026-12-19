@@ -8,7 +8,9 @@ type Props = {
   selected: boolean;
   isDefault: boolean;
   onSelect: () => void;
-  onSetDefault: () => void;
+  onSetDefault?: () => void;
+  /** A view-only card (no printer type of its own to make the default), e.g. the kitchen ticket. */
+  hideDefault?: boolean;
 };
 
 // Selector card replacing the old centered REGULAR/THERMAL/DOT MATRIX tab
@@ -26,6 +28,7 @@ export default function PrintModeCard({
   isDefault,
   onSelect,
   onSetDefault,
+  hideDefault = false,
 }: Props) {
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -39,7 +42,7 @@ export default function PrintModeCard({
     // separate click target with a separate effect (persisting the
     // default), not just a bigger hitbox for onSelect.
     event.stopPropagation();
-    onSetDefault();
+    onSetDefault?.();
   };
 
   return (
@@ -62,7 +65,7 @@ export default function PrintModeCard({
       <div className="text-[14px] font-semibold text-slate-700">{title}</div>
       <div className="text-[12px] text-slate-400">{description}</div>
 
-      {isDefault ? (
+      {hideDefault ? null : isDefault ? (
         <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           Default

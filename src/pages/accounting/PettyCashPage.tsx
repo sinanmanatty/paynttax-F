@@ -21,6 +21,8 @@ import {
 import SearchableSelect from "../../components/common/SearchableSelect";
 import Select from "../../components/common/Select";
 import { useAuthStore } from "../../store/authStore";
+import { currencySign, formatMoney } from "../../utils/currency";
+import { moneyStep } from "../../utils/money";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -48,7 +50,7 @@ const firstDayOfMonth = () => {
   return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
-const money = (value: unknown) => `₹${Number(value || 0).toFixed(2)}`;
+const money = (value: unknown) => `${currencySign()}${formatMoney(Number(value || 0))}`;
 
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =
@@ -91,6 +93,11 @@ export default function PettyCashPage() {
   const [date, setDate] = useState(today());
   const [errors, setErrors] = useState<FormErrors>({});
   const loadExpenses = async () => {
+    // A date input reports "" while it is cleared or half typed.
+    if (!fromDate || !toDate) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       // toDate is a date-only input -- widen it to end-of-day so an
@@ -414,11 +421,11 @@ export default function PettyCashPage() {
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined, form: undefined })); }}
+              onChange={(e) => { if (e.target.value.startsWith("-")) return; setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined, form: undefined })); }}
               className={`${inputClass} ${errors.amount ? invalidInputClass : ""}`}
               aria-invalid={!!errors.amount}
               autoFocus

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import CommonModal from "../CommonModal";
+import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals, moneyStep } from "../../../utils/money";
 
 type Props = {
   open: boolean;
@@ -17,20 +19,20 @@ type Props = {
 // same as before -- there's no per-order discount_pct concept downstream.
 export default function DiscountModal({ open, subtotal, discountAmount, onConfirm, onClose }: Props) {
   const [pct, setPct] = useState("0");
-  const [amount, setAmount] = useState("0.00");
+  const [amount, setAmount] = useState(() => (0).toFixed(currencyDecimals()));
 
   useEffect(() => {
     if (!open) return;
     const amt = Number(discountAmount || 0);
     const p = subtotal > 0 ? (amt / subtotal) * 100 : 0;
-    setAmount(amt.toFixed(2));
+    setAmount(amt.toFixed(currencyDecimals()));
     setPct(p.toFixed(2));
   }, [open, discountAmount, subtotal]);
 
   const updatePct = (value: string) => {
     const p = Number(value || 0);
     setPct(value);
-    setAmount(((subtotal * p) / 100).toFixed(2));
+    setAmount(((subtotal * p) / 100).toFixed(currencyDecimals()));
   };
 
   const updateAmount = (value: string) => {
@@ -54,7 +56,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
         <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
           <p className="flex justify-between text-slate-600">
             <span>Subtotal</span>
-            <span className="font-semibold text-[#081b3f]">₹{subtotal.toFixed(2)}</span>
+            <span className="font-semibold text-[#081b3f]">{currencySign()}{formatMoney(subtotal)}</span>
           </p>
         </div>
 
@@ -72,12 +74,12 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
         </label>
 
         <label className="block space-y-2">
-          <span className={labelCls}>Discount Amount (₹)</span>
+          <span className={labelCls}>Discount Amount ({currencyMark()})</span>
           <input
             type="number"
             inputMode="decimal"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             value={amount}
             onChange={(event) => updateAmount(event.target.value)}
             className={fieldCls}

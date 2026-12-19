@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { CheckCircle2, AlertCircle, Loader2, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { currencyCode } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
 
 export interface ClearChequeModalItem {
   id: string | number;
@@ -34,11 +36,6 @@ const localToday = () => {
   return `${year}-${month}-${day}`;
 };
 
-const formatMoney = (val: unknown) =>
-  Number(val ?? 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 export default function ClearChequeModal({
   open,
@@ -61,7 +58,7 @@ export default function ClearChequeModal({
   if (!open || !item) return null;
 
   const isReceived = item.type === "Received";
-  const currency = item.currency || "INR";
+  const currency = item.currency || currencyCode();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

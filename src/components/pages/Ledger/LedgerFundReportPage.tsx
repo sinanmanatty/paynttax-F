@@ -77,7 +77,12 @@ export default function LedgerReportPage() {
             )
           : rows;
 
-        setReportData(scopedRows);
+        const deduped = scopedRows.map((row: any, idx: number) => ({
+          ...row,
+          id: `${row.transactionType || "tx"}-${row.id ?? "na"}-${row.sl ?? idx}`,
+        }));
+
+        setReportData(deduped);
       } catch {
         if (!live) return;
         setReportData([]);

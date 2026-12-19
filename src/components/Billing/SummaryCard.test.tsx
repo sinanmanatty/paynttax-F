@@ -158,6 +158,29 @@ describe("SummaryCard tax summary", () => {
     expect(screen.getByText("Tax Amt")).toBeTruthy();
   });
 
+  it.each([
+    ["purchase", 118.01],
+    ["purchase_return", 118.01],
+    ["purchase_order", 118.01],
+    ["quotation", 118.0059],
+  ] as const)("%s payable is rounded like the saved total", (type, expected) => {
+    const onGrandTotalChange = vi.fn();
+    render(
+      <SummaryCard
+        type={type}
+        subTotal={100.005}
+        taxAmount={18.0009}
+        itemsTotal={118.0059}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={onGrandTotalChange}
+      />,
+    );
+    expect(onGrandTotalChange).toHaveBeenLastCalledWith(expected);
+  });
+
   describe.each(["purchase", "purchase_return", "purchase_order"] as const)("%s summary", (type) => {
     const base = {
       discountAmount: 0,
@@ -264,7 +287,7 @@ describe("SummaryCard landed cost row (purchase)", () => {
     render(<SummaryCard {...base} onGrandTotalChange={onGrandTotalChange} landedCostAmount={200} onLandedCostClick={onClick} />);
     const labels = screen.getAllByText(/Adjustment Entry|Landed cost \(freight\)|Grand Total/).map((e) => e.textContent?.trim());
     expect(labels).toEqual(["Adjustment Entry", "Landed cost (freight)", "Grand Total"]);
-    expect(screen.getByText("2200.00")).toBeTruthy();          // 2000 + 200 freight, display only
+    expect(screen.getByText("2,200.00")).toBeTruthy();          // 2000 + 200 freight, display only
     expect(onGrandTotalChange).toHaveBeenCalledWith(2000);     // the page adds freight itself
     screen.getByRole("button", { name: /Landed cost \(freight\)/ }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -284,7 +307,7 @@ describe("SummaryCard landed cost row (purchase)", () => {
   it("shows no Landed cost row when the page does not opt in", () => {
     render(<SummaryCard {...base} onGrandTotalChange={noop} />);
     expect(screen.queryByText(/Landed cost/)).toBeNull();
-    expect(screen.getAllByText("2000.00").length).toBeGreaterThan(0);
-    expect(screen.queryByText("2200.00")).toBeNull();
+    expect(screen.getAllByText("2,000.00").length).toBeGreaterThan(0);
+    expect(screen.queryByText("2,200.00")).toBeNull();
   });
 });

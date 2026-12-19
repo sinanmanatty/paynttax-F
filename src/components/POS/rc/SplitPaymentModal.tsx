@@ -1,15 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CommonModal from "../CommonModal";
-import type { PaymentMode, SplitAmounts } from "./ActionControls";
+import type { PayModeOption, PaymentMode, SplitAmounts } from "./ActionControls";
+import type { SplitBankLeg } from "../../../pages/billing/restaurantSettle";
 import { getFastCashOptions } from "../../../utils/fastCash";
+import { currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals, moneyStep, moneyTolerance, paymentSlack, roundNearest } from "../../../utils/money";
 
-const MODE_TABS: { key: PaymentMode; label: string }[] = [
-  { key: "CASH", label: "Cash" },
-  { key: "BANK", label: "Card" },
-  { key: "CREDIT", label: "Due" },
+type Tab = { key: string; label: string; mode: PaymentMode; payModeId?: number; bank_id?: number };
+
+const BASE_TABS: Tab[] = [
+  { key: "CASH", label: "Cash", mode: "CASH" },
+  { key: "BANK", label: "Bank", mode: "BANK" },
+  { key: "CREDIT", label: "Due", mode: "CREDIT" },
 ];
 
-const money = (n: number) => `₹${(Math.round(n * 100) / 100).toFixed(2)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n))}`;
 
 // One entered split row -- Add appends, trash removes. Same interaction
 // pattern as the "normal POS" split-payment modal (MultiplePaymentModal.tsx
@@ -19,12 +24,16 @@ const money = (n: number) => `₹${(Math.round(n * 100) / 100).toFixed(2)}`;
 // backend payload already accepts -- InvoicePaymentSplit.mode) and kept
 // the Fast Cash presets under the Cash tab (poskot-only convenience, not
 // in normal POS's version) since cashiers already rely on them here.
-type SplitRow = { id: number; mode: PaymentMode; amount: number };
+type SplitRow = { id: number; tab: string; amount: number };
 
 type Props = {
   open: boolean;
   total: number;
   splitAmounts: SplitAmounts;
+  // The company's Payment Modes (GPay, Card...). Each is its own tab and settles into its own bank; empty means the one Card tab.
+  payModes?: PayModeOption[];
+  bankLegs?: SplitBankLeg[];
+  onBankLegsChange?: (legs: SplitBankLeg[]) => void;
   onAmountChange: (mode: PaymentMode, value: string) => void;
   onClose: () => void;
   // Only called once the entered amounts add up to the grand total --
@@ -38,12 +47,21 @@ export default function SplitPaymentModal({
   open,
   total,
   splitAmounts,
+  payModes = [],
+  bankLegs = [],
+  onBankLegsChange,
   onAmountChange,
   onClose,
   onConfirm,
 }: Props) {
   const [rows, setRows] = useState<SplitRow[]>([]);
-  const [activeMode, setActiveMode] = useState<PaymentMode>("CASH");
+  const tabs = useMemo<Tab[]>(
+    () => payModes.length
+      ? [BASE_TABS[0], ...payModes.map((m): Tab => ({ key: `PM${m.id}`, label: m.name, mode: "BANK", payModeId: m.id, bank_id: m.bank_id })), BASE_TABS[2]]
+      : BASE_TABS,
+    [payModes],
+  );
+  const [activeMode, setActiveMode] = useState<string>("CASH");
   const [amountInput, setAmountInput] = useState("");
   const [error, setError] = useState("");
 
@@ -53,11 +71,12 @@ export default function SplitPaymentModal({
   useEffect(() => {
     if (open) {
       setRows(
-        MODE_TABS.map((tab) => ({
-          id: Date.now() + Math.random(),
-          mode: tab.key,
-          amount: parseFloat(splitAmounts[tab.key]) || 0,
-        })).filter((row) => row.amount > 0),
+        [
+          ...tabs.filter((tab) => tab.mode !== "BANK").map((tab) => ({ id: Date.now() + Math.random(), tab: tab.key, amount: parseFloat(splitAmounts[tab.mode]) || 0 })),
+          ...(payModes.length
+            ? bankLegs.map((leg) => ({ id: Date.now() + Math.random(), tab: `PM${leg.payModeId}`, amount: leg.amount }))
+            : [{ id: Date.now() + Math.random(), tab: "BANK", amount: parseFloat(splitAmounts.BANK) || 0 }]),
+        ].filter((row) => row.amount > 0),
       );
       setActiveMode("CASH");
       setAmountInput("");
@@ -71,20 +90,30 @@ export default function SplitPaymentModal({
   // Settle Bill payload both read that record, so nothing downstream of
   // this modal needs to know rows exist.
   useEffect(() => {
-    MODE_TABS.forEach((tab) => {
+    (["CASH", "BANK", "CREDIT"] as PaymentMode[]).forEach((mode) => {
       const sum = rows
-        .filter((row) => row.mode === tab.key)
+        .filter((row) => tabs.find((t) => t.key === row.tab)?.mode === mode)
         .reduce((s, row) => s + row.amount, 0);
-      const current = parseFloat(splitAmounts[tab.key]) || 0;
-      if (Math.abs(sum - current) > 0.001) {
-        onAmountChange(tab.key, sum ? sum.toFixed(2) : "");
+      const current = parseFloat(splitAmounts[mode]) || 0;
+      if (Math.abs(sum - current) > Math.min(0.001, moneyTolerance())) {
+        onAmountChange(mode, sum ? sum.toFixed(currencyDecimals()) : "");
       }
     });
+    if (payModes.length) {
+      const legs = new Map<number, SplitBankLeg>();
+      rows.forEach((row) => {
+        const tab = tabs.find((t) => t.key === row.tab);
+        if (!tab?.payModeId || !tab.bank_id) return;
+        const prev = legs.get(tab.payModeId);
+        legs.set(tab.payModeId, { payModeId: tab.payModeId, bank_id: tab.bank_id, amount: roundNearest((prev?.amount ?? 0) + row.amount) });
+      });
+      onBankLegsChange?.([...legs.values()]);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
   const entered = rows.reduce((sum, row) => sum + row.amount, 0);
-  const remaining = Math.round((total - entered) * 100) / 100;
+  const remaining = roundNearest(total - entered);
   const balanced = remaining === 0 && entered > 0;
 
   const cashFastOptions = getFastCashOptions(total);
@@ -93,24 +122,24 @@ export default function SplitPaymentModal({
     setError("");
     const fallback = remaining > 0 ? remaining : total;
     const raw = amountInput.trim() ? parseFloat(amountInput) : fallback;
-    const amount = Math.round((raw || 0) * 100) / 100;
+    const amount = roundNearest(raw || 0);
 
     if (amount <= 0) {
       setError("Enter a valid amount");
       return;
     }
-    if (amount > remaining + 0.01) {
+    if (amount > remaining + paymentSlack()) {
       setError("Amount cannot be more than balance");
       return;
     }
 
-    setRows((prev) => [...prev, { id: Date.now(), mode: activeMode, amount }]);
+    setRows((prev) => [...prev, { id: Date.now(), tab: activeMode, amount }]);
     setAmountInput("");
   };
 
   const handleFastCash = (amount: number) => {
     setError("");
-    setRows((prev) => [...prev, { id: Date.now(), mode: "CASH", amount }]);
+    setRows((prev) => [...prev, { id: Date.now(), tab: "CASH", amount }]);
   };
 
   const handleRemove = (id: number) => {
@@ -126,8 +155,8 @@ export default function SplitPaymentModal({
           method.
         </p>
 
-        <div className="flex gap-2">
-          {MODE_TABS.map((tab) => (
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -135,7 +164,7 @@ export default function SplitPaymentModal({
                 setActiveMode(tab.key);
                 setError("");
               }}
-              className={`h-11 flex-1 rounded-md border text-xs font-bold uppercase transition ${
+              className={`h-11 min-w-[64px] flex-1 truncate rounded-md border px-2 text-xs font-bold uppercase transition ${
                 activeMode === tab.key
                   ? "border-[#6D28D9] bg-violet-50 text-[#6D28D9]"
                   : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
@@ -150,7 +179,7 @@ export default function SplitPaymentModal({
           <input
             type="number"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             inputMode="decimal"
             placeholder={`0.00 (blank = ${money(Math.max(remaining, 0))})`}
             value={amountInput}
@@ -169,6 +198,8 @@ export default function SplitPaymentModal({
           </button>
         </div>
 
+        {/* Row height is reserved on every tab so the dialog (and the Add button) never jumps when the tab changes. */}
+        <div className="h-8">
         {activeMode === "CASH" && cashFastOptions.length > 0 && (
           <div className="flex gap-1.5">
             {cashFastOptions.map((opt) => (
@@ -183,6 +214,7 @@ export default function SplitPaymentModal({
             ))}
           </div>
         )}
+        </div>
 
         {error && (
           <div className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
@@ -190,7 +222,7 @@ export default function SplitPaymentModal({
           </div>
         )}
 
-        <div className="min-h-[44px] max-h-[160px] space-y-1.5 overflow-y-auto">
+        <div className="h-[132px] space-y-1.5 overflow-y-auto">
           {rows.length === 0 && (
             <p className="px-1 py-2 text-center text-xs text-slate-400">No splits added yet</p>
           )}
@@ -200,7 +232,7 @@ export default function SplitPaymentModal({
               className="flex h-10 items-center justify-between rounded-md bg-gray-100 px-3 text-xs font-bold text-[#1f2d5a]"
             >
               <span>
-                {MODE_TABS.find((t) => t.key === row.mode)?.label ?? row.mode} — {money(row.amount)}
+                {tabs.find((t) => t.key === row.tab)?.label ?? row.tab} — {money(row.amount)}
               </span>
               <button
                 type="button"

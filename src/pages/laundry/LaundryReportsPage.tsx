@@ -16,6 +16,8 @@ import ReportListPage, { type ReportPageConfig } from "../../components/reports/
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { apiErrorMessage } from "../../utils/apiError";
 import { STATUS_LABEL, money, paymentLabel } from "./laundryFormat";
+import { numberLocale } from "../../utils/currency";
+import { roundNearest } from "../../utils/money";
 
 type ReportDef = {
   title: string;
@@ -85,7 +87,7 @@ const cellText = (key: string, value: unknown) => {
   if (key === "order_type" && typeof value === "string") return ({ walk_in: "Walk-in", pickup: "Pickup", delivery: "Delivery", pickup_delivery: "Pickup & delivery" } as Record<string, string>)[value] ?? value;
   if (value !== null && typeof value === "object") return "";
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return value.replace("T", " ").slice(0, 16);
-  if (typeof value === "number") return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (typeof value === "number") return value.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
   return String(value ?? "");
 };
 const HIDDEN = new Set(["id", "customer_id", "branch_id", "invoice_id", "version", "token_no", "is_cancelled", "token_mode",
@@ -122,7 +124,7 @@ export default function LaundryReportsPage() {
         const list: LaundryAny[] = Array.isArray(data?.rows) ? data.rows : [];
         // The server's "paid" is money actually received; only rows without it fall back to total minus balance.
         setRows(list.map((r) => (!("paid" in r) && "grand_total" in r && "balance" in r
-          ? { ...r, paid: Math.round((Number(r.grand_total || 0) - Number(r.balance || 0)) * 100) / 100 }
+          ? { ...r, paid: roundNearest(Number(r.grand_total || 0) - Number(r.balance || 0)) }
           : r)));
       })
       .catch((err) => {

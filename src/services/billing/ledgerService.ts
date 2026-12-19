@@ -116,6 +116,8 @@ export const getCustomerInvoices = (customerId: number) =>
   api.get(`/receipt/customer/${customerId}/invoices`);
 
 /** Create a receipt (payment from customer) */
+export const getReceipts = (params?: { include_cancelled?: boolean }) => api.get("/receipt", { params });
+
 export const createReceipt = (data: ReceiptCreate) =>
   api.post("/receipt", data);
 
@@ -141,6 +143,8 @@ export const getSupplierBills = (supplierId: number) =>
   api.get(`/payment/supplier/${supplierId}/bills`);
 
 /** Create a payment (payment to supplier) */
+export const getPayments = (params?: { include_cancelled?: boolean }) => api.get("/payment", { params });
+
 export const createPayment = (data: PaymentCreate) =>
   api.post("/payment", data);
 

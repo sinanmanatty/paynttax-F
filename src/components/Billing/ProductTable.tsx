@@ -64,6 +64,8 @@ import type { InvoiceOut } from "../../services/billing/invoiceService";
 import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
 import HistoricalInvoiceRows from "./HistoricalInvoiceRows";
 import { previewSourceReturn, type SourceLine } from "../../utils/purchaseReturnSourcePreview";
+import { formatMoney } from "../../utils/currency";
+import { currencyDecimals } from "../../utils/money";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -394,10 +396,11 @@ function rowRateForTaxMode(row: Row, taxMode: "exclusive" | "inclusive") {
 }
 
 // UOM v3 S7: sales documents whose newly picked lines may take a price-list price.
-const LIST_PRICE_TYPES = new Set<string>(
-  ["billing", "quotation", "sales_order", "delivery_note", "proforma_invoice"]);
-// These documents store a line's unit as text only, without its unit id. A loaded line finds its configured unit
-// again by that text.
+const LIST_PRICE_TYPES = new Set<string>([
+  "billing", "quotation", "sales_order", "proforma_invoice", "delivery_note", "purchase", "purchase_order",
+]);
+// Sales documents only: their lines carry a sales unit and are priced again when the customer changes.
+const SALES_PRICE_TYPES = new Set<string>(["billing", "quotation", "sales_order", "delivery_note", "proforma_invoice"]);
 const NAMED_UNIT_TYPES = new Set<string>(["quotation", "sales_order", "delivery_note", "proforma_invoice"]);
 
 const purchaseTypes: PageType[] = [
@@ -591,7 +594,7 @@ interface Props {
    *  (a saved legacy purchase / a legacy Purchase Order). */
   headerDiscountBeforeTax?: boolean;
   /** Purchase Order -> Purchase Invoice conversion (ACC-06J): a line that carries VAT but has no Tax Master entry is
-   *  shown as "Unmapped tax" (never "No Tax"). Off elsewhere, so saved purchases and drafts render as before. */
+   *  highlighted and asks for a Tax. Elsewhere such a line reads "5% (unmapped)": rate first, because the column is narrow. */
   flagUnmappedTax?: boolean;
   /** Server-produced PRICE_DISCOUNT previews for live invoice display.
    * Backend resolves every promotion again before saving. */
@@ -610,8 +613,9 @@ interface Props {
   /** UOM v3 S7 (billing, quotation, sales order): customer / default price-list price for a line, or null.
    *  Never applied after a manual rate edit or to a line priced by its batch. A loaded line keeps its saved rate
    *  until the customer is changed. */
-  resolveListPrice?: (args: { product_id: number; unit_id: number | null; tax_mode: "exclusive" | "inclusive" })
-    => Promise<{ price: number } | null>;
+  resolveListPrice?: (args: { product_id: number; unit_id: number | null; tax_mode: "exclusive" | "inclusive"; qty?: number })
+    => Promise<{ price?: number; price_list_id?: number; skipped?: "tax_basis" } | null>;
+  onPriceListApplied?: (priceListId: number | null) => void;
   /** The document's customer. When it changes, every line priced automatically is priced again. */
   priceCustomerId?: number | string | null;
   /** Display-only server preview; never enters editable rows or onGetItems. */
@@ -853,6 +857,7 @@ export default function ProductTable({
   offerCurrency,
   resolveListPrice,
   priceCustomerId,
+  onPriceListApplied,
   rewardDisplayLines = [],
   presetItems,
   sourceLines,
@@ -899,7 +904,7 @@ export default function ProductTable({
   // UOM v3 S6: purchase orders pick purchase units exactly like purchases (same server conversion).
   const purchaseUnitSide = type === "purchase" || type === "purchase_order";
   // Sales Invoice, Quotation and Sales Order lines choose among the product's own sales units.
-  const salesUnitSide = LIST_PRICE_TYPES.has(type) && !isPresetMode;
+  const salesUnitSide = SALES_PRICE_TYPES.has(type) && !isPresetMode;
   const namedUnitSide = NAMED_UNIT_TYPES.has(type) && !isPresetMode;
   const defaultUnitName =
     units.find((unit) =>
@@ -1354,7 +1359,7 @@ export default function ProductTable({
     if (isPresetMode) return;
     if (!initialItems || initialItems.length === 0) return;
     // A tax mode change alone must not bring back the loaded rates of lines repriced for another customer.
-    if (LIST_PRICE_TYPES.has(type) && seededItems.current === initialItems) return;
+    if (SALES_PRICE_TYPES.has(type) && seededItems.current === initialItems) return;
     seededItems.current = initialItems;
     if (purchaseUnitSide) {
       [...new Set(initialItems.map((it) => Number(it.product_id)).filter(Boolean))]
@@ -1562,8 +1567,13 @@ export default function ProductTable({
     if (historicalInvoice) return null;
     const hd = (type === "billing" || type === "sales_return" || type === "service_invoice"
       || ((type === "purchase" || type === "purchase_order") && headerDiscountBeforeTax)) && !isPresetMode
-      ? Number(headerDiscount) || 0 : 0;
+      ? Math.max(Number(headerDiscount) || 0, 0) : 0;
     if (hd <= 0 || promotionRows.length === 0) return null;
+    const totalBase = promotionRows.reduce((sum, r) => sum + Math.max(headerDiscountBase({
+      qty: r.qty as number, rate: r.rate as number, discount_pct: r.dis_pct as number,
+    }), 0), 0);
+    const effectiveHd = Math.min(hd, totalBase);
+    if (effectiveHd <= 0) return null;
 
     if (type === "sales_return") {
       const isReversing = (r: Row) => Number(r.source_invoice_item_id) > 0;
@@ -1590,7 +1600,7 @@ export default function ProductTable({
             ),
       );
       return {
-        hd,
+        hd: effectiveHd,
         rows: calcRows,
         totals: calcSalesInvoiceTotals(
           calcRows.map((r) => {
@@ -1606,7 +1616,7 @@ export default function ProductTable({
               is_tax_on_margin: Boolean(r.margin_tax_preview),
             };
           }),
-          hd,
+          effectiveHd,
           0,
         ),
       };
@@ -1621,10 +1631,10 @@ export default function ProductTable({
         };
       }),
       taxMode,
-      hd,
+      effectiveHd,
     );
     return {
-      hd,
+      hd: effectiveHd,
       rows: promotionRows.map((r, i): Row => ({
         ...r,
         tax_amt: calc[i].tax_amt,
@@ -1636,7 +1646,7 @@ export default function ProductTable({
           componentsByTax[Number(r.tax_id) || 0] || [], forPurchase ? "purchase" : "sales",
         ),
       })),
-      totals: calcSalesInvoiceTotals(calc, hd, 0),
+      totals: calcSalesInvoiceTotals(calc, effectiveHd, 0),
     };
     // marginCostBasisFor reads the shared product cache (marginProductsReady)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1787,6 +1797,7 @@ export default function ProductTable({
       0,
     );
     const taxable = activeRows.reduce((sum, r) => {
+      if (!(Number(r.tax_pct) > 0)) return sum;
       if (type === "sales_return") return sum + (Number(r.taxable_base) || 0);
       const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
       const net = taxMode === "inclusive"
@@ -1892,28 +1903,34 @@ export default function ProductTable({
 
   // A line whose rate the system set and may set again: not typed by the user, not a combo, not a frozen KOT line
   // and not priced by its batch. A saved unit the product does not have (or whose match is still loading) has no price.
-  const isAutoPriced = (r: Row) => Number(r.product_id) > 0 && r.sales_rate_source !== "manual" && !r.bundle_id
+  const isAutoPriced = (r: Row) => Number(r.product_id) > 0 && r.sales_rate_source !== "manual"
+    && !(purchaseUnitSide && r.purchase_rate_source === "manual") && !r.bundle_id
     && !r.unit_not_configured && !r.unit_name_pending
     && !Number(r.kot_item_id) && !(Number(r.batch_id) > 0 && r.batch_rate);
 
   // UOM v3 S13: price-list price for every automatically priced line of this product and unit (null = base unit).
   // The answer is used only while it still fits: a manual edit, a batch rate or another product / unit in the
   // meantime keeps the existing price. Posted documents are never repriced.
-  const applyListPrice = (productId: number, unitId: number | null) => {
+  const applyListPrice = (productId: number, unitId: number | null, qty?: number, rowIdx?: number) => {
     const { resolve, taxMode: mode } = listPricing.current;
     if (!LIST_PRICE_TYPES.has(type) || !resolve || !productId || historicalInvoice) return;
     const run = listPriceRun.current;
-    resolve({ product_id: productId, unit_id: unitId || null, tax_mode: mode })
+    resolve({ product_id: productId, unit_id: unitId || null, tax_mode: mode, qty })
       .then((found) => {
         if (run !== listPriceRun.current) return;
-        if (!found || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
-        setRows((prev) => prev.map((r) => {
+        // A list on the other tax basis is skipped: the line keeps its normal price and shows a small notice.
+        const skipped = found?.skipped === "tax_basis";
+        const usable = !skipped && found != null && Number.isFinite(Number(found.price)) && Number(found.price) >= 0;
+        if (usable && found?.price_list_id) onPriceListApplied?.(found.price_list_id);
+        setRows((prev) => prev.map((r, i) => {
+          if (rowIdx !== undefined && i !== rowIdx) return r;
           if (Number(r.product_id) !== productId || r.rate_loaded || !isAutoPriced(r)) return r;
           // Right after selection the line has no unit yet; the units answer then gives it the base unit. Both mean
           // the base unit here, whichever of the two answers arrives first.
           const base = salesBaseIdsRef.current[productId] || 0;
           if ((Number(r.sales_unit_id) || base) !== (unitId || base)) return r;
-          return calcRowWithComponents({ ...r, rate: Number(found.price), sales_rate_source: "price_list" }, mode);
+          if (!usable) return Boolean(r.list_price_skipped) === skipped ? r : { ...r, list_price_skipped: skipped };
+          return calcRowWithComponents({ ...r, rate: Number(found!.price), sales_rate_source: "price_list", list_price_skipped: false }, mode);
         }));
       })
       .catch(() => { /* no list price: the line keeps its normal price */ });
@@ -1958,7 +1975,7 @@ export default function ProductTable({
     const customerChanged = before.customerKey !== customerKey;
     if (!customerChanged && before.taxMode === taxMode && before.hasPriceLists === hasPriceLists) return;
     listPriceRun.current += 1;
-    if (!LIST_PRICE_TYPES.has(type) || !hasPriceLists || historicalInvoice || before.initialItems !== initialItems) return;
+    if (!SALES_PRICE_TYPES.has(type) || !hasPriceLists || historicalInvoice || before.initialItems !== initialItems) return;
     const reprice = (r: Row) => isAutoPriced(r) && (customerChanged || !r.rate_loaded);
     setRows((prev) => prev.map((r) => {
       if (!reprice(r) || (!r.rate_loaded && r.sales_rate_source !== "price_list")) return r;
@@ -1966,9 +1983,9 @@ export default function ProductTable({
       return calcRowWithComponents({ ...withNormalPrice(r),
         ...(r.offer_discount ? { dis_pct: 0, offer_discount: false } : {}) }, taxMode);
     }));
-    const lines = new Map(rows.filter(reprice).map((r) =>
-      [`${r.product_id}|${r.sales_unit_id || 0}`, [Number(r.product_id), Number(r.sales_unit_id) || null] as const]));
-    lines.forEach(([productId, unitId]) => applyListPrice(productId, unitId));
+    rows.forEach((r, i) => {
+      if (reprice(r)) applyListPrice(Number(r.product_id), Number(r.sales_unit_id) || null, Number(r.qty) || 1, i);
+    });
     // Runs on these changes only; rows and the pricing helpers are read as they are at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerKey, taxMode, hasPriceLists, initialItems]);
@@ -2012,6 +2029,7 @@ export default function ProductTable({
           unit_name_pending: false,
           unit_not_configured: false,
           unit_required: false,
+          picked_here: true,
           is_inventory_tracked:
             product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
           requires_batch: product.requires_batch ?? false,
@@ -2082,15 +2100,33 @@ export default function ProductTable({
     setRows((prev) =>
       prev.map((r, i) => {
         if (i !== index) return r;
+        let sanitizedValue: string | number = value;
+        if (key === "qty" && value !== "" && Number(value) < 0) {
+          sanitizedValue = 0;
+        } else if (key === "rate" && value !== "" && Number(value) < 0) {
+          sanitizedValue = 0;
+        } else if (key === "dis_pct" && value !== "") {
+          const pct = Number(value) || 0;
+          if (pct < 0) sanitizedValue = 0;
+          else if (pct > 100) sanitizedValue = 100;
+        }
         // New package content prices the line again, from the product's own price.
         const repriced = salesUnitSide && key === "package_content_qty"
           && (r.sales_rate_source === "base" || r.sales_rate_source === "awaiting_content") && !lacksProductPrices(r);
-        let next = { ...(repriced ? withProductPrices(r) : r), [key]: value };
+        let next = { ...(repriced ? withProductPrices(r) : r), [key]: sanitizedValue };
         if (purchaseUnitSide && key === "rate") {
           next.purchase_rate_source = "manual";
         }
-        if (LIST_PRICE_TYPES.has(type) && key === "rate") {
+        // Any sales document: a manually typed rate is preserved across tax-mode toggles.
+        if (!forPurchase && key === "rate") {
           next.sales_rate_source = "manual";
+        }
+        if (key === "qty" && LIST_PRICE_TYPES.has(type) && resolveListPrice && r.picked_here && Number(r.product_id) > 0
+            && !(Number(r.batch_id) > 0) && !r.bundle_id && r.sales_rate_source !== "manual" && r.purchase_rate_source !== "manual") {
+          const nextQty = Number(value) || 0;
+          if (nextQty > 0) {
+            queueMicrotask(() => applyListPrice(Number(r.product_id), Number(r.sales_unit_id || r.entered_unit_id) || null, nextQty, index));
+          }
         }
         if (key === "dis_pct") next.offer_discount = false;
         if (repriced) {
@@ -2254,7 +2290,7 @@ export default function ProductTable({
     );
 
   const fmt = (v: string | number | boolean) =>
-    typeof v === "number" ? v.toFixed(2) : String(v);
+    typeof v === "number" ? v.toFixed(currencyDecimals()) : String(v);
 
   return (
     <div className="space-y-0">
@@ -2371,7 +2407,12 @@ export default function ProductTable({
 
                     const val = row[col.key] ?? "";
 
-                    if (col.readOnly) {
+                    const isSourceLockedReturnCol =
+                      type === "purchase_return" &&
+                      Boolean(row.purchase_item_id) &&
+                      (col.key === "rate" || col.key === "dis_pct");
+
+                    if (col.readOnly || isSourceLockedReturnCol) {
                       return (
                         <td
                           key={col.key}
@@ -2601,7 +2642,7 @@ export default function ProductTable({
                               className="mt-1 w-full rounded border border-slate-200 px-1 py-1 text-xs" />}
                             {baseRate !== null && Number.isFinite(baseRate) &&
                               <span className="block text-[10px] text-slate-500" data-testid="base-unit-rate">
-                                = {baseRate.toFixed(2)}/{String(row.base_unit_name || "base unit")}
+                                = {formatMoney(baseRate)}/{String(row.base_unit_name || "base unit")}
                               </span>}
                             {purchaseUnitSide && selected?.variable_package_size && !Number(row.package_content_qty) &&
                               <span className="block text-[10px] text-red-600">Enter actual content to suggest rate per {String(row.unit || "package")}</span>}
@@ -2653,9 +2694,11 @@ export default function ProductTable({
                               value={String(row.tax_id || "")}
                               onChange={(e) => handleTaxSelect(rowIdx, e.target.value)}
                               title={
-                                (flagUnmappedTax && isUnmappedTaxLine(row))
-                                  ? "This line carries VAT but is not mapped to a Tax Master entry. Select the Tax."
-                                  : undefined
+                                !isUnmappedTaxLine(row)
+                                  ? undefined
+                                  : flagUnmappedTax
+                                    ? "This line carries VAT but is not mapped to a Tax Master entry. Select the Tax."
+                                    : "Tax rate comes from the item. No Tax Master entry is selected."
                               }
                               className={`w-full border-0 px-2 py-1 text-xs focus:outline-none ${
                                 (flagUnmappedTax && isUnmappedTaxLine(row)) ? "bg-amber-50 font-medium text-amber-800" : "bg-transparent"
@@ -2663,8 +2706,12 @@ export default function ProductTable({
                             >
                               {/* A line that carries VAT is never shown as "No Tax": until a Tax is selected it is
                                   explicitly unmapped (its VAT would otherwise post to a legacy tax ledger). */}
-                              {(flagUnmappedTax && isUnmappedTaxLine(row)) ? (
-                                <option value="">Unmapped tax ({Number(row.tax_pct)}%) - select Tax</option>
+                              {isUnmappedTaxLine(row) ? (
+                                <option value="">
+                                  {flagUnmappedTax
+                                    ? `Unmapped tax (${Number(row.tax_pct)}%) - select Tax`
+                                    : `${Number(row.tax_pct)}% (unmapped)`}
+                                </option>
                               ) : (
                                 <option value="">No Tax</option>
                               )}
@@ -2753,6 +2800,14 @@ export default function ProductTable({
                         {col.key === "rate" && row.sales_rate_source === "price_list" &&
                           <span className="block px-2 text-right text-[10px] text-blue-600" data-testid="price-list-rate">
                             Price list
+                          </span>}
+                        {col.key === "rate" && row.list_price_skipped && row.sales_rate_source !== "price_list"
+                          && row.sales_rate_source !== "manual" &&
+                          <span className="block px-2 text-right text-[10px] text-amber-600" data-testid="price-list-skipped"
+                            title={taxMode === "inclusive"
+                              ? "This bill includes tax but the customer's price list excludes it, so the item's normal price is used."
+                              : "This bill excludes tax but the customer's price list includes it, so the item's normal price is used."}>
+                            List skipped: tax basis differs
                           </span>}
                       </td>
                     );
@@ -2875,7 +2930,15 @@ export default function ProductTable({
         <span className="text-xs text-gray-500 font-medium border border-[#0146AD] px-3 py-1 rounded">
           {isPresetMode
             ? `Selected : ${rows.filter((r) => r.selected && Number(r.qty) > 0).length} Nos`
-            : `Total Items : ${rows.length} Nos`}
+            : (() => {
+                const active = rows.filter((r) => Number(r.qty) > 0);
+                if (active.length === 0) return "Total Items : 0";
+                const qtySum = round4(active.reduce((s, r) => s + (Number(r.qty) || 0), 0));
+                const units = Array.from(new Set(active.map((r) => String(r.unit || "Nos"))));
+                return units.length === 1
+                  ? `Total Items : ${qtySum} ${units[0]}`
+                  : `Total Items : ${active.length} items (${qtySum})`;
+              })()}
         </span>
       </div>
 

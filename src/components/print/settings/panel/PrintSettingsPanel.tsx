@@ -12,8 +12,11 @@ import CompactSettingToggle from "../cards/CompactSettingToggle";
 import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import TokenPrintSettings from "../thermal/TokenPrintSettings";
+import RestaurantThermalSettings from "../thermal/RestaurantThermalSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
 import { useAuthStore } from "../../../../store/authStore";
+
+type ViewTab = PrintMode;
 
 const MODES = [
   {
@@ -30,7 +33,7 @@ const MODES = [
     title: "Thermal Print",
     description: "Receipt printers",
     sectionLabel: "THERMAL PRINT (SALES / POS BILLS)",
-    sectionDescription: "Sales bill printer (POS / invoices). The laundry receipt and bag copy have their own section below.",
+    sectionDescription: "Sales bill printer (POS / invoices). The laundry receipt, bag copy and kitchen ticket have their own sections.",
   },
   {
     value: "dot_matrix" as const,
@@ -47,14 +50,16 @@ export default function PrintSettingsPanel() {
   const [search, setSearch] = useState("");
   // Laundry shops print the laundry receipt and bag copy, not the sales / POS thermal bill: their thermal
   // section shows only the laundry printer and templates. Other businesses do not see the laundry section.
-  const isLaundry = useAuthStore((state) => state.businessCategory) === "LAUNDRY";
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const isLaundry = businessCategory === "LAUNDRY";
+  const hasKitchen = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
 
   // Which mode's settings are being VIEWED — local, transient UI state.
   // Deliberately decoupled from settings.printMode (the persisted
   // default print mode used for real printing elsewhere in the app):
   // merely looking at a mode's panel must never change or save the
   // default. Only handleSetDefault below does that.
-  const [activeTab, setActiveTab] = useState<PrintMode>(settings.printMode);
+  const [activeTab, setActiveTab] = useState<ViewTab>(settings.printMode);
   const userPickedTab = useRef(false);
 
   // Follow the persisted default until the user explicitly views a
@@ -68,12 +73,15 @@ export default function PrintSettingsPanel() {
     }
   }, [settings.printMode]);
 
-  const foundMode = MODES.find((mode) => mode.value === activeTab) ?? MODES[1];
+  const shownTab: ViewTab = activeTab;
+  const foundMode = MODES.find((mode) => mode.value === shownTab) ?? MODES[1];
   const activeMode = isLaundry && foundMode.value === "thermal"
     ? { ...foundMode, sectionLabel: "LAUNDRY RECEIPT AND BAG COPY", sectionDescription: "Customer receipt, bag copy and payment receipt for laundry orders" }
-    : foundMode;
+    : hasKitchen && foundMode.value === "thermal"
+      ? { ...foundMode, sectionLabel: "RESTAURANT BILL AND KITCHEN TICKET", sectionDescription: "Customer bill and kitchen ticket for dine-in, takeaway, delivery and online orders" }
+      : foundMode;
 
-  const handleSelectTab = (mode: PrintMode) => {
+  const handleSelectTab = (mode: ViewTab) => {
     userPickedTab.current = true;
     setActiveTab(mode);
   };
@@ -164,10 +172,11 @@ export default function PrintSettingsPanel() {
           {activeMode.sectionDescription}
         </p>
 
-        {activeTab === "regular" && <RegularPrintSettings search={search} />}
-        {activeTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
-        {activeTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
-        {activeTab === "dot_matrix" && (
+        {shownTab === "regular" && <RegularPrintSettings search={search} />}
+        {shownTab === "thermal" && !isLaundry && !hasKitchen && <ThermalPrintSettings search={search} />}
+        {shownTab === "thermal" && hasKitchen && <RestaurantThermalSettings search={search} />}
+        {shownTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
+        {shownTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}
       </div>

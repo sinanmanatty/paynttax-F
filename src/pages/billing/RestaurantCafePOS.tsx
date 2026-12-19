@@ -1,5 +1,7 @@
 import { pickDefaultOrderType } from "./defaultOrderType";
-import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage, loadRestaurantCatalogSafe } from "./restaurantMenuEligibility";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
+import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
+import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage } from "./restaurantMenuEligibility";
 import { orderIdentity, shouldResetPaymentSelection } from "./paymentModeReset";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -22,38 +24,26 @@ import ActionControls from "../../components/POS/rc/ActionControls";
 import DiscountModal from "../../components/POS/rc/DiscountModal";
 import SplitPaymentModal from "../../components/POS/rc/SplitPaymentModal";
 import OrderModeModal, { type OrderMode, type OrderModePayload, type CustomerOption, type DriverOption } from "../../components/POS/rc/OrderModeModal";
-import ShiftModal from "../../components/POS/rc/ShiftModal";
 import TableTransferModal from "../../components/POS/rc/TableTransferModal";
-import { getTableTransferCapability, TRANSFER_DISABLED, type TransferCapability } from "../../services/billing/tableTransferService";
 
-import { getProducts } from "../../services/creations/productService";
 import {
-  getRestaurantCatalog,
-  getRestaurantMenuConfig,
-  getRestaurantFavorites,
-  getRestaurantPopular,
-  getMenuSections,
   type PopularItem,
   type MenuSection,
 } from "../../services/billing/restaurantMenuService";
-import { getCategories } from "../../services/creations/categoryService";
-import { getAllCustomers } from "../../services/creations/customerService";
-import { getEmployees } from "../../services/creations/employeeService";
-import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
+import { getEmployeeSelection } from "../../services/creations/employeeService";
+import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
-import { getBanks } from "../../services/creations/bankService";
-import { getPosSettings } from "../../services/creations/posSettingsService";
-import { getAllBundles, type Bundle } from "../../services/inventory/bundleService";
+import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { type Bundle } from "../../services/inventory/bundleService";
 import {
   changePosOrderMode,
   createPosOrder,
   discardPosOrder,
   getPosOrder,
-  settlePosOrder,
   type PosOrder,
   type PosOrderMode,
-  type PosOrderSettle,
 } from "../../services/billing/posOrderService";
 import {
   createGuardedOrder,
@@ -63,13 +53,9 @@ import {
   withKnownKot,
 } from "./posChargesGuards";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
-import { createInvoice, getInvoiceById, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
-import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftService";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
-import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
-import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import InvoiceHistoryModal from "../../components/POS/InvoiceHistoryModal";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import {
@@ -78,21 +64,16 @@ import {
   type RestaurantInvoice,
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
-import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
-import { kotErrorMessage } from "../../utils/kotErrorMessage";
-import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
+import { useKotPrint } from "../../hooks/useKotPrint";
+import { useRestaurantScreenData } from "./useRestaurantScreenData";
+import { useRestaurantHeldOrders } from "./useRestaurantHeldOrders";
+import { useKotItemStatusPolling } from "./useKotItemStatusPolling";
+import { useTableTransfer } from "./useTableTransfer";
+import { useSettleBill } from "./useSettleBill";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 
-// BILL-02: a KOT send whose outcome is unknown keeps its key + payload so a retry
-// is replayed (not duplicated) by the backend.
-const KOT_UNCERTAIN_MSG =
-  "KOT send not confirmed. Check the KOT list, then press Send again - the retry is safe and will not create a duplicate KOT.";
-function kotSendFailureMessage(err: any): string {
-  if (err?.kotWarning) return err.message;
-  if (err?.kotUncertain) return KOT_UNCERTAIN_MSG;
-  return kotErrorMessage(err);
-}
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
-import { calcPreviewSalesInvoice, calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
 import { handleButtonTapSound } from "../../utils/clickSound";
@@ -102,59 +83,24 @@ import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
-import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
+import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
+import {
+  type SplitBankLeg,
+} from "./restaurantSettle";
+import { roundNearest } from "../../utils/money";
+import { extractRows } from "../../utils/catalogRows";
+import {
+  buildKotItems,
+  buildKotModeTag as kotModeTagFor,
+  buildOrderMetaJsonWithNarration as orderMetaJsonWithNarrationFor,
+  buildPackagingNote as packagingNoteFor,
+  kotSendFailureMessage,
+  orderModeForMode,
+} from "./restaurantOrderMeta";
 
-// ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
-const extractRows = (response: any) => {
-  const data = response?.data?.data ?? response?.data ?? [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.rows)) return data.rows;
-  if (Array.isArray(data?.data)) return data.data;
-  return [];
-};
 
-const getCategoryName = (category: any) =>
-  category?.name ?? category?.category_name ?? category?.label ?? category?.title ?? "";
-
-const getCategoryId = (value: any) => value?.category_id ?? value?.categoryId ?? value?.category?.id ?? null;
-
-const normalizeProduct = (product: any) => {
-  const price =
-    Number(
-      product.price ??
-        product.selling_price_exc_tax ??
-        product.selling_price_inc_tax ??
-        product.min_selling_rate ??
-        product.sales_price ??
-        product.sale_price ??
-        product.rate ??
-        product.mrp ??
-        0,
-    ) || 0;
-
-  return {
-    ...product,
-    id: product.id,
-    name: product.name ?? product.product_name ?? product.item_name ?? "",
-    product_code: product.product_code ?? product.code ?? "",
-    price,
-    category_id: getCategoryId(product),
-    unit: product.unit_name ?? product.unit ?? "Nos",
-    tax_pct: Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? 0) || 0,
-    // Backend's live stock field is stock_qty (repository/inventory/
-    // productRepository.py), null when not inventory-tracked -- normalize
-    // to .stock, the field name every isOutOfStock/getStockStatus helper
-    // in this codebase (ProductCatalog.tsx, pos.tsx, WaiterOrderScreen.tsx)
-    // actually reads. Without this every tracked product silently read as
-    // 0 stock and showed permanently "Out of stock" (2026-09-08 fix).
-    stock: product.stock_qty ?? product.stock ?? 0,
-  };
-};
-
-const HOLDS_KEY = "paynttax_pos_rc_holds";
 
 export default function RestaurantCafePOS() {
   const businessCategory = useAuthStore((s) => s.businessCategory);
@@ -188,24 +134,80 @@ export default function RestaurantCafePOS() {
       .catch(() => { if (alive) setPriceListsOn(false); });
     return () => { alive = false; };
   }, []);
+  // The normal price each product had when it was added: a customer change starts again from it.
+  const normalRates = useRef(new Map<number, number>());
+  const applyListPriceFor = (productId: number, addedRate: number) => {
+    const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
+    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId, convert_tax: true })
+      .then((res: any) => {
+        // A late answer for a customer that has since changed is dropped.
+        if ((Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined) !== customerId) return;
+        const found = res.data?.data;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
+        if ((!found.tax_converted && found.tax_inclusive) || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
+        applyListPriceToCart(productId, addedRate, Number(found.price));
+      })
+      .catch(() => { /* no list price: the line keeps its normal price */ });
+  };
   const addItem = (product: Parameters<typeof addItemToCart>[0]) => {
     addItemToCart(product);
     const productId = Number((product as any).id);
     if (!priceListsOn || !productId) return;
     const addedRate = Number((product as any).price) || 0;
-    const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
-    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId })
-      .then((res: any) => {
-        const found = res.data?.data;
-        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
-        if (found.tax_inclusive || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
-        applyListPriceToCart(productId, addedRate, Number(found.price));
-      })
-      .catch(() => { /* no list price: the line keeps its normal price */ });
+    normalRates.current.set(productId, addedRate);
+    applyListPriceFor(productId, addedRate);
   };
+  // Customer changed after items were added: lines still at their normal or list price take the new customer's list
+  // price (or go back to the normal price). Edited, batch, pack-unit and sent lines are left alone.
+  const pricedForCustomer = useRef<unknown>(undefined);
+  const orderCustomerId = usePosOrderStore((s) => s.orderMeta?.customerId ?? null);
+  useEffect(() => {
+    if (pricedForCustomer.current === undefined) { pricedForCustomer.current = orderCustomerId; return; }
+    if (pricedForCustomer.current === orderCustomerId || !priceListsOn) return;
+    pricedForCustomer.current = orderCustomerId;
+    const eligible = (line: any) => !line.sentToKot && !(line.batch_allocations || []).length
+      && (line.sales_conversion_factor == null || Number(line.sales_conversion_factor) === 1)
+      && normalRates.current.has(Number(line.product_id))
+      && (line.price_source === "price_list" || Number(line.rate) === normalRates.current.get(Number(line.product_id)));
+    const products = new Set<number>();
+    usePosOrderStore.setState((state: any) => ({
+      cart: state.cart.map((line: any) => {
+        if (!eligible(line)) return line;
+        const base = normalRates.current.get(Number(line.product_id)) as number;
+        products.add(Number(line.product_id));
+        return { ...line, rate: base, base_unit_rate: base, price_source: undefined };
+      }),
+    }));
+    products.forEach((id) => applyListPriceFor(id, normalRates.current.get(id) as number));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderCustomerId, priceListsOn]);
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
+  const setLineNote = usePosOrderStore((s) => s.setLineNote);
   const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
+  const handleSaleUnitChange = (
+    lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number,
+  ) => {
+    setSaleUnit(lineKey, unitId, unitName, content, rate, factor);
+    if (!priceListsOn || rate != null) return;
+    const line = usePosOrderStore.getState().cart.find((l: any) => l.line_key === lineKey);
+    if (!line || line.sentToKot || (line.batch_allocations || []).length || !line.product_id) return;
+    const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
+    resolvePrice({ product_id: Number(line.product_id), unit_id: unitId, tax_mode: "exclusive",
+                   customer_id: customerId, convert_tax: true })
+      .then((res: any) => {
+        if ((Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined) !== customerId) return;
+        const found = res.data?.data;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
+        const price = Number(found.price);
+        if (!Number.isFinite(price) || price < 0) return;
+        usePosOrderStore.setState((state: any) => ({
+          cart: state.cart.map((l: any) => (l.line_key === lineKey && !l.sentToKot && l.sales_unit_id === unitId
+            ? { ...l, rate: price, price_source: "price_list" } : l)),
+        }));
+      })
+      .catch(() => { /* keep derived unit rate */ });
+  };
   const setBatchAllocations = usePosOrderStore((s) => s.setBatchAllocations);
   const applyKotBilling = usePosOrderStore((s) => s.applyKotBilling);
   const removeLine = usePosOrderStore((s) => s.removeLine);
@@ -219,6 +221,11 @@ export default function RestaurantCafePOS() {
   const resetOrderBase = usePosOrderStore((s) => s.resetOrder);
   // POS-CHARGES-01: V2 order record (only ever set when charges_v2_enabled).
   const [chargesV2, setChargesV2] = useState(false);
+  // Tenant kitchen mode (Settings > POS). "screen" until the settings load, so billing is never less careful
+  // than before while the value is unknown.
+  const [kitchenMode, setKitchenMode] = useState<KitchenMode>("screen");
+  // Settle Bill asked "kitchen has not marked lines ready, bill anyway?" -- kept so Yes repeats the same action.
+  const [notReadyPrompt, setNotReadyPrompt] = useState<{ message: string; printAfter: boolean } | null>(null);
   const [posOrder, setPosOrder] = useState<PosOrder | null>(null);
   const [billQtyByKotItem, setBillQtyByKotItem] = useState<Record<number, string>>({});
   const staffRoleForCharges = useAuthStore((st) => st.staffRole);
@@ -354,9 +361,9 @@ export default function RestaurantCafePOS() {
     + (v2ChargeTotals?.grand_total ?? 0);
   // Company Round Off (Settings > Accounting). The server applies the same step when auto_round_off is sent, so
   // the amount the cashier collects and the split below equal the invoice's final grand total.
-  const roundingStep = useTotalRoundingStep();
-  const cartRoundOff = roundOffFor(Math.round(cartGrandTotal * 100) / 100, roundingStep);
-  const cartPayable = Math.round((cartGrandTotal + cartRoundOff) * 100) / 100;
+  const { step: roundingStep, mode: roundingMode } = useSalesRounding();
+  const cartRoundOff = roundOffFor(roundNearest(cartGrandTotal), roundingStep, roundingMode);
+  const cartPayable = roundNearest(cartGrandTotal + cartRoundOff);
 
 
   // Customer offer-limit notification (informational only -- backend stays
@@ -405,8 +412,6 @@ export default function RestaurantCafePOS() {
   // Multi-KOT table transfer: offered ONLY when the backend capability probe
   // says the branch-table feature is on and this user may manage. Fails closed
   // (disabled) on any error; no frontend env flag is consulted.
-  const [transferCapability, setTransferCapability] = useState<TransferCapability>(TRANSFER_DISABLED);
-  const [transferModalOpen, setTransferModalOpen] = useState(false);
   // V2 settlement is Batch B. With the flag on, every new order is a V2
   // order (Send to KOT links it), so Save/Print would only fail -- or, for
   // cafe pay-first, fire a kitchen ticket and THEN hit the server's 409.
@@ -434,6 +439,13 @@ export default function RestaurantCafePOS() {
   // Was removed entirely the same day for NewOrderModal's now-gone Waiter
   // select -- that removal stands, this is a separate, narrower use.
   const [employees, setEmployees] = useState<DriverOption[]>([]);
+  // The employee this account bills as by default: a bill needs one even when no waiter is picked.
+  const [defaultEmployeeId, setDefaultEmployeeId] = useState<number | null>(null);
+  useEffect(() => {
+    getEmployeeSelection()
+      .then((res) => setDefaultEmployeeId(Number(res.data?.data?.employee_id) || null))
+      .catch(() => setDefaultEmployeeId(null));
+  }, []);
   // Packaging/Delivery fee rates -- fetched from /pos-settings
   // (Option 3, 2026-09-02); config/posFees.ts constants are now only
   // the fallback used before this fetch resolves / if it fails.
@@ -485,6 +497,10 @@ export default function RestaurantCafePOS() {
   // Due(Credit). No split-payment UI, no cash-tendered validation; just
   // enough for the cashier to record how this bill was paid.
   const [paymentMode, setPaymentMode] = useState<"CASH" | "BANK" | "CREDIT">("CASH");
+  // The company's active Payment Modes with a bank (Card, GPay, PhonePe...): each is a button in the payment row and
+  // settles into its own bank, so no bank dropdown. The invoice still carries BANK + that bank.
+  const [payModes, setPayModes] = useState<{ id: number; name: string; bank_id: number }[]>([]);
+  const [payModeId, setPayModeId] = useState<number | null>(null);
   const [banks, setBanks] = useState<{ id: number; name: string; is_primary: boolean; is_default: boolean }[]>([]);
   const [bankId, setBankId] = useState<number | null>(null);
   // Split-tender (2026-09-03): Cash + Card + Due combined on one bill.
@@ -503,18 +519,14 @@ export default function RestaurantCafePOS() {
   // just turns split off again (no modal, matches the old toggle). The
   // "Tap to edit" chip in ActionControls.tsx reopens it to adjust amounts
   // already entered.
+  const [splitBankLegs, setSplitBankLegs] = useState<SplitBankLeg[]>([]);
   const [splitModalOpen, setSplitModalOpen] = useState(false);
 
-  // Cash-drawer / shift state -- see ShiftModal.tsx and
-  // services/billing/shiftService.ts. null = "not fetched yet" (Settle
-  // Bill's CASH-gate below treats null as "assume no shift open" rather
-  // than letting an unresolved fetch silently wave a cash sale through).
-  const [currentShift, setCurrentShift] = useState<ShiftDetail | null>(null);
-  const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const handleToggleSplit = useCallback(() => {
     if (splitMode) {
       setSplitMode(false);
       setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+      setSplitBankLegs([]);
     } else {
       setSplitModalOpen(true);
     }
@@ -560,6 +572,7 @@ export default function RestaurantCafePOS() {
   const settleStoreRef = useRef(createCheckoutStore<any>());
   const [settling, setSettling] = useState(false);
   const [lastKot, setLastKot] = useState<any>(null);
+  const clearLastKot = useCallback(() => setLastKot(null), []);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [narrationModalOpen, setNarrationModalOpen] = useState(false);
   // Which mode's OrderModeModal is open, if any -- opened from the
@@ -569,12 +582,15 @@ export default function RestaurantCafePOS() {
   const [modeModalKind, setModeModalKind] = useState<OrderMode | null>(null);
   const [openItemModalOpen, setOpenItemModalOpen] = useState(false);
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
+  // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
+  const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
+  const { printKot, printDelivery } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
   // KDSPage.tsx / WaiterOrderScreen.tsx's own 15s poll rather than adding
   // a new websocket/SSE channel for one badge.
-  const [itemStatusById, setItemStatusById] = useState<Record<number, string>>({});
+  const [itemStatusById, setItemStatusById] = useKotItemStatusPolling(orderMeta.activeKotIds);
 
   // Business category (from the logged-in Admin, see [[project_role_categorization_pos_kot_rebuild]])
   // drives Restaurant vs Cafe. Anything other than RESTAURANT (no category
@@ -605,22 +621,6 @@ export default function RestaurantCafePOS() {
     }
   }, []);
 
-  const loadCurrentShift = useCallback(async () => {
-    try {
-      const res = await getCurrentShift();
-      const data = (res as any)?.data?.data;
-      setCurrentShift(data ?? null);
-    } catch (err) {
-      console.error(err);
-      // Non-fatal, same posture as loadTodayKots -- Settle Bill's CASH
-      // gate below just keeps treating currentShift as null (blocked)
-      // until the next successful fetch.
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCurrentShift();
-  }, [loadCurrentShift]);
 
   useEffect(() => {
     loadTodayKots();
@@ -688,34 +688,9 @@ export default function RestaurantCafePOS() {
   // this screen as the live order (see posOrderStore.resumeKot) -- refuses
   // when the cashier already has something in progress here so a stray
   // tap can't silently discard an unsent/unsettled order.
-  useEffect(() => {
-    let alive = true;
-    getTableTransferCapability().then((cap) => alive && setTransferCapability(cap));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const canTransferTables =
-    activeRole === "RESTAURANT" && transferCapability.enabled && transferCapability.can_transfer;
-
-  const handleOpenTransfer = useCallback(async () => {
-    // Unsent lines are never discarded: send or hold them first.
-    if (cart.some((l) => !l.sentToKot)) {
-      toast.error("Send or hold the unsent items before transferring tables");
-      return;
-    }
-    // Fully-sent order: leave the screen only. Sent KOTs stay on the server
-    // and can be reopened from the table / active orders. Unsent V2 drafts
-    // go through the normal guarded discard (kept on failure).
-    if (cart.length > 0 || orderMeta.activeKotIds.length > 0) {
-      if (!(await discardDraftIfAny())) return;
-      resetOrder();
-      setLastKot(null);
-    }
-    loadTodayKots();
-    setTransferModalOpen(true);
-  }, [cart, orderMeta.activeKotIds, loadTodayKots, discardDraftIfAny, resetOrder]);
+  const { canTransferTables, handleOpenTransfer, transferModalOpen, setTransferModalOpen } = useTableTransfer({
+    activeRole, cart, activeKotIds: orderMeta.activeKotIds, discardDraftIfAny, resetOrder, clearLastKot, loadTodayKots,
+  });
 
   const handleResumeOrder = useCallback(
     (id: number) => {
@@ -768,7 +743,7 @@ export default function RestaurantCafePOS() {
   const loadTables = useCallback(async () => {
     setTablesStatus("loading");
     try {
-      const res = await readWithRetry(() => getTables());
+      const res = await readWithRetry(() => getTables({ forPos: true }));
       setTables(
         extractRows(res).map((t: any) => ({
           id: t.id,
@@ -804,149 +779,11 @@ export default function RestaurantCafePOS() {
     }
   }, []);
 
-  useEffect(() => {
-    // Fail CLOSED when curation is on: a catalog error must not expose
-    // the whole ERP product list. Without curation the old fallback stays.
-    const catalogPromise = loadRestaurantCatalogSafe<any>({
-      getCatalog: getRestaurantCatalog,
-      getConfig: getRestaurantMenuConfig,
-      getAllProducts: getProducts,
-      emptyRows: { data: { data: [] } },
-    }).catch((err) => {
-      console.error(err);
-      return { rows: { data: { data: [] } }, curationEnabled: true, catalogFailed: true };
-    });
-    void catalogPromise.then((res) => {
-      const rows = extractRows(res.rows).map(normalizeProduct);
-      setMenuCuration({ enabled: res.curationEnabled, catalogFailed: res.catalogFailed });
-      registerMarginProducts(rows);
-      setProducts(rows);
-      setCatalogStatus(res.catalogFailed ? "error" : "ready");
-    });
-    // Tables and order types each own their request + status so a slow or
-    // failed one shows a loading/error state (never "No tables configured")
-    // and never blocks the rest of the screen.
-    void loadTables();
-    void loadOrderTypes();
-    (async () => {
-      try {
-        const [
-          categoriesRes,
-          employeesRes,
-          customersRes,
-          kitchensRes,
-          posSettingsRes,
-          bundlesRes,
-          favoritesRes,
-          popularRes,
-          sectionsRes,
-          menuConfigRes,
-        ] = await Promise.all([
-          getCategories(),
-          getEmployees(),
-          getAllCustomers(),
-          getKitchens(),
-          // Isolated fallback -- a POS Settings hiccup shouldn't fail the
-          // whole screen load the way a products/tables/etc failure
-          // should; posFeeRates just stays at its config/posFees.ts
-          // default when this comes back null.
-          getPosSettings().catch(() => null),
-          getAllBundles().catch(() => null),
-          getRestaurantFavorites().catch(() => ({ data: { data: [] } })),
-          getRestaurantPopular(12).catch(() => ({ data: { data: [] } })),
-          getMenuSections(false).catch(() => ({ data: { data: [] } })),
-          getRestaurantMenuConfig().catch(() => null),
-        ]);
-
-        // Menu-config may also report curation ON; only ever tighten.
-        if (menuConfigRes?.data?.data?.enabled) {
-          setMenuCuration((prev) => (prev.enabled ? prev : { ...prev, enabled: true }));
-        }
-        const catalogLoad = await catalogPromise;
-        const loadedProducts = extractRows(catalogLoad.rows).map(normalizeProduct);
-
-        const secRows = sectionsRes?.data?.data ?? sectionsRes?.data ?? [];
-        if (Array.isArray(secRows)) {
-          setMenuSections(secRows);
-        }
-
-        const favRows = favoritesRes?.data?.data ?? favoritesRes?.data ?? [];
-        if (Array.isArray(favRows)) {
-          setFavorites(favRows);
-        }
-
-        const popRows = popularRes?.data?.data ?? popularRes?.data ?? [];
-        if (Array.isArray(popRows)) {
-          setPopularItems(popRows);
-        }
-
-        const bundlesData = extractRows(bundlesRes);
-        const activeBundles = (Array.isArray(bundlesData) ? bundlesData : [])
-          .filter((b: any) => b.is_active && b.items && b.items.length > 0)
-          .map((b: any) => ({
-            ...b,
-            items: (b.items || []).map((bi: any) => ({
-              ...bi,
-              product_name:
-                bi.product_name ||
-                loadedProducts.find((p: any) => p.id === bi.product_id)?.name ||
-                `Product #${bi.product_id}`,
-            })),
-          }));
-        setBundles(activeBundles);
-        setCategories(
-          extractRows(categoriesRes).map((c: any) => ({ id: c.id, name: getCategoryName(c) })),
-        );
-        setKitchens(extractRows(kitchensRes).map((k: any) => ({ id: k.id, name: k.name })));
-        const posSettingsRow = posSettingsRes?.data?.data ?? posSettingsRes?.data;
-        if (posSettingsRow) {
-          setChargesV2(Boolean(posSettingsRow.charges_v2_enabled));
-          setPosFeeRates({
-            packaging_fee: Number(posSettingsRow.packaging_fee ?? PACKAGING_FEE_RATE),
-            delivery_fee: Number(posSettingsRow.delivery_fee ?? DELIVERY_FEE_RATE),
-          });
-        }
-        setEmployees(
-          extractRows(employeesRes).map((e: any) => ({
-            id: e.id,
-            name: e.name || e.employee_name || "",
-          })),
-        );
-        // getAllCustomers already unwraps response.data itself (unlike the
-        // other services above), so it IS the rows array/object already.
-        const customerRows = Array.isArray(customersRes)
-          ? customersRes
-          : customersRes?.data ?? customersRes?.items ?? [];
-        setCustomers(
-          customerRows.map((c: any) => ({
-            id: c.id,
-            name: c.name || "Cash Sale",
-            phone: c.phone_number || c.phone || undefined,
-            address: c.address || c.local_address || undefined,
-          })),
-        );
-      } catch (err) {
-        console.error(err);
-        toast.error("Failed to load POS data");
-      }
-    })();
-
-    // Banks are only needed if the cashier picks BANK at Settle Bill --
-    // best-effort, separate from the critical POS data load above so a
-    // bank-fetch failure never blocks the screen from opening.
-    getBanks()
-      .then((res) =>
-        setBanks(
-          extractRows(res).map((b: any) => ({
-            id: b.id,
-            name: b.name,
-            is_primary: !!b.is_primary,
-            is_default: !!b.is_default,
-          })),
-        ),
-      )
-      .catch(() => setBanks([]));
-  }, []);
+  useRestaurantScreenData({
+    loadTables, loadOrderTypes, setMenuCuration, setProducts, setCatalogStatus, setMenuSections, setFavorites,
+    setPopularItems, setBundles, setCategories, setKitchens, setChargesV2, setKitchenMode, setPosFeeRates,
+    setEmployees, setCustomers, setBanks, setPayModes,
+  });
 
   // Card should always show a bank, not a blank "Default bank" placeholder
   // -- pre-select the admin's primary Bank (falling back to is_default,
@@ -970,8 +807,10 @@ export default function RestaurantCafePOS() {
     if (!shouldResetPaymentSelection(prev, next)) return;
     setPaymentMode("CASH");
     setBankId(null);
+    setPayModeId(null);
     setSplitMode(false);
     setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+      setSplitBankLegs([]);
   }, [orderMeta.activeKotIds, orderMeta.tableId]);
 
   // Default order type once the tenant's real order types are loaded --
@@ -998,119 +837,14 @@ export default function RestaurantCafePOS() {
     hasSendableUnsentLines(cart);
   const canSettleBill = cart.length > 0;
 
-  const buildKotItems = useCallback(
-    (lines: typeof cart) =>
-      // Packaging/Delivery charge lines and combo bundle parents/components
-      // are excluded from regular items payload.
-      lines
-        .filter((l) => !l.isFeeLine && !l.isComboParent && !l.isComboComponent)
-        .map((l) => ({
-          product_id: l.product_id,
-          product_name: l.product_name,
-          product_code: l.product_code,
-          qty: l.qty,
-          unit: l.unit,
-          rate: l.rate,
-          sales_unit_id: l.sales_unit_id,
-          package_content_qty: l.package_content_qty,
-          batch_allocations: l.batch_allocations,
-          tax_pct: l.tax_pct,
-          discount_pct: l.discount_pct,
-          kitchen_id: l.kitchen_id,
-        })),
-    [],
+  // Order-mode payload builders live in restaurantOrderMeta.ts; these keep the
+  // zero-argument shape the handlers below already use.
+  const buildOrderMetaJsonWithNarration = useCallback(
+    () => orderMetaJsonWithNarrationFor(orderMeta),
+    [orderMeta],
   );
-
-  // Order-mode metadata (cover_count/token_number/delivery_address/
-  // aggregator info -- see OrderModeModal.tsx) travels alongside the KOT/
-  // Invoice payload as one JSON blob (order_meta_json), not spread across
-  // dedicated top-level fields -- see models/billing/KotModel.py for why.
-  // Only the fields relevant to the *current* order_mode are included, so
-  // a stale cover_count from an earlier Dine In doesn't leak into a
-  // Takeaway order_meta_json after switching modes mid-order.
-  const buildOrderMetaJson = useCallback((): Record<string, unknown> | undefined => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Dine In") {
-      return orderMeta.coverCount != null ? { cover_count: orderMeta.coverCount } : undefined;
-    }
-    if (mode === "Takeaway") {
-      return {
-        token_number: orderMeta.tokenNumber || undefined,
-        customer_phone: orderMeta.customerPhone || undefined,
-      };
-    }
-    if (mode === "Delivery") {
-      return {
-        customer_phone: orderMeta.customerPhone || undefined,
-        delivery_address: orderMeta.deliveryAddress || undefined,
-        is_cod: orderMeta.isCod,
-        driver_id: orderMeta.driverId ?? undefined,
-        driver_name: orderMeta.driverName || undefined,
-      };
-    }
-    if (mode === "Online") {
-      return {
-        aggregator_platform: orderMeta.aggregatorPlatform || undefined,
-        platform_order_id: orderMeta.platformOrderId || undefined,
-        rider_pickup_pin: orderMeta.riderPickupPin || undefined,
-      };
-    }
-    return undefined;
-  }, [orderMeta]);
-
-  // Narration rides alongside whatever mode-specific object
-  // buildOrderMetaJson above produced -- merged in separately here so it
-  // survives regardless of order_mode (and isn't lost if that function
-  // returns undefined because the mode has nothing else to report).
-  const buildOrderMetaJsonWithNarration = useCallback((): Record<string, unknown> | undefined => {
-    const base = buildOrderMetaJson();
-    if (!orderMeta.narration) return base;
-    return { ...(base ?? {}), narration: orderMeta.narration };
-  }, [buildOrderMetaJson, orderMeta.narration]);
-
-  // "[TABLE 4]" / "[TAKEAWAY #T-3]" / "[DELIVERY]" / "[ONLINE - SWIGGY]" --
-  // the visible mode tag printed on both the KOT ticket and the delivery
-  // slip (kotPrint.ts renders whatever string this returns verbatim).
-  const buildKotModeTag = useCallback((): string | null => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Dine In") {
-      return orderMeta.tableName ? `[TABLE ${orderMeta.tableName.toUpperCase()}]` : "[DINE IN]";
-    }
-    if (mode === "Takeaway") {
-      return orderMeta.tokenNumber ? `[TAKEAWAY #${orderMeta.tokenNumber}]` : "[TAKEAWAY]";
-    }
-    if (mode === "Delivery") {
-      return "[DELIVERY]";
-    }
-    if (mode === "Online") {
-      return orderMeta.aggregatorPlatform
-        ? `[ONLINE - ${orderMeta.aggregatorPlatform.toUpperCase()}]`
-        : "[ONLINE]";
-    }
-    return null;
-  }, [orderMeta]);
-
-  // Automatic kitchen packaging instruction -- Takeaway/Delivery only, per
-  // spec. Deliberately not editable per-order (yet); flip to a per-Kitchen
-  // preparation message (kot_preparation_messages) if that's ever needed.
-  const buildPackagingNote = useCallback((): string | null => {
-    const mode = orderMeta.orderType?.order_mode;
-    if (mode === "Takeaway") return "PACK FOR TAKEAWAY";
-    if (mode === "Delivery") return "PACK FOR DELIVERY — SEAL CONTAINERS";
-    return null;
-  }, [orderMeta.orderType]);
-
-  // OrderType.order_mode ("Dine In"/"Takeaway"/"Delivery"/"Online") ->
-  // OrderModeModal's OrderMode key. CartPanel's ORDER_TYPE_SLOTS already
-  // keyword-matches real admin-configured Order Types into these same 4
-  // buckets -- this is just the same mapping in the other direction.
-  const orderModeForMode = (mode?: string | null): OrderMode | null => {
-    if (mode === "Dine In") return "DINE_IN";
-    if (mode === "Takeaway") return "TAKEAWAY";
-    if (mode === "Delivery") return "DELIVERY";
-    if (mode === "Online") return "ONLINE";
-    return null;
-  };
+  const buildKotModeTag = useCallback(() => kotModeTagFor(orderMeta), [orderMeta]);
+  const buildPackagingNote = useCallback(() => packagingNoteFor(orderMeta), [orderMeta]);
 
   // Tab click on CartPanel's Dine In/Takeaway/Delivery/Online strip --
   // commits the OrderType switch immediately (so the tab highlight is
@@ -1196,17 +930,31 @@ export default function RestaurantCafePOS() {
     };
   }, [chargesV2, posOrder, orderMeta.activeKotIds, todayKots]);
 
+  // Order type before a tab click opened the details dialog; Cancel puts it back (a Delivery tab with no customer
+  // or address behind it is not a usable state). modeConfirmed tells Confirm's own close apart from Cancel.
+  const typeBeforeModal = useRef<typeof orderMeta.orderType>(null);
+  const modeConfirmed = useRef(false);
   const handleOrderTypeChange = useCallback(
     (ot: (typeof orderTypes)[number]) => {
-      setOrderMeta({ orderType: ot });
       const kind = orderModeForMode(ot.order_mode);
-      if (kind && kind !== "DINE_IN") {
+      const needsDetails = !!kind && kind !== "DINE_IN";
+      if (needsDetails) {
+        typeBeforeModal.current = orderMeta.orderType ?? null;
+        modeConfirmed.current = false;
+      }
+      setOrderMeta({ orderType: ot });
+      if (needsDetails && kind) {
         setModeModalKind(kind);
         setModeModalOpen(true);
       }
     },
-    [setOrderMeta],
+    [setOrderMeta, orderMeta.orderType],
   );
+  const handleCancelOrderMode = useCallback(() => {
+    setModeModalOpen(false);
+    if (modeConfirmed.current) return;
+    if (typeBeforeModal.current) setOrderMeta({ orderType: typeBeforeModal.current });
+  }, [setOrderMeta]);
 
   const orderModeInitial: OrderModePayload = {
     tableId: orderMeta.tableId,
@@ -1269,6 +1017,7 @@ export default function RestaurantCafePOS() {
         setFeeLine("delivery", "Delivery Charge", modeModalKind === "DELIVERY" ? posFeeRates.delivery_fee : null);
       }
 
+      modeConfirmed.current = true;
       setModeModalOpen(false);
     },
     [customers, orderMeta.customerId, orderMeta.customerName, orderMeta.tokenNumber, modeModalKind, posFeeRates, setOrderMeta, setFeeLine, chargesV2, ensurePosOrder, posOrder],
@@ -1280,8 +1029,7 @@ export default function RestaurantCafePOS() {
   // live rather than waiting on a settled Invoice, since the cashier may
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
-    const { totals } = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount);
-    printDeliverySlip({
+    void printDelivery({
       kot_no: lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
       mode_tag: buildKotModeTag(),
@@ -1296,10 +1044,11 @@ export default function RestaurantCafePOS() {
       // there's no aggregator API integration here to check payment status,
       // so this only ever reflects the real Delivery COD choice.
       is_cod: orderMeta.isCod,
-      grand_total: totals.grand_total,
+      // What the rider collects is the rounded payable amount, the same figure as the bill's grand total.
+      grand_total: cartPayable,
       item_count: cart.filter((l) => !l.isFeeLine).length,
     });
-  }, [cart, pricingCart, orderMeta, lastKot, buildKotModeTag]);
+  }, [cart, orderMeta, lastKot, buildKotModeTag, printDelivery, cartPayable]);
 
   const sendToKot = useCallback(
     async (silent = false) => {
@@ -1404,26 +1153,11 @@ export default function RestaurantCafePOS() {
       markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds],
   );
 
-  const handleSendToKot = useCallback(async () => {
-    if (!canSendToKot || sending || sendLockRef.current) return;
-    sendLockRef.current = true;
-    setSending(true);
-    try {
-      await sendToKot(false);
-    } catch (err) {
-      console.error(err);
-      toast.error(kotSendFailureMessage(err));
-    } finally {
-      sendLockRef.current = false;
-      setSending(false);
-    }
-  }, [canSendToKot, sending, sendToKot]);
-
   // KOT + immediate ticket print -- same send-to-kitchen action as above,
   // then prints off the just-created kot's own data (not the lastKot
   // state var, which wouldn't be updated yet in this same tick) so the
   // ticket can't show a stale KOT no from a previous send.
-  const handleSendToKotAndPrint = useCallback(async () => {
+  const sendKotAndPrint = useCallback(async () => {
     if (!canSendToKot || sending || sendLockRef.current) return;
     sendLockRef.current = true;
     setSending(true);
@@ -1433,7 +1167,7 @@ export default function RestaurantCafePOS() {
       if (kot && kitchenItems && kitchenItems.length === 0) {
         toast.success(`Direct-service items only — no kitchen ticket (KOT ${kot.kot_no})`);
       } else if (kot) {
-        printKotTicket({
+        printKot({
           kot_no: kot.kot_no,
           kot_date: kot.kot_date,
           order_type_name: orderMeta.orderType?.name,
@@ -1454,7 +1188,27 @@ export default function RestaurantCafePOS() {
       sendLockRef.current = false;
       setSending(false);
     }
-  }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds]);
+  }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
+
+  const sendKotOnly = useCallback(async () => {
+    if (!canSendToKot || sending || sendLockRef.current) return;
+    sendLockRef.current = true;
+    setSending(true);
+    try {
+      await sendToKot(false);
+    } catch (err) {
+      console.error(err);
+      toast.error(kotSendFailureMessage(err));
+    } finally {
+      sendLockRef.current = false;
+      setSending(false);
+    }
+  }, [canSendToKot, sending, sendToKot]);
+
+  // Printer-only kitchen: the slip is the kitchen's only signal, so plain "Send to KOT" prints it too.
+  // Counter-only never prints; screen kitchens keep the separate KOT + PRINT button.
+  const handleSendToKot = shouldAutoPrintKot(kitchenMode) ? sendKotAndPrint : sendKotOnly;
+  const handleSendToKotAndPrint = sendKotAndPrint;
 
   const { openPrintForm } = usePrintModal();
 
@@ -1465,6 +1219,11 @@ export default function RestaurantCafePOS() {
   const [billToPrint, setBillToPrint] = useState<{ invoice: RestaurantInvoice; live: RestaurantLiveMeta } | null>(null);
   const [billHistoryOpen, setBillHistoryOpen] = useState(false);
 
+  // Bank id -> Payment Mode name, so a bank bill prints GPay / PhonePe / Bank instead of a bare "BANK".
+  const payModeNames = useMemo(
+    () => Object.fromEntries(payModes.map((m) => [m.bank_id, m.name])) as Record<number, string>,
+    [payModes],
+  );
   const handlePrintBill = useCallback(
     async (mode: PrintMode) => {
       const target = billToPrint;
@@ -1472,7 +1231,7 @@ export default function RestaurantCafePOS() {
       if (!target) return;
       try {
         openPrintForm("invoice", {
-          ...(await buildRestaurantBillPrintSnapshot(target.invoice, banks, target.live)),
+          ...(await buildRestaurantBillPrintSnapshot(target.invoice, banks, target.live, payModeNames)),
           _printMode: mode,
         });
       } catch (err) {
@@ -1480,408 +1239,17 @@ export default function RestaurantCafePOS() {
         toast.error("Invoice saved, but the print preview failed to load");
       }
     },
-    [billToPrint, banks, openPrintForm],
+    [billToPrint, banks, openPrintForm, payModeNames],
   );
 
-  const handleSettleBill = useCallback(async (printAfter = false) => {
-    if (!canSettleBill || settling || settleLockRef.current) return;
-    if (v2SettlementBlockedRef.current) {
-      toast.error(v2SettlementBlockedRef.current);
-      return;
-    }
+  const handleSettleBill = useSettleBill({
+    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal,
+  });
 
-    // KDS pre-check (2026-09-08) -- refuse to bill while the kitchen still
-    // shows pending/cooking on any item from this ticket. itemStatusById is
-    // the same live-polled map the ticket UI already uses (see the polling
-    // useEffect above) -- reusing it, not a new fetch.
-    const notReady = cart.filter(
-      (l) => l.kot_item_id != null && itemStatusById[l.kot_item_id] !== "completed",
-    );
-    if (notReady.length > 0) {
-      toast.error(
-        `${notReady.length} item(s) still pending/cooking in the kitchen -- cannot settle yet`,
-      );
-      return;
-    }
+  const { heldOrders, handleHold, handleResumeHeld, handleDeleteHeld } = useRestaurantHeldOrders({
+    cart, orderMeta, activeRole, holdBlockedReason: v2HoldBlockedReason, resetOrder, clearPosOrder, onOrderParked: clearLastKot,
+  });
 
-    // Cash-drawer gate: a CASH sale (full or the CASH portion of a split)
-    // needs an open shift to land in -- ShiftRepository._compute_expected_cash
-    // sums CASH invoices by shift_id, so a CASH sale with no shift_id has
-    // nowhere to be counted at close-out. Block and send the cashier
-    // straight to Open Shift instead of letting it through un-tracked.
-    const hasCashLeg = splitMode
-      ? (parseFloat(splitAmounts.CASH) || 0) > 0
-      : paymentMode === "CASH";
-    if (hasCashLeg && (!currentShift || currentShift.status !== "open")) {
-      toast.error("Open a shift before taking cash payments");
-      setShiftModalOpen(true);
-      return;
-    }
-
-    // Credit/Due sales need a real customer on the invoice -- billing an
-    // anonymous walk-in to receivables has nowhere to collect from later.
-    if (paymentMode === "CREDIT" && orderMeta.customerId == null) {
-      toast.error("Select a customer (New Order) before billing on Due/Credit");
-      return;
-    }
-
-    // Split-tender: build the payments[] the backend already understands
-    // (InvoiceCreate.payments -> InvoicePayment rows, see
-    // invoiceRepository.create_invoice). Client-side sum check here is
-    // just fast UX feedback -- the server re-validates against its own
-    // server-computed grand_total and is what actually enforces it.
-    let splitPayments: { mode: "CASH" | "BANK" | "CREDIT"; amount: number; bank_id: number | null }[] = [];
-    if (splitMode) {
-      // The single BANK component settles through the POS-selected bank
-      // (no per-split picker here); the backend requires a bank on every
-      // BANK split and never substitutes the primary bank.
-      splitPayments = (["CASH", "BANK", "CREDIT"] as const)
-        .map((mode) => ({
-          mode,
-          amount: parseFloat(splitAmounts[mode]) || 0,
-          bank_id: mode === "BANK" ? bankId ?? null : null,
-        }))
-        .filter((p) => p.amount > 0);
-      if (splitPayments.some((p) => p.mode === "BANK" && p.bank_id == null)) {
-        toast.error("Select a bank before billing part of the amount by Bank");
-        return;
-      }
-      if (splitPayments.some((p) => p.mode === "CREDIT") && orderMeta.customerId == null) {
-        toast.error("Select a customer (New Order) before billing part on Due/Credit");
-        return;
-      }
-      const paid = Math.round(splitPayments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
-      const due = cartPayable;
-      if (splitPayments.length === 0 || Math.abs(paid - due) > 0.01) {
-        toast.error(`Split payments (₹${paid.toFixed(2)}) must equal total (₹${due.toFixed(2)})`);
-        return;
-      }
-    }
-
-    let currentPosOrder = posOrder;
-    let invoiceRequestSent = false;
-    // UOM v3 S6: with a reserved key, both settle paths send it as the invoice idempotency key, so the server
-    // binds below-minimum approvals to this bill (key:<key>) and replays instead of duplicating a retried bill.
-    // The server-side rules (binding, exact price, one-time consumption) are in pricingService.
-    const sendKeyed = <T,>(content: unknown, body: any, send: (request: any) => Promise<T>): Promise<T> =>
-      sendWithReservedKey(settleStoreRef.current, content, body, send);
-    settleLockRef.current = true;
-    setSettling(true);
-    try {
-      let activeKotIds = orderMeta.activeKotIds;
-
-      // Cafe pay-first: nothing sent to the kitchen yet -- fire the KOT
-      // and the invoice together as one action (spec: "SETTLE BILL
-      // generates both the customer receipt and kitchen token").
-      if (activeKotIds.length === 0 && cart.some((l) => !l.sentToKot)) {
-        if (!hasSendableUnsentLines(cart)) {
-          toast.error("Add an item before billing -- charges alone cannot be settled");
-          return;
-        }
-        const kot = await sendToKot(true);
-        if (kot) {
-          activeKotIds = [...activeKotIds, kot.id];
-          if (chargesV2 && kot.pos_order_id) {
-            try {
-              currentPosOrder = await getPosOrder(kot.pos_order_id);
-              setPosOrder(currentPosOrder);
-            } catch {
-              /* keep going */
-            }
-          }
-        }
-      }
-
-      // POS-CHARGES-01: if V2 is active and posOrder was not yet in state (e.g. freshly resumed ticket),
-      // look up by linked KOT pos_order_id
-      if (chargesV2 && !currentPosOrder && activeKotIds.length > 0) {
-        const linked = (todayKots as Array<{ id: number; pos_order_id?: number | null }>).find(
-          (k) => activeKotIds.includes(k.id) && k.pos_order_id,
-        );
-        if (linked?.pos_order_id) {
-          try {
-            currentPosOrder = await getPosOrder(linked.pos_order_id);
-            setPosOrder(currentPosOrder);
-          } catch {
-            /* keep going */
-          }
-        }
-      }
-
-      // Billing a KOT requires the kitchen stage to be "completed" first
-      // (assert_kots_billable). This screen has no separate kitchen-display
-      // step, so Settle Bill completes them itself right before billing --
-      // best-effort per KOT, a KOT already completed/failed here doesn't
-      // block the others or the invoice.
-      if (activeKotIds.length > 0) {
-        await Promise.allSettled(activeKotIds.map((id) => updateKotStatus(id, "completed")));
-      }
-
-      let invoice: any;
-      let settledOrder: PosOrder | null = null;
-      let billedKotItems: { id: number; billed_qty: number }[] = [];
-
-      if (chargesV2 && currentPosOrder) {
-        // POS-CHARGES-01: V2 settlement via POST /pos-orders/{order_id}/settle
-        const latestCart = usePosOrderStore.getState().cart;
-        const sentLines = latestCart.filter((line) => line.kot_item_id != null);
-        billedKotItems = sentLines.map((line) => ({
-          id: line.kot_item_id as number,
-          billed_qty: Number(billQtyByKotItem[line.kot_item_id as number] ?? line.qty),
-        }));
-        if (billedKotItems.some((line, index) => !Number.isFinite(line.billed_qty)
-              || line.billed_qty < 0 || line.billed_qty > sentLines[index].qty)) {
-          toast.error("Bill quantity must be between zero and the remaining KOT quantity");
-          return;
-        }
-        billedKotItems = billedKotItems.filter((line) => line.billed_qty > 0);
-        if (!billedKotItems.length) {
-          toast.error("Select at least one KOT quantity to bill");
-          return;
-        }
-        const settlePayload: PosOrderSettle = {
-          expected_version: currentPosOrder.version,
-          customer_id: orderMeta.customerId ?? undefined,
-          customer_name: orderMeta.customerName ?? undefined,
-          phone: orderMeta.customerPhone || undefined,
-          employee_id: orderMeta.waiterId ?? undefined,
-          discount_amount: orderMeta.discountAmount || undefined,
-          auto_round_off: true,
-          payment_method: paymentMode,
-          bank_id: paymentMode === "BANK" ? bankId ?? undefined : undefined,
-          shift_id: currentShift?.id ?? undefined,
-          ...(splitMode && splitPayments.length > 0 ? { payments: splitPayments } : {}),
-          order_meta_json: buildOrderMetaJsonWithNarration(),
-          ...(activeKotIds.length > 0 ? { source_ids: activeKotIds } : {}),
-          kot_items: billedKotItems,
-        };
-
-        invoiceRequestSent = true;
-        const orderId = currentPosOrder.id;
-        const res = await sendKeyed(
-          { path: "v2", order: orderId, customer: settlePayload.customer_id ?? null,
-            discount: settlePayload.discount_amount ?? 0, kot_items: billedKotItems },
-          settlePayload, (body) => settlePosOrder(orderId, body));
-        invoice = res?.invoice ?? res;
-        settledOrder = res?.order ?? null;
-      } else {
-        // Legacy checkout flow preserved exactly
-        // sendToKot updates the store immediately; this callback's cart is
-        // the pre-send closure and does not contain generated rewards yet.
-        const latestCart = usePosOrderStore.getState().cart;
-
-        const items: InvoiceItemCreate[] = latestCart.map((l) => ({
-          product_id: l.product_id,
-          product_name: l.product_name,
-          product_code: l.product_code,
-          qty: l.qty,
-          unit: l.unit,
-          rate: l.rate,
-          kot_item_id: l.kot_item_id,
-          sales_unit_id: l.sales_unit_id,
-          package_content_qty: l.package_content_qty,
-          discount_pct: l.discount_pct,
-          tax_pct: l.tax_pct,
-        }));
-
-        // Backend rejects a KOT-sourced invoice without explicit kot_items --
-        // every cart line that made it into a KOT carries its kot_item_id
-        // (see markCartSentToKot), billed in full (billed_qty = current qty).
-        const kotItems = latestCart
-          .filter((l) => l.kot_item_id != null)
-          .map((l) => ({ id: l.kot_item_id as number, billed_qty: l.qty }));
-
-        const payload: InvoiceCreate = {
-          customer_id: orderMeta.customerId ?? undefined,
-          customer_name: orderMeta.customerName ?? undefined,
-          phone: orderMeta.customerPhone || undefined,
-          employee_id: orderMeta.waiterId ?? undefined,
-          discount_amount: orderMeta.discountAmount || undefined,
-          auto_round_off: true,
-          status: "posted",
-          payment_method: paymentMode,
-          bank_id: paymentMode === "BANK" ? bankId ?? undefined : undefined,
-          shift_id: currentShift?.id ?? undefined,
-          ...(splitMode && splitPayments.length > 0 ? { payments: splitPayments } : {}),
-          order_meta_json: buildOrderMetaJsonWithNarration(),
-          items,
-          ...(activeKotIds.length > 0
-            ? {
-                source_type: "kot" as const,
-                source_id: activeKotIds[activeKotIds.length - 1],
-                source_ids: activeKotIds,
-                kot_items: kotItems,
-              }
-            : {}),
-        };
-
-        invoiceRequestSent = true;
-        const res = await sendKeyed(
-          { path: "legacy", kots: activeKotIds, customer: payload.customer_id ?? null,
-            discount: payload.discount_amount ?? 0,
-            items: items.map((l) => [l.product_id, l.qty, l.rate, l.sales_unit_id, l.package_content_qty, l.kot_item_id]) },
-          payload, (body) => createInvoice(body));
-        invoice = (res as any)?.data?.data ?? (res as any)?.data;
-      }
-
-      toast.success(`${settledOrder?.status === "open" ? "Partial bill saved" : "Bill settled"} — Invoice ${invoice?.invoice_no ?? ""}`);
-      if (hasCashLeg) loadCurrentShift();
-
-      // Same "invoice" print type/template billingPage.tsx and
-      // POSPaymentPage.tsx already use (PrintModalContext -> whichever
-      // template the admin picked in Settings -> Print) -- built from the
-      // cart/orderMeta this settle just billed, snapshotted before
-      // resetOrder() below wipes both.
-      if (printAfter && invoice) {
-        // The bill prints from the invoice the server just persisted -- re-read
-        // by id so amounts, payments and lines are the saved ones (falls back
-        // to the settle response). Order mode / table are screen-only (not
-        // stored on the invoice), so capture them before the order resets.
-        let saved: RestaurantInvoice = invoice;
-        if (invoice.id != null) {
-          try {
-            const res = await getInvoiceById(invoice.id);
-            saved = res?.data?.data ?? invoice;
-          } catch {
-            /* keep the settle response */
-          }
-        }
-        setBillToPrint({
-          invoice: saved,
-          live: {
-            orderMode: orderMeta.orderType?.order_mode ?? null,
-            tableName: orderMeta.tableName ?? null,
-            tokenNumber: orderMeta.tokenNumber || null,
-            coverCount: orderMeta.coverCount ?? null,
-            deliveryAddress: orderMeta.deliveryAddress || null,
-          },
-        });
-      }
-
-      if (settledOrder?.status === "open") {
-        applyKotBilling(billedKotItems);
-        setPosOrder(settledOrder);
-        setBillQtyByKotItem({});
-        setOrderMeta({ discountAmount: 0 });
-        await loadTodayKots();
-      } else {
-        resetOrder();
-        setLastKot(null);
-      }
-      setPaymentMode("CASH");
-      setBankId(null);
-      setSplitMode(false);
-      setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
-    } catch (err: unknown) {
-      console.error(err);
-      if ((err as any)?.kotWarning || (err as any)?.kotUncertain) {
-        toast.error(kotSendFailureMessage(err));
-        return;
-      }
-      if (invoiceRequestSent && isUncertainOutcome(err)) {
-        // Outcome unknown: the invoice may exist. Never auto-create another.
-        toast.error(
-          "Settlement not confirmed. Open Invoice History to check whether this bill was created before billing again.",
-          { duration: 10000 },
-        );
-        return;
-      }
-      const resErr = err as { response?: { status?: number; data?: { detail?: unknown } } };
-      if (resErr?.response?.status === 409 && currentPosOrder) {
-        try {
-          const fresh = await getPosOrder(currentPosOrder.id);
-          setPosOrder(fresh);
-        } catch {
-          /* keep current view */
-        }
-      }
-      const detail = resErr?.response?.data?.detail;
-      toast.error(typeof detail === "string" ? detail : "Failed to settle bill");
-    } finally {
-      settleLockRef.current = false;
-      setSettling(false);
-    }
-  }, [
-    canSettleBill,
-    settling,
-    orderMeta,
-    cart,
-    itemStatusById,
-    cartSubtotal,
-    sendToKot,
-    buildOrderMetaJsonWithNarration,
-    resetOrder,
-    paymentMode,
-    bankId,
-    banks,
-    splitMode,
-    splitAmounts,
-    cartGrandTotal,
-    cartPayable,
-    currentShift,
-    loadCurrentShift,
-    chargesV2,
-    posOrder,
-    todayKots,
-    billQtyByKotItem,
-    applyKotBilling,
-    setOrderMeta,
-    loadTodayKots,
-  ]);
-
-  const handleHold = useCallback(() => {
-    // POS-CHARGES-01: an unsent V2 draft owns server-side charges that a local
-    // Hold cannot keep. Block BEFORE any reset/discard; Hold/Recall for V2
-    // drafts is intentionally not implemented.
-    if (v2HoldBlockedReason) {
-      toast.error(v2HoldBlockedReason);
-      return;
-    }
-    if (cart.length === 0) return;
-    try {
-      const raw = localStorage.getItem(HOLDS_KEY);
-      const holds = raw ? JSON.parse(raw) : [];
-      holds.push({ activeRole, cart, orderMeta, savedAt: new Date().toISOString() });
-      localStorage.setItem(HOLDS_KEY, JSON.stringify(holds));
-      toast.success("Order held");
-      resetOrder();
-      setLastKot(null);
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to hold order");
-    }
-  }, [cart, orderMeta, activeRole, resetOrder, v2HoldBlockedReason]);
-
-  useEffect(() => {
-    const activeKotIds = orderMeta.activeKotIds;
-    if (activeKotIds.length === 0) {
-      setItemStatusById({});
-      return;
-    }
-    let cancelled = false;
-    const load = () => {
-      Promise.allSettled(activeKotIds.map((id) => getKotById(id))).then((results) => {
-        if (cancelled) return;
-        const next: Record<number, string> = {};
-        for (const r of results) {
-          if (r.status !== "fulfilled") continue;
-          const k = (r.value as any)?.data?.data ?? (r.value as any)?.data;
-          for (const item of k?.items ?? []) {
-            next[item.id] = item.line_status;
-          }
-        }
-        setItemStatusById(next);
-        const failed = results.filter((r) => r.status === "rejected");
-        if (failed.length) console.error("Some KOTs failed to load for status polling:", failed);
-      });
-    };
-    load();
-    const interval = setInterval(load, 15000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [orderMeta.activeKotIds]);
 
   const handleAddOpenItem = useCallback(
     (input: OpenItemInput) => {
@@ -1911,6 +1279,14 @@ export default function RestaurantCafePOS() {
     if (!(await discardDraftIfAny())) return;
     resetOrder();
     setLastKot(null);
+    // Clear also drops the payment choice: a split left over from the cleared bill would show stale amounts
+    // (and a negative "remaining") against the next, empty order.
+    setPaymentMode("CASH");
+    setBankId(null);
+    setPayModeId(null);
+    setSplitMode(false);
+    setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
+    setSplitBankLegs([]);
   }, [resetOrder, discardDraftIfAny]);
 
   const handleCancelActiveKot = useCallback(() => {
@@ -2096,7 +1472,7 @@ export default function RestaurantCafePOS() {
       toast.error("No kitchen items to print (direct-service items only)");
       return;
     }
-    printKotTicket({
+    printKot({
       kot_no: lastKot.kot_no,
       kot_date: lastKot.kot_date,
       order_type_name: orderMeta.orderType?.name,
@@ -2109,7 +1485,7 @@ export default function RestaurantCafePOS() {
       narration: orderMeta.narration || undefined,
       items: reprintItems,
     });
-  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote]);
+  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote, printKot]);
 
 
   // ── Hotkeys: F1 New Order, F3 Reprint KOT, F10 Send to KOT, F12 Settle
@@ -2118,7 +1494,8 @@ export default function RestaurantCafePOS() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F1") {
         e.preventDefault();
-        handleNewOrder();
+        // Cafe has no New Order step (the item screen is the order).
+        if (activeRole !== "CAFE") handleNewOrder();
       } else if (e.key === "F3") {
         e.preventDefault();
         handleReprintKot();
@@ -2129,13 +1506,24 @@ export default function RestaurantCafePOS() {
         e.preventDefault();
         handleSettleBill();
       } else if (e.key === "Escape") {
+        // Never wipe an active table or cart on an accidental Escape press;
+        // modals handle their own Escape/close, and clearing an order requires
+        // the explicit Clear/Discard button.
+        if (
+          e.defaultPrevented ||
+          cart.length > 0 ||
+          orderMeta.tableId != null ||
+          orderMeta.activeKotIds.length > 0
+        ) {
+          return;
+        }
         e.preventDefault();
         handleDiscard();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
+  }, [activeRole, cart.length, orderMeta.tableId, orderMeta.activeKotIds.length, handleNewOrder, handleReprintKot, handleSendToKot, handleSettleBill, handleDiscard]);
 
   const visibleFavorites = useMemo(() => eligibleFavoriteIds(favorites, products), [favorites, products]);
   const visibleSections = useMemo(() => eligibleSections(menuSections, products), [menuSections, products]);
@@ -2167,7 +1555,7 @@ export default function RestaurantCafePOS() {
         onSearchChange={setTopSearch}
         searchResults={kotSearchResults}
         onSelectSearchResult={handleSelectSearchResult}
-        onNewOrder={handleNewOrder}
+        onNewOrder={activeRole === "CAFE" ? undefined : handleNewOrder}
         onTransferTable={canTransferTables ? handleOpenTransfer : undefined}
         onReprintKot={handleReprintKot}
         onOpenBillHistory={() => setBillHistoryOpen(true)}
@@ -2176,15 +1564,9 @@ export default function RestaurantCafePOS() {
         onToggleShowImages={() => setShowImages((v) => !v)}
         activeOrders={activeOrders}
         onResumeOrder={handleResumeOrder}
-        shiftStatus={currentShift?.status === "open" ? "open" : "closed"}
-        onOpenShiftManager={() => setShiftModalOpen(true)}
-      />
-
-      <ShiftModal
-        open={shiftModalOpen}
-        onClose={() => setShiftModalOpen(false)}
-        currentShift={currentShift}
-        onShiftChanged={loadCurrentShift}
+        heldOrders={heldOrders}
+        onResumeHeld={handleResumeHeld}
+        onDeleteHeld={handleDeleteHeld}
       />
 
       {canTransferTables && (
@@ -2229,6 +1611,9 @@ export default function RestaurantCafePOS() {
         open={splitModalOpen}
         total={cartPayable}
         splitAmounts={splitAmounts}
+        payModes={payModes}
+        bankLegs={splitBankLegs}
+        onBankLegsChange={setSplitBankLegs}
         onAmountChange={handleSplitAmountChange}
         onClose={() => setSplitModalOpen(false)}
         onConfirm={handleConfirmSplit}
@@ -2253,7 +1638,7 @@ export default function RestaurantCafePOS() {
         drivers={employees}
         initial={orderModeInitial}
         onConfirm={handleConfirmOrderMode}
-        onClose={() => setModeModalOpen(false)}
+        onClose={handleCancelOrderMode}
         // (2026-09-04: no longer passing onSwitchMode -- OrderModeModal's
         // in-modal tab strip was removed. Switching order type now only
         // happens via CartPanel's own tabs below, which already call
@@ -2305,7 +1690,7 @@ export default function RestaurantCafePOS() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <div className={posPaneClass(mobileView, "menu")}>
         {/* Far-left: category navigation only (reference design). */}
-        <div className="flex shrink-0 flex-col border-b border-[#E0E0E0] bg-white sm:h-full sm:min-h-0 sm:w-36 sm:border-b-0 sm:border-r lg:w-40">
+        <div className="flex shrink-0 flex-col border-b border-[#E0E0E0] bg-white sm:h-full sm:min-h-0 sm:w-28 sm:border-b-0 sm:border-r lg:w-32">
           <CategoryNav
             categories={categoryTabs}
             activeCategoryId={activeCategoryId}
@@ -2357,7 +1742,8 @@ export default function RestaurantCafePOS() {
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}
             onUpdateQty={updateQty}
-            onSaleUnitChange={setSaleUnit}
+            onLineNoteChange={setLineNote}
+            onSaleUnitChange={handleSaleUnitChange}
             onBatchAllocationsChange={setBatchAllocations}
             billQtyByKotItem={chargesV2 && posOrder ? billQtyByKotItem : undefined}
             onBillQtyChange={chargesV2 && posOrder ? (id, qty) =>
@@ -2368,6 +1754,7 @@ export default function RestaurantCafePOS() {
             onDiscountClick={() => setDiscountModalOpen(true)}
             splitMode={splitMode}
             onToggleSplit={handleToggleSplit}
+            totalInFooter
             customerName={orderMeta.customerName}
             onCustomerClick={() => setShowCustomerModal(true)}
             offerPreviews={offerPreviews}
@@ -2416,6 +1803,11 @@ export default function RestaurantCafePOS() {
           <ActionControls
             activeRole={activeRole}
             canSendToKot={canSendToKot}
+            kotBlockedReason={
+              canSendToKot ? undefined
+                : !tableSatisfied ? "Pick a table to send to the kitchen"
+                  : !hasSendableUnsentLines(cart) ? "No new items to send" : undefined
+            }
             canSettleBill={canSettleBill}
             sending={sending}
             settling={settling}
@@ -2424,9 +1816,20 @@ export default function RestaurantCafePOS() {
             banks={banks}
             bankId={bankId}
             onBankChange={setBankId}
+            payModes={payModes}
+            payModeId={payModeId}
+            onPayModeSelect={(id) => {
+              const mode = payModes.find((m) => m.id === id);
+              if (!mode) return;
+              setPayModeId(id);
+              setBankId(mode.bank_id);
+              setPaymentMode("BANK");
+            }}
             splitMode={splitMode}
             splitAmounts={splitAmounts}
+            splitBankLegs={splitBankLegs}
             onEditSplit={handleEditSplit}
+            onToggleSplit={handleToggleSplit}
             total={cartPayable}
             onSendToKot={handleSendToKot}
             onSendToKotAndPrint={handleSendToKotAndPrint}
@@ -2437,7 +1840,8 @@ export default function RestaurantCafePOS() {
             canCancelKot={hasKotMasters && orderMeta.activeKotIds.length > 0}
             onCancelKot={handleCancelActiveKot}
             showDeliverySlip={
-              orderMeta.orderType?.order_mode === "Delivery" || orderMeta.orderType?.order_mode === "Online"
+              pricedCart.some((l) => !l.isFeeLine) &&
+              (orderMeta.orderType?.order_mode === "Delivery" || orderMeta.orderType?.order_mode === "Online")
             }
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}
@@ -2457,16 +1861,31 @@ export default function RestaurantCafePOS() {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={notReadyPrompt !== null}
+        title="Kitchen not ready"
+        message={`${notReadyPrompt?.message ?? ""}. Bill anyway?`}
+        confirmLabel="Bill anyway"
+        cancelLabel="Wait"
+        onCancel={() => setNotReadyPrompt(null)}
+        onConfirm={() => {
+          const printAfter = notReadyPrompt?.printAfter ?? false;
+          setNotReadyPrompt(null);
+          void handleSettleBill(printAfter, true);
+        }}
+      />
+
       <PrinterTypeDialog
         open={Boolean(billToPrint)}
         onClose={() => setBillToPrint(null)}
         onSelect={handlePrintBill}
+        forceMode="thermal"
       />
 
       <InvoiceHistoryModal
         open={billHistoryOpen}
         onClose={() => setBillHistoryOpen(false)}
-        buildSnapshot={buildRestaurantBillPrintSnapshot}
+        buildSnapshot={(invoice, banks) => buildRestaurantBillPrintSnapshot(invoice, banks, undefined, payModeNames)}
         invoiceFilter={isRestaurantInvoice}
       />
 

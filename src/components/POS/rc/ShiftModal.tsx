@@ -1,3 +1,4 @@
+import { useRetryKey } from "../../../utils/retryKey";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import CommonModal from "../CommonModal";
@@ -10,6 +11,8 @@ import {
 import { getAllLedgers } from "../../../services/creations/ledgerService";
 import { getAccountGroups } from "../../../services/creations/accountGroupService";
 import Select from "../../common/Select";
+import { currencySign, formatMoney } from "../../../utils/currency";
+import { moneyStep, roundNearest } from "../../../utils/money";
 
 // A payout must be charged to an Expense-type ledger (Chart of Accounts) --
 // same "which groups count as Expense" rule the backend enforces in
@@ -18,7 +21,7 @@ import Select from "../../common/Select";
 // this is not the source of truth).
 type ExpenseLedgerOption = { id: number; name: string };
 
-const money = (n: number) => `₹${(Math.round((n || 0) * 100) / 100).toFixed(2)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n || 0))}`;
 
 type View = "open" | "manage" | "close";
 
@@ -36,6 +39,7 @@ type Props = {
 export default function ShiftModal({ open, onClose, currentShift, onShiftChanged }: Props) {
   const [view, setView] = useState<View>("manage");
   const [submitting, setSubmitting] = useState(false);
+  const sendWithRetryKey = useRetryKey();
 
   // Open-shift form
   const [openingFloat, setOpeningFloat] = useState("");
@@ -134,12 +138,13 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
     }
     setSubmitting(true);
     try {
-      await addCashMovement(currentShift.id, {
+      const movement = {
         type: moveType,
         amount,
         reason: moveReason || undefined,
         expense_account_id: moveType === "payout" ? Number(moveExpenseAccountId) : undefined,
-      });
+      };
+      await sendWithRetryKey(movement, (body) => addCashMovement(currentShift.id, body), currentShift.id);
       toast.success(moveType === "payout" ? "Payout recorded" : "Pay-in recorded");
       setMoveAmount("");
       setMoveReason("");
@@ -179,7 +184,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
   // saved.
   const expected = currentShift?.running_expected_cash ?? 0;
   const countedPreview = parseFloat(closingCounted);
-  const variancePreview = isNaN(countedPreview) ? null : Math.round((countedPreview - expected) * 100) / 100;
+  const variancePreview = isNaN(countedPreview) ? null : roundNearest(countedPreview - expected);
 
   const noShiftOpen = !currentShift || currentShift.status !== "open";
 
@@ -201,7 +206,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={openingFloat}
@@ -246,7 +251,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={closingCounted}
@@ -344,7 +349,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step={moneyStep()}
                 inputMode="decimal"
                 placeholder="Amount"
                 value={moveAmount}

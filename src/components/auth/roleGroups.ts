@@ -492,6 +492,8 @@ export const CATEGORY_PERMISSIONS: Record<
       permissions: [
         PERMISSIONS.KOT,
         PERMISSIONS.KOT_MASTERS,
+        PERMISSIONS.KDS_SCREEN,
+        PERMISSIONS.WAITER_SCREEN,
       ],
     },
 
@@ -607,6 +609,8 @@ export const CATEGORY_PERMISSIONS: Record<
       permissions: [
         PERMISSIONS.KOT,
         PERMISSIONS.KOT_MASTERS,
+        PERMISSIONS.KDS_SCREEN,
+        PERMISSIONS.WAITER_SCREEN,
       ],
     },
 
@@ -718,6 +722,8 @@ export const CATEGORY_PERMISSIONS: Record<
       permissions: [
         PERMISSIONS.KOT,
         PERMISSIONS.KOT_MASTERS,
+        PERMISSIONS.KDS_SCREEN,
+        PERMISSIONS.WAITER_SCREEN,
       ],
     },
 

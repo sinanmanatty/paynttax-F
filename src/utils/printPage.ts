@@ -140,6 +140,29 @@ export const THERMAL_RECEIPT_PRINT_CSS = `
             background: none !important;
           }
 
+          #print-area [data-thermal-custom="sheet"] {
+            width: 100% !important;
+            margin: 0 !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            box-shadow: none !important;
+            background: #fff !important;
+          }
+
+          #print-area [data-thermal-custom="sheet"] * {
+            color: #000 !important;
+            border-color: #000 !important;
+            font-variant-numeric: tabular-nums;
+          }
+
+          #print-area [data-thermal-custom="sheet"] [class~="border-t"] {
+            border-top-width: 2px !important;
+          }
+
+          #print-area [data-thermal-custom="sheet"] [class~="border-b"] {
+            border-bottom-width: 2px !important;
+          }
+
           ${SHEET} {
             width: 100% !important;
             max-width: 100% !important;
