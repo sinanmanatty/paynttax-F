@@ -13,6 +13,7 @@ export interface StockUnitEquivalent {
 }
 
 export interface StockItem {
+  category_name?: string | null;
   unit_equivalents?: StockUnitEquivalent[];
   /** UOM v3 S9: stock outside non-sellable locations. */
   sellable_stock?: number | string;

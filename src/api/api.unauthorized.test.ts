@@ -39,9 +39,9 @@ it("does not sign out on a 422", async () => {
   expect(replace).not.toHaveBeenCalled();
 });
 
-it("signs a platform user out on 401 and sends them to the platform sign-in page", async () => {
+it("signs a platform user out on 401 and sends them to the one sign-in page", async () => {
   await expect(api.get("/super_admin", { adapter: rejectWith(401, "Token expired") })).rejects.toBeTruthy();
   expect(useAuthStore.getState().role).toBeNull();
   expect(localStorage.getItem("token")).toBeNull();
-  expect(replace).toHaveBeenCalledWith("/platform/login");
+  expect(replace).toHaveBeenCalledWith("/login");
 });

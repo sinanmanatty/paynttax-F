@@ -2392,7 +2392,7 @@ export default function ProductForm({
             </div>
 
             <div>
-              <label className="label">Minimum Selling Rate</label>
+              <label className="label">Minimum Selling Rate (without tax)</label>
               <input
                 name="min_selling_rate"
                 type="number"

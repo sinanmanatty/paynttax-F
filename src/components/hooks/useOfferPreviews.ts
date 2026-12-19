@@ -19,7 +19,7 @@ export function useOfferPreviews(
     let cancelled = false;
     const requestLines = JSON.parse(linesKey);
     if (!requestLines.length) return;
-    // Customer/checkbox toggles keep existing lines identical; re-resolve immediately without flashing 0% discount.
+    // Customer/checkbox toggles keep existing lines identical; re-resolve immediately.
     const delayMs = result.linesKey === linesKey ? 0 : 300;
     const timer = setTimeout(() => {
       resolveOffersBatch(requestLines, customerId, JSON.parse(declinedKey), JSON.parse(bundleKey), taxMode)
@@ -36,6 +36,7 @@ export function useOfferPreviews(
     }, delayMs);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [linesKey, customerId, taxMode, declinedKey, bundleKey, cartKey, key, result.linesKey]);
-  // Keep the last authoritative price during customer / checkbox repricing for the same cart lines.
-  return result.linesKey === linesKey ? result.rows : EMPTY;
+  // Keep the last authoritative price during checkbox repricing. A price is the customer's own (price list), so a
+  // changed customer or tax mode never shows the previous one's price while the new one loads.
+  return result.cartKey === cartKey ? result.rows : EMPTY;
 }

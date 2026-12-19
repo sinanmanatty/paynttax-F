@@ -56,6 +56,10 @@ export const unitPageConfig: CreationListPageConfig<Unit> = {
     parent_unit: f?.parent_unit || "",
     conversion: f?.conversion || "",
     category: f?.category || "QUANTITY",
+    // UOM v3 S1: these were collected by the form but never sent, so the Unit Kind and Decimal Places fields were ignored.
+    kind: f?.kind || null,
+    decimal_places: f?.decimal_places ?? null,
+    ...(typeof f?.is_active === "boolean" ? { is_active: f.is_active } : {}),
   }),
   validate: (f) => {
     if (!f?.name?.trim()) return "Unit Name is required.";

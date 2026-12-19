@@ -604,6 +604,7 @@ export default function QuotationPage() {
               type="quotation"
               taxMode={formState.tax_mode || "exclusive"}
               resolveListPrice={listPriceResolver}
+              priceCustomerId={formState.customer_id}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={

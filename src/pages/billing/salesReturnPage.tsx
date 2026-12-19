@@ -48,6 +48,7 @@ import { readWithRetry } from "../../utils/readRetry";
 import { apiErrorMessage } from "../../utils/apiError";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import PaymentSection from "../../components/Billing/PaymentSection";
+import RefundMethodSection from "../../components/Billing/RefundMethodSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
@@ -390,6 +391,10 @@ export default function SalesReturnPage() {
         source_type: loaded.source_type,
         source_id: loaded.source_id,
         source_no: loaded.source_no,
+        // A walk-in (Cash Sale) invoice has no customer account: refund it in cash by default.
+        refund_method: loaded.customer_id ? "CREDIT_NOTE" : "CASH",
+        refund_bank_id: null,
+        payments: [],
       }));
       setPrefillItems(loaded.items as InitialItem[]);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
@@ -466,6 +471,7 @@ export default function SalesReturnPage() {
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           refund_method: loaded.refund_method || "CASH",
+          refund_bank_id: ((loaded.payments || [])[0] as { bank_id?: number | null } | undefined)?.bank_id ?? null,
           payments: ((loaded.payments || []) as { mode: string; amount: number; bank_id?: number | null }[])
             .map((payment, index) => ({
             id: index + 1,
@@ -544,9 +550,13 @@ export default function SalesReturnPage() {
       toast.error("Please add at least one item to return");
       return;
     }
-    const splits = formState.payments || [];
-    if (historicalReturn.current && splits.length > 0) {
-      const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
+    if (formState.refund_method === "MULTIPLE") {
+      const splits = formState.payments || [];
+      const paid = splits.reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0);
+      if (splits.length < 2) {
+        toast.error("A split refund needs at least two parts");
+        return;
+      }
       if (Math.abs(paid - grandTotal) > 0.01) {
         toast.error(`Split refunds (${paid.toFixed(2)}) must equal Refund Total (${grandTotal.toFixed(2)})`);
         return;
@@ -592,7 +602,7 @@ export default function SalesReturnPage() {
       customerPhone: formState.phone || "",
       customerAddress: "",
       customerTaxId: formState.trn_no || "",
-      paymentMode: historicalReturn.current ? getPrintablePaymentMode(formState, "CASH") : "CREDIT_NOTE",
+      paymentMode: getPrintablePaymentMode(formState, "CREDIT_NOTE"),
       salesman: "",
       // ProductTable's calcRow() already computes taxable_base/tax_amt for
       // EVERY row (margin or normal -- see calcSalesTaxLine/calcRow in
@@ -660,9 +670,12 @@ export default function SalesReturnPage() {
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         idempotency_key: submissionKey.current,
-        refund_method: historicalReturn.current ? formState.refund_method : "CREDIT_NOTE",
-        payments: historicalReturn.current && splits.length > 1
-          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id })) : [],
+        refund_method: formState.refund_method || "CREDIT_NOTE",
+        payments: formState.refund_method === "MULTIPLE"
+          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id }))
+          : formState.refund_method === "BANK"
+            ? [{ mode: "BANK", amount: grandTotal, bank_id: formState.refund_bank_id ?? null }]
+            : [],
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         reason: formState.reason || undefined,
@@ -918,11 +931,22 @@ export default function SalesReturnPage() {
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
+                {/* How the customer is repaid. A walk-in (Cash Sale) has no account to credit, so no credit option. */}
+                <RefundMethodSection
+                  total={grandTotal}
+                  hasCustomer={Boolean(formState.customer_id)}
+                  method={formState.refund_method || "CREDIT_NOTE"}
+                  onMethodChange={(m) => handleFormChange("refund_method", m)}
+                  legs={formState.payments || []}
+                  onLegsChange={(l) => handleFormChange("payments", l)}
+                  bankId={formState.refund_bank_id ?? null}
+                  onBankIdChange={(id) => handleFormChange("refund_bank_id", id)}
+                />
                 <PaymentSection
                   key={(formState.payments || []).length > 1 ? "split-refund" : "single-refund"}
                   type={type}
                   saleTotal={grandTotal}
-                  paymentMethod={historicalReturn.current ? formState.refund_method || "CASH" : "CREDIT_NOTE"}
+                  paymentMethod={formState.refund_method || "CREDIT_NOTE"}
                   onPaymentMethodChange={(m) => handleFormChange("refund_method", m)}
                   payments={formState.payments || []}
                   onPaymentsChange={(p) => handleFormChange("payments", p)}

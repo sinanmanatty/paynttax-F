@@ -25,6 +25,17 @@ const money = (value) => (value == null || value === "" ? "—" : Number(value).
 // The approval that posting would use for this line, or the reason none applies.
 export function lineState(line) {
   const approvals = line.approvals || [];
+  // The server says how each approval of this document relates to the line now (quantity, price, day).
+  if (approvals.length && approvals[0].state) {
+    const find = (state) => approvals.find((a) => a.state === state);
+    for (const [state, kind] of [["usable", "approved"], ["pending", "pending"], ["expired", "expired"],
+      ["qty_changed", "qty_changed"], ["price_changed", "stale"], ["rejected", "rejected"]]) {
+      const approval = find(state);
+      // A price change only invalidates something that had been approved.
+      if (approval && !(state === "price_changed" && approval.status !== "APPROVED")) return { kind, approval };
+    }
+    return { kind: "none" };
+  }
   const valid = approvals.find((a) => a.status === "APPROVED" && a.matches_price);
   if (valid) return { kind: "approved", approval: valid };
   const pending = approvals.find((a) => a.status === "PENDING" && a.matches_price);
@@ -40,7 +51,7 @@ export function lineState(line) {
 // checkout key lazily, so nothing changes in POS while enforcement is off). getHeaderDiscount: the document's
 // invoice-level discount (spread over the lines exactly as posting does); omitted = no header discount.
 export default function PriceApprovalPanel({ getItems, getHeaderDiscount, customerId, documentKey, getDocumentKey,
-                                             invoiceId }) {
+                                             invoiceId, taxMode = "exclusive" }) {
   const [enabled, setEnabled] = useState(false);
   const [lines, setLines] = useState(null);
   const [sources, setSources] = useState([]);
@@ -59,6 +70,14 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
       .catch(() => { if (alive) setEnabled(false); });
     return () => { alive = false; };
   }, []);
+
+  // Another bill (after Save or Reset, or another draft, customer or tax mode) must not show this one's result.
+  useEffect(() => {
+    setLines(null);
+    setSources([]);
+    setReasons({});
+    setError("");
+  }, [documentKey, invoiceId, customerId, taxMode]);
 
   if (!enabled) return null;
 
@@ -80,6 +99,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
     setChecking(true);
     try {
       const res = await checkMinimumPrices({ lines: payloadLines, customer_id: customerId ? Number(customerId) : null,
+                                             ...(taxMode === "inclusive" ? { tax_mode: "inclusive" } : {}),
                                              ...docRef });
       setLines(res.data?.data?.lines || []);
     } catch (err) {
@@ -93,6 +113,8 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
     const reason = (reasons[line.index] || "").trim();
     if (!reason) { setError(`Enter a reason for ${line.product_name}`); return; }
     if (submitting !== null) return;
+    const source = sources[line.index] || {};
+    if (!(Number(source.qty) > 0)) { setError(`Enter the quantity of ${line.product_name} first`); return; }
     setSubmitting(line.index);
     setError("");
     try {
@@ -100,6 +122,8 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
         product_id: line.product_id, unit_id: line.unit_id, batch_id: line.batch_id,
         customer_id: customerId ? Number(customerId) : null, requested_price: approvalPrice(line), reason,
         ...(line.content ? { content: line.content } : {}),
+        qty: String(source.qty),
+        ...(source.tax_pct > 0 ? { tax_pct: String(source.tax_pct) } : {}),
         document_type: "INVOICE", ...docRef,
       });
       setReasons((r) => ({ ...r, [line.index]: "" }));
@@ -116,7 +140,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Minimum selling price</h3>
-          <p className="text-xs text-gray-500">Lines below the minimum need an approved price before the invoice posts.</p>
+          <p className="text-xs text-gray-500">Prices are compared without tax. A line below the minimum needs an approval before the invoice posts.</p>
         </div>
         <button type="button" onClick={check} disabled={checking}
           className="h-8 rounded-lg border border-amber-600 px-3 text-sm text-amber-800 hover:bg-amber-100 disabled:opacity-60">
@@ -134,12 +158,12 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
             const a = state.approval;
             const src = sources[line.index] || {};
             const net = approvalPrice(line);
-            const discounted = Number(net) !== Number(line.rate);
+            const discounted = Boolean(src.discount_pct || src.header_discount_amt);
             return (
               <li key={line.index} className="rounded-lg border border-gray-200 bg-white p-2 text-xs">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span className="font-medium text-gray-800">Line {line.index + 1}: {line.product_name}</span>
-                  <span>Net {money(net)} · Minimum {money(line.min_price)}</span>
+                  <span>Net {money(net)} · Minimum {money(line.min_price)} (without tax)</span>
                 </div>
                 <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-gray-600 sm:grid-cols-3">
                   <div><dt className="inline">Qty: </dt><dd className="inline">{src.qty ?? "—"}</dd></div>
@@ -151,11 +175,11 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
                   <div><dt className="inline">Net unit price: </dt><dd className="inline">{money(net)}</dd></div>
                   <div><dt className="inline">Minimum: </dt><dd className="inline">{money(line.min_price)}</dd></div>
                   <div><dt className="inline">Approval needed for: </dt><dd className="inline">{money(net)}
-                    {discounted ? " (net of discounts)" : ""}</dd></div>
+                    {discounted ? " (net of discounts)" : Number(net) !== Number(line.rate) ? " (without tax)" : ""}</dd></div>
                 </dl>
                 {state.kind === "approved" && (
                   <p className="mt-1 text-green-700">Approved{a.decided_by_name ? ` by ${a.decided_by_name}` : ""}.
-                    Used once, when this invoice posts.</p>
+                    Valid today only, used once when this invoice posts.</p>
                 )}
                 {state.kind === "pending" && (
                   <p className="mt-1 text-amber-700">Waiting for approval (requested{a.requested_by_name
@@ -165,11 +189,19 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
                   <p className="mt-1 text-red-600">The approved price {money(a.requested_price)} no longer
                     matches this line's net price {money(net)}. Request a new approval or restore the approved price.</p>
                 )}
+                {state.kind === "expired" && (
+                  <p className="mt-1 text-red-600">The approval was given on an earlier day and has expired.
+                    Request a new approval.</p>
+                )}
+                {state.kind === "qty_changed" && (
+                  <p className="mt-1 text-red-600">The quantity changed after the request
+                    (it was for {Number(a.approved_qty)}). Request a new approval or restore the quantity.</p>
+                )}
                 {state.kind === "rejected" && (
                   <p className="mt-1 text-red-600">Rejected{a.decided_by_name ? ` by ${a.decided_by_name}` : ""}
                     {a.decision_reason ? `: ${a.decision_reason}` : ""}.</p>
                 )}
-                {(state.kind === "none" || state.kind === "stale" || state.kind === "rejected") && (
+                {["none", "stale", "rejected", "expired", "qty_changed"].includes(state.kind) && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <label className="flex-1 min-w-48">
                       <span className="sr-only">Reason for line {line.index + 1}</span>

@@ -37,7 +37,7 @@ export function previewLines(items, taxMode) {
 }
 
 export default function LandedCostSection({ charges, onChange, getItems, taxMode = "exclusive", locked = false,
-  onAvailabilityChange }) {
+  onAvailabilityChange, hidden = false, compact = false }) {
   const [feature, setFeature] = useState({ loading: true, effective: false, blocker: null });
   const [preview, setPreview] = useState(null);
   const [previewing, setPreviewing] = useState(false);
@@ -70,6 +70,9 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
   // Feature off: nothing to add. A saved draft that already carries charges still shows them, read-only,
   // because the server will refuse to save them until the feature is enabled.
   if (!feature.effective && !hasCharges) return null;
+  // The page keeps this mounted (it reports availability) but shows the editor only once the user opens it from the
+  // totals row, or when the purchase already carries charges.
+  if (hidden && !hasCharges) return null;
   const readOnly = locked || !feature.effective;
 
   const update = (index, patch) => {
@@ -102,9 +105,10 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
 
   const field = "h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm disabled:bg-gray-100";
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-3" aria-label="Landed cost">
+    <section className={compact ? "border-b border-gray-200 bg-white px-3 py-2"
+      : "rounded-xl border border-gray-200 bg-white p-3"} aria-label="Landed cost">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className={compact ? "sr-only" : undefined}>
           <h3 className="text-sm font-semibold text-gray-800">Landed cost (same supplier bill)</h3>
           <p className="text-xs text-gray-500">
             Freight or loading charged on this bill, net of tax. Separate transporter bills are not supported.
@@ -130,32 +134,32 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
       {hasCharges && (
         <div className="mt-2 space-y-2">
           {charges.map((c, index) => (
-            <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-              <label className="text-xs text-gray-600 sm:col-span-3">Charge type
+            <div key={index} className={compact ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2 sm:grid-cols-12"}>
+              <label className={compact ? "text-xs text-gray-600" : "text-xs text-gray-600 sm:col-span-3"}>Charge type
                 <select className={field} value={c.charge_type} disabled={readOnly}
                   onChange={(e) => update(index, { charge_type: e.target.value })}>
                   {CHARGE_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </label>
-              <label className="text-xs text-gray-600 sm:col-span-2">Allocate
+              <label className={compact ? "text-xs text-gray-600" : "text-xs text-gray-600 sm:col-span-2"}>Allocate
                 <select className={field} value={c.basis} disabled={readOnly}
                   onChange={(e) => update(index, { basis: e.target.value })}>
                   {BASES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </label>
-              <label className="text-xs text-gray-600 sm:col-span-2">Amount (net of tax)
+              <label className={compact ? "text-xs text-gray-600" : "text-xs text-gray-600 sm:col-span-2"}>Amount (net of tax)
                 <input className={field} inputMode="decimal" value={c.amount} disabled={readOnly}
                   aria-invalid={Boolean(errors[index]) || undefined}
                   onChange={(e) => update(index, { amount: e.target.value })} />
                 {errors[index] && !readOnly && <span className="text-[11px] text-red-600">{errors[index]}</span>}
               </label>
-              <label className="text-xs text-gray-600 sm:col-span-4">Description
+              <label className={compact ? "text-xs text-gray-600" : "text-xs text-gray-600 sm:col-span-4"}>Description
                 <input className={field} value={c.description || ""} disabled={readOnly}
                   onChange={(e) => update(index, { description: e.target.value })} />
               </label>
               {!readOnly && (
                 <button type="button" onClick={() => remove(index)} aria-label={`Remove charge ${index + 1}`}
-                  className="h-9 self-end rounded-lg text-sm text-red-600 hover:bg-red-50 sm:col-span-1">Remove</button>
+                  className={`h-9 self-end rounded-lg text-sm text-red-600 hover:bg-red-50 ${compact ? "col-span-2" : "sm:col-span-1"}`}>Remove</button>
               )}
             </div>
           ))}

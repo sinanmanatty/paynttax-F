@@ -62,4 +62,11 @@ describe("mapInvoiceItemsForEdit", () => {
     expect(row.batch_id).toBeNull();
     expect(row.unit_ids).toEqual([]);
   });
+
+  it("marks a draft discount that came from an offer, so a customer change can drop it", () => {
+    const snapshot = { campaign_name: "Ten percent" };
+    expect(mapInvoiceItemsForEdit({ status: "draft", items: [line({ promotion_snapshot: snapshot }) as any] })[0].offer_discount).toBe(true);
+    expect(mapInvoiceItemsForEdit({ status: "draft", items: [line() as any] })[0].offer_discount).toBeUndefined();
+    expect(mapInvoiceItemsForEdit({ status: "posted", items: [line({ promotion_snapshot: snapshot }) as any] })[0].offer_discount).toBeUndefined();
+  });
 });

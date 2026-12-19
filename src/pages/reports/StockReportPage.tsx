@@ -16,6 +16,7 @@ import {
   stockUnitLabel,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
+import { quantityTotal } from "../../utils/quantityTotal";
 
 type StockReportRow = {
   id: number;
@@ -138,6 +139,7 @@ export const stockColumns: Column<StockReportRow>[] = [
     key: "stock",
     label: "STOCK",
     sortable: true,
+    renderTotal: quantityTotal,
     render: (row) => (
       <span className={row.stock < 0 ? "font-medium text-red-600" : "font-medium text-green-600"}>
         {row.stock} {row.unit}
@@ -165,7 +167,7 @@ export function mapStockItem(item: StockItem): StockReportRow {
     itemCode: item.code || "--",
     barCode: item.barcode || "--",
     barcodeSource: item.barcode_source || "-",
-    category: item.category_id != null ? String(item.category_id) : "-",
+    category: item.category_name ?? (item.category_id != null ? String(item.category_id) : "-"),
     itemType: itemTypeLabels[item.item_type ?? "product"] ?? (item.item_type || "Product"),
     sellingPrice: toNumber(item.selling_price_exc_tax),
     vat: saleTax,

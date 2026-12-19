@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ getInventoryFeatures: vi.fn(), checkMinimumPri
 vi.mock("../../services/inventory/uomV3Service", () => mocks);
 
 const on = { data: { data: [{ feature: "MIN_PRICE_ENFORCEMENT", effective: true }] } };
-const items = [{ product_id: 4, sales_unit_id: 12, batch_id: 0, rate: 45, package_content_qty: "" }];
+const items = [{ product_id: 4, sales_unit_id: 12, batch_id: 0, rate: 45, qty: 1, package_content_qty: "" }];
 const line = (approvals = []) => ({ index: 0, product_id: 4, product_name: "Tomato", unit_id: 12, batch_id: null,
   rate: "45", min_price: "50", approvals });
 
@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("price approval helpers", () => {
   it("sends unit, batch and content of each line", () => {
-    expect(checkLines(items)).toEqual([{ product_id: 4, unit_id: 12, batch_id: null, rate: "45", content: null }]);
+    expect(checkLines(items)).toEqual([{ product_id: 4, unit_id: 12, batch_id: null, rate: "45", content: null, qty: "1" }]);
   });
   it("only an approved request for the exact price counts", () => {
     expect(lineState(line([{ status: "APPROVED", matches_price: false }])).kind).toBe("stale");
@@ -49,7 +49,7 @@ describe("PriceApprovalPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request approval" }));
     expect(await screen.findByText(/Waiting for approval \(requested by cashier1\)/)).toBeTruthy();
     expect(mocks.requestPriceApproval).toHaveBeenCalledWith({ product_id: 4, unit_id: 12, batch_id: null,
-      customer_id: 3, requested_price: "45", reason: "damaged pack", document_type: "INVOICE", document_key: "k1" });
+      customer_id: 3, requested_price: "45", qty: "1", reason: "damaged pack", document_type: "INVOICE", document_key: "k1" });
     expect(mocks.checkMinimumPrices).toHaveBeenLastCalledWith({ lines: checkLines(items), customer_id: 3,
       document_key: "k1" });
   });
@@ -161,5 +161,47 @@ describe("PriceApprovalPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Check prices" }));
     expect(await screen.findByText(/Rejected by manager: too low/)).toBeTruthy();
     expect(mocks.checkMinimumPrices).toHaveBeenCalledWith({ lines: checkLines(items), customer_id: null, invoice_id: 77 });
+  });
+});
+
+describe("approval states from the server", () => {
+  const withState = (status, state) => line([{ status, state, matches_price: state !== "price_changed", approved_qty: "2" }]);
+  it("maps quantity, day and price changes", () => {
+    expect(lineState(withState("APPROVED", "usable")).kind).toBe("approved");
+    expect(lineState(withState("APPROVED", "expired")).kind).toBe("expired");
+    expect(lineState(withState("APPROVED", "qty_changed")).kind).toBe("qty_changed");
+    expect(lineState(withState("APPROVED", "price_changed")).kind).toBe("stale");
+    expect(lineState(withState("PENDING", "price_changed")).kind).toBe("none");
+    expect(lineState(withState("CONSUMED", "consumed")).kind).toBe("none");
+  });
+
+  it("a tax-included bill sends its tax mode and rate, and an expired approval can be asked again", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(on);
+    mocks.checkMinimumPrices.mockResolvedValue({ data: { data: { enabled: true,
+      lines: [{ ...withState("APPROVED", "expired"), net_rate: "40" }] } } });
+    mocks.requestPriceApproval.mockResolvedValue({ data: { data: { id: 10 } } });
+    const taxed = [{ product_id: 4, sales_unit_id: 12, rate: 44.8, qty: 2, tax_pct: 12 }];
+    render(<PriceApprovalPanel getItems={() => taxed} documentKey="k2" taxMode="inclusive" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check prices" }));
+    expect(await screen.findByText(/earlier day and has expired/)).toBeTruthy();
+    expect(mocks.checkMinimumPrices).toHaveBeenCalledWith(expect.objectContaining({ tax_mode: "inclusive",
+      lines: [expect.objectContaining({ tax_pct: "12" })] }));
+    fireEvent.change(screen.getByPlaceholderText("Reason for the lower price"), { target: { value: "again" } });
+    fireEvent.click(screen.getByRole("button", { name: "Request approval" }));
+    await waitFor(() => expect(mocks.requestPriceApproval).toHaveBeenCalledWith(expect.objectContaining(
+      { qty: "2", tax_pct: "12", requested_price: "40" })));
+  });
+});
+
+describe("a new bill starts clean", () => {
+  it("drops the previous result when the billing document changes", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(on);
+    mocks.checkMinimumPrices.mockResolvedValue({ data: { data: { enabled: true, lines: [line()] } } });
+    const view = render(<PriceApprovalPanel getItems={() => items} documentKey="first" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check prices" }));
+    expect(await screen.findByText(/Line 1: Tomato/)).toBeTruthy();
+    view.rerender(<PriceApprovalPanel getItems={() => items} documentKey="second" />);
+    await waitFor(() => expect(screen.queryByText(/Line 1: Tomato/)).toBeNull());
+    expect(screen.getByRole("button", { name: "Check prices" })).toBeTruthy();
   });
 });

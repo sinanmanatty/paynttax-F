@@ -319,11 +319,10 @@ export default function ProfileDrawer({ open, onClose }: Props) {
 
         // Every session of this account is now signed out, this one included:
         // sign out here on purpose and say why on the sign-in page.
-        const loginPath = role === "administrator" || role === "superAdmin" ? "/platform/login" : "/login";
         setOpenEditDrawer(false);
         onClose();
         logout();
-        navigate(loginPath, {
+        navigate("/login", {
           replace: true,
           state: { notice: "Password changed. Sign in with your new password." },
         });

@@ -9,11 +9,12 @@ export interface PriceApprovalPanelProps {
   documentKey?: string | null;
   getDocumentKey?: () => string | null | undefined;
   invoiceId?: number | null;
+  taxMode?: "exclusive" | "inclusive";
 }
 
 export function checkLines(items: ApprovalItem[] | null | undefined, headerDiscount?: unknown): MinimumCheckLine[];
 export function approvalPrice(line: { net_rate?: unknown; rate?: unknown }): unknown;
 export function lineState(line: { approvals?: Record<string, unknown>[] }):
-  { kind: "approved" | "pending" | "stale" | "rejected" | "none"; approval?: Record<string, unknown> };
+  { kind: "approved" | "pending" | "stale" | "rejected" | "expired" | "qty_changed" | "none"; approval?: Record<string, unknown> };
 
 export default function PriceApprovalPanel(props: PriceApprovalPanelProps): ReactElement | null;

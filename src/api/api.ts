@@ -127,17 +127,13 @@ api.interceptors.response.use((response) => {
       return Promise.reject(error);
     }
     if (!isAuthRequest && !redirectingOn401 && typeof window !== "undefined") {
-      const prevRole = useAuthStore.getState().role;
       localStorage.removeItem("token");
       useAuthStore.getState().logout();
       const path = window.location.pathname;
       if (path !== "/" && path !== "/login" && path !== "/platform/login") {
         redirectingOn401 = true;
-        const target =
-          prevRole === "administrator" || prevRole === "superAdmin" || path.startsWith("/platform")
-            ? "/platform/login"
-            : "/login";
-        window.location.replace(target);
+        // One sign-in page for every account type.
+        window.location.replace("/login");
       }
     }
   }

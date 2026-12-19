@@ -319,3 +319,10 @@ test("KOT sync keeps generated reward rows for settlement", () => {
   assert.equal(cart[1].tax_pct, 10);
   assert.equal(cart[1].sentToKot, true);
 });
+test("a Packet line and a Box line of one product are previewed separately", () => {
+  const rows = promotionRequestLines([{ product_id: 1, qty: 1, sales_unit_id: 21 }, { product_id: 1, qty: 2, sales_unit_id: 21 },
+    { product_id: 1, qty: 1, sales_unit_id: 19 }]);
+  assert.equal(rows.map((row) => [row.preview_key, row.sales_unit_id, row.qty]).join(" "), "1@19,19,1 1@21,21,3");
+  assert.equal(offerPreviewKey(1, undefined, undefined, 19), "1@19");
+  assert.equal(offerPreviewKey(1), "1");
+});

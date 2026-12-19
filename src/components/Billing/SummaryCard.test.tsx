@@ -251,3 +251,40 @@ describe("SummaryCard tax summary", () => {
     });
   });
 });
+
+describe("SummaryCard landed cost row (purchase)", () => {
+  const base = {
+    type: "purchase" as const, subTotal: 2000, taxableAmount: 2000, taxAmount: 0, itemsTotal: 2000,
+    discountAmount: 0, onDiscountChange: noop, adjustmentAmount: 0, onAdjustmentChange: noop,
+  };
+
+  it("adds a Landed cost row under Adjustment Entry and shows the freight in Grand Total", () => {
+    const onGrandTotalChange = vi.fn();
+    const onClick = vi.fn();
+    render(<SummaryCard {...base} onGrandTotalChange={onGrandTotalChange} landedCostAmount={200} onLandedCostClick={onClick} />);
+    const labels = screen.getAllByText(/Adjustment Entry|Landed cost \(freight\)|Grand Total/).map((e) => e.textContent?.trim());
+    expect(labels).toEqual(["Adjustment Entry", "Landed cost (freight)", "Grand Total"]);
+    expect(screen.getByText("2200.00")).toBeTruthy();          // 2000 + 200 freight, display only
+    expect(onGrandTotalChange).toHaveBeenCalledWith(2000);     // the page adds freight itself
+    screen.getByRole("button", { name: /Landed cost \(freight\)/ }).click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the charge panel mounted in one place and under the Landed cost row", () => {
+    const panel = <input aria-label="panel" />;
+    const view = render(<SummaryCard {...base} onGrandTotalChange={noop} landedCostPanel={panel} />);
+    const before = screen.getByLabelText("panel");
+    view.rerender(<SummaryCard {...base} onGrandTotalChange={noop} landedCostPanel={panel} onLandedCostClick={noop} />);
+    const after = screen.getByLabelText("panel");
+    expect(after).toBe(before);                               // not remounted when the row appears
+    const row = screen.getByRole("button", { name: /Landed cost \(freight\)/ }).closest("div.grid")!;
+    expect(row.nextElementSibling?.contains(after)).toBe(true);
+  });
+
+  it("shows no Landed cost row when the page does not opt in", () => {
+    render(<SummaryCard {...base} onGrandTotalChange={noop} />);
+    expect(screen.queryByText(/Landed cost/)).toBeNull();
+    expect(screen.getAllByText("2000.00").length).toBeGreaterThan(0);
+    expect(screen.queryByText("2200.00")).toBeNull();
+  });
+});

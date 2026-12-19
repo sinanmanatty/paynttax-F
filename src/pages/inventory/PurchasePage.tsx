@@ -412,9 +412,17 @@ export default function PurchasePage() {
   // (a posted purchase keeps its charges read-only).
   const [landedCharges, setLandedCharges] = useState<any[]>([]);
   const [landedAvailable, setLandedAvailable] = useState(false);
+  const [landedOpen, setLandedOpen] = useState(false);
   const [loadedStatus, setLoadedStatus] = useState<string | null>(null);
   const landedTotal = landedChargesTotal(landedCharges);
   const payableTotal = grandTotal + landedTotal;
+  // Totals-box "Landed cost" row: opens the charge editor, starting a first Freight charge when there is none.
+  const openLandedCost = () => {
+    setLandedOpen(true);
+    if (landedCharges.length === 0 && loadedStatus !== "posted") {
+      setLandedCharges([{ charge_type: "FREIGHT", basis: "QUANTITY", amount: "", description: "" }]);
+    }
+  };
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Purchase",
@@ -1037,15 +1045,6 @@ export default function PurchasePage() {
               onTaxComponentsChange={setTaxComponents}
             />
 
-            <LandedCostSection
-              charges={landedCharges}
-              onChange={setLandedCharges}
-              getItems={getValidItems}
-              taxMode={formState.tax_mode || "exclusive"}
-              locked={loadedStatus === "posted"}
-              onAvailabilityChange={setLandedAvailable}
-            />
-
             {poReference && (
               <PurchaseOrderVarianceNotice
                 variance={buildPurchaseOrderVariance(poReference, grandTotal, taxAmount)}
@@ -1089,6 +1088,20 @@ export default function PurchasePage() {
                   onGrandTotalChange={setGrandTotal}
                   roundingStep={editingPurchaseId ? 0 : roundingStep}
                   reverseCharge={reverseCharge}
+                  landedCostAmount={landedTotal}
+                  onLandedCostClick={landedAvailable || landedTotal > 0 ? openLandedCost : undefined}
+                  landedCostPanel={
+                    <LandedCostSection
+                      charges={landedCharges}
+                      onChange={setLandedCharges}
+                      getItems={getValidItems}
+                      taxMode={formState.tax_mode || "exclusive"}
+                      locked={loadedStatus === "posted"}
+                      onAvailabilityChange={setLandedAvailable}
+                      hidden={!landedOpen}
+                      compact
+                    />
+                  }
                 />
               </div>
             </div>

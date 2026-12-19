@@ -98,19 +98,25 @@ export const userLogin = async (
 // =====================================
 export type LoginTier = "administrator" | "superAdmin" | "admin";
 
+// What the server says the account is, and where to open. The page follows
+// `landing` (allowlisted in login.tsx); it never decides the account type itself.
+export type AccountType = "super_admin" | "super_user" | "company_admin" | "software_user";
+
 export const unifiedLogin = async (email: string, password: string, rememberMe = false) => {
   const response = await api.post("/auth/login", { email, password, remember_me: rememberMe });
   return response.data as {
     success: boolean;
     tier: LoginTier;
+    account_type?: AccountType;
+    landing?: string;
     token: string;
     account: any;
   };
 };
 
 // =====================================
-// PLATFORM LOGIN (Administrator / Super Admin) — /platform/login page.
-// The public company form still accepts these accounts too.
+// PLATFORM LOGIN (Administrator / Super Admin) — legacy endpoint.
+// No page uses it any more: /login signs every account type in through unifiedLogin.
 // =====================================
 /**
  * Server-side sign-out for an Administrator or Super Admin (AUTH-09): the
@@ -197,7 +203,38 @@ export const getSignupOptions = async () => {
 export const requestSignupCode = async (input: SignupCodeInput) => {
   // Phone/country/tax let the server refuse a repeat trial before any email is sent.
   const response = await api.post("/auth/signup/request-code", input);
-  return response.data as { success: boolean; message: string };
+  // resend_in: seconds until a new code may be requested (2026-12-10).
+  // "accepted" means the email provider queued the email, not that it was sent:
+  // follow delivery_id with getSignupDelivery for what really happened.
+  return response.data as {
+    success: boolean;
+    message: string;
+    code?: "accepted";
+    delivery_id?: string;
+    delivery_status?: SignupDeliveryStatus;
+    resend_in?: number;
+    expires_in?: number;
+  };
+};
+
+/**
+ * What happened to a sign-up email (2026-12-10).
+ * pending: queued at the provider. delayed: the recipient's server deferred it.
+ * delivered: the recipient's MAIL SERVER accepted it (not a promise of the inbox).
+ * failed: bounced, blocked, rejected or errored. untracked: development log sender.
+ * poll_after: seconds until asking again; null = stop. retry_after: seconds until a
+ * new code may be requested (set when failed).
+ */
+export type SignupDeliveryStatus = "pending" | "delayed" | "delivered" | "failed" | "untracked";
+
+export const getSignupDelivery = async (deliveryId: string) => {
+  const response = await api.get(`/auth/signup/delivery/${encodeURIComponent(deliveryId)}`);
+  return response.data as {
+    status: SignupDeliveryStatus;
+    final: boolean;
+    poll_after: number | null;
+    retry_after: number;
+  };
 };
 
 export const completeSignup = async (input: SignupInput) => {

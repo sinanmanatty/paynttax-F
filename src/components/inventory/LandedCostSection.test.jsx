@@ -79,3 +79,21 @@ describe("LandedCostSection", () => {
     expect(screen.queryByRole("button", { name: /Remove charge/ })).toBeNull();
   });
 });
+
+describe("LandedCostSection hidden until opened", () => {
+  it("stays mounted and reports availability but renders nothing while hidden with no charges", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(feature(true));
+    const onAvail = vi.fn();
+    const { container } = render(<LandedCostSection charges={[]} onChange={() => {}} getItems={() => items} hidden
+      onAvailabilityChange={onAvail} />);
+    await waitFor(() => expect(onAvail).toHaveBeenCalledWith(true));
+    expect(container.textContent).toBe("");
+  });
+
+  it("still shows charges that already exist even when hidden is set", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(feature(true));
+    render(<LandedCostSection charges={[{ charge_type: "FREIGHT", basis: "QUANTITY", amount: "200", description: "" }]}
+      onChange={() => {}} getItems={() => items} hidden />);
+    expect(await screen.findByText("Landed cost (same supplier bill)")).toBeTruthy();
+  });
+});

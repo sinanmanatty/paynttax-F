@@ -116,6 +116,43 @@ const en = {
     "Email or Username": "Email or Username",
     Password: "Password",
     "Forgot?": "Forgot?",
+    "Forgot password?": "Forgot password?",
+    "Sign In": "Sign In",
+    "Account Not Available": "Account Not Available",
+    "We sent a 6-digit code to your email. It is valid for 10 minutes.":
+      "We sent a 6-digit code to your email. It is valid for 10 minutes.",
+    "A code was sent a moment ago. You can request a new one shortly.":
+      "A code was sent a moment ago. You can request a new one shortly.",
+    "We could not send the email right now. Please try again in a minute.":
+      "We could not send the email right now. Please try again in a minute.",
+    "Too many requests. Please wait a few minutes and try again.":
+      "Too many requests. Please wait a few minutes and try again.",
+    "The code is incorrect.":
+      "The code is incorrect.",
+    "Attempts left: {{count}}":
+      "Attempts left: {{count}}",
+    "This code has expired or is no longer valid. Request a new code.":
+      "This code has expired or is no longer valid. Request a new code.",
+    "Too many wrong codes. This code no longer works. Request a new code.":
+      "Too many wrong codes. This code no longer works. Request a new code.",
+    "Try again in {{time}}.":
+      "Try again in {{time}}.",
+    "Send again in {{time}}":
+      "Send again in {{time}}",
+    "Resend code in {{time}}":
+      "Resend code in {{time}}",
+    "Sending your code... waiting for confirmation from the email service.":
+      "Sending your code... waiting for confirmation from the email service.",
+    "No confirmation from the email service yet. If the code does not arrive, request a new one.":
+      "No confirmation from the email service yet. If the code does not arrive, request a new one.",
+    "Delivery is delayed. The code may take a few minutes to arrive.":
+      "Delivery is delayed. The code may take a few minutes to arrive.",
+    "Your email provider accepted the message. It usually arrives within a minute. If you do not see it, check your spam or promotions folder.":
+      "Your email provider accepted the message. It usually arrives within a minute. If you do not see it, check your spam or promotions folder.",
+    "We could not deliver the code to this email. Check the address and request a new code.":
+      "We could not deliver the code to this email. Check the address and request a new code.",
+    "Check your email for the 6-digit code. It is valid for 10 minutes.":
+      "Check your email for the 6-digit code. It is valid for 10 minutes.",
     "Keep me logged in for 30 days": "Keep me logged in for 30 days",
     "Signing in...": "Signing in...",
     "Login to Dashboard": "Login to Dashboard",

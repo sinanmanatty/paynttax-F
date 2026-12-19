@@ -68,6 +68,13 @@ const STATUS_VIEWS = { PENDING: "PENDING", DECIDED: "APPROVED,REJECTED,CONSUMED"
 const FORBIDDEN_TEXT = "You do not have permission to review price approvals. Ask a company admin to assign "
   + "PRICE_OVERRIDE_APPROVE.";
 
+// The server sends UTC without a zone marker.
+const localTime = (value) => {
+  const text = String(value);
+  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text}Z`);
+  return Number.isNaN(date.getTime()) ? text : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+};
+
 export function Approvals() {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
@@ -120,10 +127,11 @@ export function Approvals() {
         <p className="font-medium">{row.product_name || `Product #${row.product_id}`}
           {row.unit_name && <span> · {row.unit_name}</span>}
           {row.batch_no && <span> · Batch {row.batch_no}</span>}</p>
-        <p>Requested {row.requested_price} (minimum {row.min_price}) · Customer: {row.customer_name
+        <p>Requested {Number(row.requested_price)} (minimum {Number(row.min_price)}), without tax
+          {row.approved_qty != null && <span> · Quantity {Number(row.approved_qty)}</span>} · Customer: {row.customer_name
           || (row.customer_id ? `#${row.customer_id}` : "none")} · {documentLabel(row.document_ref)}</p>
         <p className="text-slate-600">Reason: {row.reason} · requested by {row.requested_by_name || row.requested_by_role}
-          {row.created_at && <span> on {String(row.created_at).replace("T", " ").slice(0, 16)}</span>}</p>
+          {row.created_at && <span> on {localTime(row.created_at)}</span>}</p>
         {row.status === "PENDING" ? <div className="flex flex-wrap items-center gap-2">
           <input className={input} aria-label={`Decision reason for request ${row.id}`} placeholder="Reason (optional)"
             value={reasons[row.id] || ""} onChange={(e) => setReasons({ ...reasons, [row.id]: e.target.value })} />
@@ -131,6 +139,7 @@ export function Approvals() {
           <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={busy}
             onClick={() => decide(row, false)}>Reject</button>
         </div> : <p className="text-slate-600">{row.status}
+          {row.expired && <span className="text-red-600"> (expired: valid on the day it was approved only)</span>}
           {row.decided_by_name && <span> by {row.decided_by_name}</span>}
           {row.decision_reason && <span> · {row.decision_reason}</span>}
           {row.status === "CONSUMED" && row.consumed_document_id

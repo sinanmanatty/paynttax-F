@@ -88,6 +88,7 @@ export function posPaymentApprovalItems(cart) {
     rate: Number(item.price || item.rate || 0),
     qty: Number(item.qty || 0),
     discount_pct: Number(item.discount_pct || 0),
+    tax_pct: Number(item.tax_pct || 0),
     package_content_qty: item.package_content_qty,
     min_check: !item.isFeeLine && !item.bundle_id,
   }));
@@ -100,7 +101,7 @@ export function restaurantApprovalItems(cart) {
   const billed = lines.some((l) => l.kot_item_id != null) ? lines.filter((l) => l.kot_item_id != null) : lines;
   return billed.map((l) => ({
     product_id: l.product_id, sales_unit_id: l.sales_unit_id, batch_id: null,
-    rate: l.rate, qty: l.qty, discount_pct: l.discount_pct ?? 0,
+    rate: l.rate, qty: l.qty, discount_pct: l.discount_pct ?? 0, tax_pct: l.tax_pct ?? 0,
     package_content_qty: l.package_content_qty,
     min_check: !l.isComboParent && !l.isComboComponent && Boolean(l.product_id),
   }));
@@ -123,6 +124,7 @@ export function buildMinimumCheckLines(items, headerDiscount = 0) {
     const qty = Number(item.qty);
     const hasQty = Number.isFinite(qty) && qty > 0;
     const pct = Number(item.discount_pct) || 0;
+    const taxPct = Number(item.tax_pct) || 0;   // the server compares without tax
     lines.push({
       product_id: Number(item.product_id),
       unit_id: Number(item.sales_unit_id) > 0 ? Number(item.sales_unit_id) : null,
@@ -131,9 +133,10 @@ export function buildMinimumCheckLines(items, headerDiscount = 0) {
       content: Number(item.package_content_qty) > 0 ? String(item.package_content_qty) : null,
       ...(hasQty ? { qty: String(qty) } : {}),
       ...(pct > 0 ? { discount_pct: String(pct) } : {}),
+      ...(taxPct > 0 ? { tax_pct: String(taxPct) } : {}),
       ...(hasQty && shares[i] > 0n ? { header_discount_amt: units4ToString(shares[i]) } : {}),
     });
-    sources.push({ qty: hasQty ? qty : null, discount_pct: pct,
+    sources.push({ qty: hasQty ? qty : null, discount_pct: pct, ...(taxPct > 0 ? { tax_pct: taxPct } : {}),
                    header_discount_amt: hasQty && shares[i] > 0n ? units4ToString(shares[i]) : null });
   });
   return { lines, sources };

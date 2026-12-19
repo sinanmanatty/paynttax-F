@@ -21,6 +21,7 @@ import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { buildSavedDocumentPrintSnapshotWithParty, formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
@@ -213,6 +214,7 @@ export default function ProformaInvoicePage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  const listPriceResolver = usePriceListResolver(formState.customer_id, proformaDate);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -631,6 +633,8 @@ export default function ProformaInvoicePage() {
               type={type}
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={listPriceResolver}
+              priceCustomerId={formState.customer_id}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle

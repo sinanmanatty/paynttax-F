@@ -979,7 +979,7 @@ export default function POSPaymentPage({
               <PriceApprovalPanel
                 // Every line Save sends (same order, same rate/qty/discount), so the invoice discount is spread
                 // exactly as posting does; bundle and fee lines take their share but are not checked (audit F2).
-                getItems={() => posPaymentApprovalItems(cart)}
+                getItems={() => posPaymentApprovalItems(pricingCart ?? cart)}
                 getHeaderDiscount={() => Number(discount.amount || 0)}
                 customerId={customer?.id && Number(customer.id) > 0 ? Number(customer.id) : null}
                 getDocumentKey={() => checkoutStore.reserveKey()}
