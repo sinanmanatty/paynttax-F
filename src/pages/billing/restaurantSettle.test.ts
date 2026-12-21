@@ -219,6 +219,11 @@ describe("payload builders", () => {
     }]);
   });
 
+  it("legacy items never send an empty-string package_content_qty", () => {
+    const line: any = { product_id: 1, product_name: "Tea", qty: 1, unit: "Base unit", rate: 10, kot_item_id: 4, sales_unit_id: 1, package_content_qty: "", discount_pct: 0, tax_pct: 5 };
+    expect(buildLegacyInvoiceItems([line])[0].package_content_qty).toBeUndefined();
+  });
+
   it("legacy kot items: only sent lines, billed in full", () => {
     expect(buildLegacyKotItems([{ kot_item_id: 4, qty: 2 }, { kot_item_id: null, qty: 1 }, { qty: 3 }] as any))
       .toEqual([{ id: 4, billed_qty: 2 }]);

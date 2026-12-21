@@ -171,7 +171,7 @@ export function buildLegacyInvoiceItems(cart: CartLine[]): InvoiceItemCreate[] {
     rate: l.rate,
     kot_item_id: l.kot_item_id,
     sales_unit_id: l.sales_unit_id,
-    package_content_qty: l.package_content_qty,
+    package_content_qty: l.package_content_qty || undefined,
     discount_pct: l.discount_pct,
     tax_pct: l.tax_pct,
   }));

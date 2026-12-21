@@ -38,6 +38,12 @@ describe("buildKotItems", () => {
     ] as any);
     expect(out).toHaveLength(1);
   });
+  it("never sends an empty-string package_content_qty (backend rejects it as an invalid decimal)", () => {
+    const [item] = buildKotItems([line({ sales_unit_id: 1, package_content_qty: "" })] as any);
+    expect(item.package_content_qty).toBeUndefined();
+    const [kept] = buildKotItems([line({ sales_unit_id: 2, package_content_qty: "12" })] as any);
+    expect(kept.package_content_qty).toBe("12");
+  });
   it("keeps only the kitchen payload fields", () => {
     const [item] = buildKotItems([line({ kitchen_id: 3, sentToKot: true, line_key: "zzz" })] as any);
     expect(item).toEqual({

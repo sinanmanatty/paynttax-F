@@ -25,7 +25,7 @@ export function buildKotItems(lines: CartLine[]) {
       unit: l.unit,
       rate: l.rate,
       sales_unit_id: l.sales_unit_id,
-      package_content_qty: l.package_content_qty,
+      package_content_qty: l.package_content_qty || undefined,
       batch_allocations: l.batch_allocations,
       tax_pct: l.tax_pct,
       discount_pct: l.discount_pct,
