@@ -335,3 +335,76 @@ describe("Kitchen mode setting", () => {
     expect(screen.queryByText(/Open KDS/)).toBeNull();
   });
 });
+
+describe("Default packaging and delivery fee settings", () => {
+  const openPos = () => fireEvent.click(screen.getByRole("button", { name: /^POS/ }));
+  const pkgInput = () => screen.getByRole("spinbutton", { name: /default packaging fee/i }) as HTMLInputElement;
+  const delInput = () => screen.getByRole("spinbutton", { name: /default delivery fee/i }) as HTMLInputElement;
+  const saveButtons = () => screen.getAllByRole("button", { name: /^Save$/ }) as HTMLButtonElement[];
+
+  it("loads the stored fees and saves edits only when Save is clicked", async () => {
+    mockedGet.mockResolvedValue({ data: { data: { packaging_fee: 10, delivery_fee: 30 } } } as any);
+    mockedUpdate
+      .mockResolvedValueOnce({ data: { data: { packaging_fee: 20 } } } as any)
+      .mockResolvedValueOnce({ data: { data: { delivery_fee: 0 } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(pkgInput().value).toBe("10"));
+    expect(delInput().value).toBe("30");
+
+    fireEvent.change(pkgInput(), { target: { value: "20" } });
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    fireEvent.click(saveButtons()[0]);
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ packaging_fee: 20 }));
+    await waitFor(() => expect(pkgInput().value).toBe("20"));
+
+    fireEvent.change(delInput(), { target: { value: "0" } });
+    fireEvent.click(saveButtons()[1]);
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ delivery_fee: 0 }));
+    await waitFor(() => expect(delInput().value).toBe("0"));
+  });
+
+  it("rejects negative values without calling the API", async () => {
+    mockedGet.mockResolvedValue({ data: { data: { packaging_fee: 15, delivery_fee: 40 } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(pkgInput().value).toBe("15"));
+    fireEvent.change(pkgInput(), { target: { value: "-5" } });
+    expect(saveButtons()[0].disabled).toBe(true);
+    expect(screen.getByText(/Enter 0 or a higher number/i)).toBeDefined();
+    fireEvent.click(saveButtons()[0]);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it("is read-only for non-admin users", async () => {
+    setAuth({ role: "user" });
+    mockedGet.mockResolvedValue({ data: { data: { packaging_fee: 15, delivery_fee: 40 } } } as any);
+    renderPage();
+    openPos();
+    await waitFor(() => expect(pkgInput().value).toBe("15"));
+    expect(pkgInput().disabled).toBe(true);
+    expect(delInput().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull();
+  });
+
+  it("shows server error (e.g. charges V2 409) and restores the previous value", async () => {
+    mockedGet.mockResolvedValue({ data: { data: { packaging_fee: 15, delivery_fee: 40 } } } as any);
+    mockedUpdate.mockRejectedValue({
+      response: { data: { detail: "Packaging/Delivery fees are managed under Additional Charges while charges V2 is enabled" } },
+    });
+    renderPage();
+    openPos();
+    await waitFor(() => expect(pkgInput().value).toBe("15"));
+    fireEvent.change(pkgInput(), { target: { value: "25" } });
+    fireEvent.click(saveButtons()[0]);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Additional Charges"));
+    await waitFor(() => expect(pkgInput().value).toBe("15"));
+  });
+
+  it("is hidden for non-restaurant companies", () => {
+    setAuth({ businessCategory: "RETAIL" });
+    renderPage();
+    expect(screen.queryByRole("spinbutton", { name: /default packaging fee/i })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: /default delivery fee/i })).toBeNull();
+  });
+});

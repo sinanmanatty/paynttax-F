@@ -91,6 +91,16 @@ export type DateSetting = SettingBase & {
   adminOnlyEdit: boolean;
 };
 
+// Non-negative numeric amount (e.g. default POS fee); kept as string while editing and saved explicitly.
+export type NumberSetting = SettingBase & {
+  kind: "number";
+  adapter: SelectAdapter;
+  min?: number;
+  step?: string;
+  placeholder?: string;
+  adminOnlyEdit: boolean;
+};
+
 export type LinkSetting = SettingBase & {
   kind: "link";
   to: string;
@@ -104,7 +114,7 @@ export type InfoSetting = SettingBase & {
   value: () => string;
 };
 
-export type SettingEntry = ToggleSetting | SelectSetting | DateSetting | LinkSetting | InfoSetting;
+export type SettingEntry = ToggleSetting | SelectSetting | DateSetting | NumberSetting | LinkSetting | InfoSetting;
 
 export type SettingsContext = {
   role: string | null;
@@ -134,6 +144,33 @@ const kitchenModeAdapter: SelectAdapter = {
   save: async (value) => {
     const res = await updatePosSettings({ kitchen_mode: toKitchenMode(value) });
     return toKitchenMode(res.data?.data?.kitchen_mode ?? value);
+  },
+};
+
+// Existing persistence: GET/PUT /pos-settings (pos_settings.packaging_fee / delivery_fee).
+// Consumers: RestaurantCafePOS (auto-adds Packaging on Takeaway/Delivery; prefills Delivery Fee).
+// Legacy fees carry no tax and post to SALE; backend returns 409 while charges V2 is enabled.
+const packagingFeeAdapter: SelectAdapter = {
+  load: async () => {
+    const res = await getPosSettings();
+    return String(res.data?.data?.packaging_fee ?? 0);
+  },
+  save: async (value) => {
+    const amount = Number(value);
+    const res = await updatePosSettings({ packaging_fee: amount });
+    return String(res.data?.data?.packaging_fee ?? amount);
+  },
+};
+
+const deliveryFeeAdapter: SelectAdapter = {
+  load: async () => {
+    const res = await getPosSettings();
+    return String(res.data?.data?.delivery_fee ?? 0);
+  },
+  save: async (value) => {
+    const amount = Number(value);
+    const res = await updatePosSettings({ delivery_fee: amount });
+    return String(res.data?.data?.delivery_fee ?? amount);
   },
 };
 
@@ -442,6 +479,42 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     linkLabel: "Configure",
   },
   {
+    id: "packaging-fee",
+    kind: "number",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Default packaging fee",
+    description:
+      "Added automatically on Takeaway and Delivery orders. Set 0 for no packaging fee. Carries no tax in legacy mode (managed under Additional Charges when charges V2 is enabled).",
+    scope: "admin-policy",
+    keywords: ["packaging", "fee", "charge", "takeaway", "delivery", "parcel", "container"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: packagingFeeAdapter,
+    min: 0,
+    step: "any",
+    placeholder: "0",
+    adminOnlyEdit: true,
+  },
+  {
+    id: "delivery-fee",
+    kind: "number",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Default delivery fee",
+    description:
+      "Pre-filled in the Delivery order modal; cashiers can edit it per order or set 0 to waive. Carries no tax in legacy mode (managed under Additional Charges when charges V2 is enabled).",
+    scope: "admin-policy",
+    keywords: ["delivery", "fee", "charge", "rider", "shipping"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: deliveryFeeAdapter,
+    min: 0,
+    step: "any",
+    placeholder: "0",
+    adminOnlyEdit: true,
+  },
+  {
     id: "kitchen-mode",
     kind: "select",
     category: "pos",
@@ -527,7 +600,7 @@ export function matchesQuery(entry: SettingEntry, query: string): boolean {
   return tokens.every((t) => haystack.includes(t));
 }
 
-export function canEditToggle(entry: ToggleSetting | SelectSetting | DateSetting, ctx: SettingsContext): boolean {
+export function canEditToggle(entry: ToggleSetting | SelectSetting | DateSetting | NumberSetting, ctx: SettingsContext): boolean {
   return !entry.adminOnlyEdit || (ctx.role ?? "").toLowerCase() === "admin";
 }
 

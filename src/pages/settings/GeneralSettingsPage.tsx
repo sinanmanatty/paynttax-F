@@ -17,11 +17,12 @@ import {
   type SettingEntry,
   type SelectSetting,
   type DateSetting,
+  type NumberSetting,
   type SettingsContext,
   type ToggleSetting,
 } from "./generalSettingsRegistry";
 
-type ControlSetting = ToggleSetting | SelectSetting | DateSetting;
+type ControlSetting = ToggleSetting | SelectSetting | DateSetting | NumberSetting;
 
 type ToggleState = {
   status: "loading" | "ready" | "error";
@@ -55,6 +56,7 @@ export default function GeneralSettingsPage() {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<SettingCategoryId | null>(null);
   const [toggles, setToggles] = useState<Record<string, ToggleState>>({});
+  const [numberDrafts, setNumberDrafts] = useState<Record<string, string>>({});
 
   const searching = query.trim().length > 0;
   const categories = useMemo(() => visibleCategories(ctx, query), [ctx, query]);
@@ -69,17 +71,26 @@ export default function GeneralSettingsPage() {
 
   // Load every visible toggle once from its existing backend endpoint.
   const toggleEntries = useMemo(
-    () => visibleEntries(ctx).filter((e): e is ControlSetting => e.kind === "toggle" || e.kind === "select" || e.kind === "date"),
+    () =>
+      visibleEntries(ctx).filter(
+        (e): e is ControlSetting =>
+          e.kind === "toggle" || e.kind === "select" || e.kind === "date" || e.kind === "number",
+      ),
     [ctx],
   );
   useEffect(() => {
     let cancelled = false;
     toggleEntries.forEach((entry) => {
-      const blank = entry.kind === "select" || entry.kind === "date" ? "" : false;
+      const blank = entry.kind === "select" || entry.kind === "date" || entry.kind === "number" ? "" : false;
       setToggles((prev) => ({ ...prev, [entry.id]: { status: "loading", value: blank, saving: false, error: "" } }));
       (entry.adapter.load() as Promise<boolean | string>)
         .then((value) => {
-          if (!cancelled) setToggles((p) => ({ ...p, [entry.id]: { status: "ready", value, saving: false, error: "" } }));
+          if (!cancelled) {
+            setToggles((p) => ({ ...p, [entry.id]: { status: "ready", value, saving: false, error: "" } }));
+            if (entry.kind === "number") {
+              setNumberDrafts((d) => ({ ...d, [entry.id]: String(value) }));
+            }
+          }
         })
         .catch((e) => {
           if (!cancelled)
@@ -100,10 +111,16 @@ export default function GeneralSettingsPage() {
     const previous = before.value;
     setToggles((p) => ({ ...p, [entry.id]: { ...before, value: next, saving: true, error: "" } }));
     try {
-      // Select adapters return the value the server stored; show that, not the optimistic one.
+      // Select/date/number adapters return the value the server stored; show that, not the optimistic one.
       const saved = await (entry.adapter.save as (v: boolean | string) => Promise<unknown>)(next);
-      const stored = (entry.kind === "select" || entry.kind === "date") && typeof saved === "string" ? saved : next;
+      const stored =
+        (entry.kind === "select" || entry.kind === "date" || entry.kind === "number") && typeof saved === "string"
+          ? saved
+          : next;
       setToggles((p) => ({ ...p, [entry.id]: { status: "ready", value: stored, saving: false, error: "" } }));
+      if (entry.kind === "number") {
+        setNumberDrafts((d) => ({ ...d, [entry.id]: String(stored) }));
+      }
     } catch (e) {
       // Failed save: show the error and put back the last saved value.
       setToggles((p) => ({
@@ -115,6 +132,9 @@ export default function GeneralSettingsPage() {
           error: errorText(e, "Could not save this setting. Your change was not applied."),
         },
       }));
+      if (entry.kind === "number") {
+        setNumberDrafts((d) => ({ ...d, [entry.id]: String(previous) }));
+      }
     }
   };
 
@@ -138,6 +158,46 @@ export default function GeneralSettingsPage() {
     }
     const state = toggles[entry.id];
     const editable = canEditToggle(entry, ctx);
+    if (entry.kind === "number") {
+      const disabled = !state || state.status !== "ready" || state.saving || !editable;
+      const savedStr = String(state?.value ?? "");
+      const draft = numberDrafts[entry.id] ?? savedStr;
+      const min = entry.min ?? 0;
+      const parsed = draft.trim() === "" ? Number.NaN : Number(draft);
+      const valid = Number.isFinite(parsed) && parsed >= min;
+      const dirty = valid && parsed !== Number(savedStr);
+      return (
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="decimal"
+              aria-label={entry.label}
+              min={min}
+              step={entry.step ?? "any"}
+              placeholder={entry.placeholder}
+              value={draft}
+              disabled={disabled}
+              onChange={(e) => setNumberDrafts((d) => ({ ...d, [entry.id]: e.target.value }))}
+              className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1 text-right text-xs focus:border-[#0146AD] focus:outline-none focus:ring-1 focus:ring-[#0146AD] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+            />
+            {editable && (
+              <button
+                type="button"
+                disabled={disabled || !dirty}
+                onClick={() => changeToggle(entry, String(parsed))}
+                className="rounded-md border border-[#0146AD] bg-[#0146AD] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#003b91] disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
+              >
+                {state?.saving ? "Saving..." : "Save"}
+              </button>
+            )}
+          </div>
+          {!disabled && draft.trim() !== "" && !valid && (
+            <p className="text-[11px] text-red-600">Enter {min} or a higher number.</p>
+          )}
+        </div>
+      );
+    }
     if (entry.kind === "date") {
       const disabled = !state || state.status !== "ready" || state.saving || !editable;
       const current = String(state?.value ?? "");
