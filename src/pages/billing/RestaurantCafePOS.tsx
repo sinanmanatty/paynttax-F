@@ -998,7 +998,7 @@ export default function RestaurantCafePOS() {
   // customer (matches NewOrderModal's own customerId/customerName pair)
   // when the phone typed matched an existing one.
   const handleConfirmOrderMode = useCallback(
-    (payload: OrderModePayload) => {
+    (payload: OrderModePayload, extras?: { deliveryFee: number }) => {
       const matchedCustomer =
         payload.customerPhone
           ? customers.find((c) => c.phone && c.phone === payload.customerPhone)
@@ -1033,7 +1033,11 @@ export default function RestaurantCafePOS() {
           "Packaging Charge",
           modeModalKind === "TAKEAWAY" || modeModalKind === "DELIVERY" ? posFeeRates.packaging_fee : null,
         );
-        setFeeLine("delivery", "Delivery Charge", modeModalKind === "DELIVERY" ? posFeeRates.delivery_fee : null);
+        setFeeLine(
+          "delivery",
+          "Delivery Charge",
+          modeModalKind === "DELIVERY" ? (extras?.deliveryFee ?? posFeeRates.delivery_fee) : null,
+        );
       }
 
       modeConfirmed.current = true;
@@ -1664,6 +1668,9 @@ export default function RestaurantCafePOS() {
         activeKots={todayKots}
         drivers={employees}
         initial={orderModeInitial}
+        deliveryFeeDefault={
+          chargesV2 ? null : (cart.find((l) => l.line_key === "fee::delivery")?.rate ?? posFeeRates.delivery_fee)
+        }
         onConfirm={handleConfirmOrderMode}
         onClose={handleCancelOrderMode}
         // (2026-09-04: no longer passing onSwitchMode -- OrderModeModal's

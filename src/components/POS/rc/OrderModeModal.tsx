@@ -94,7 +94,11 @@ type Props = {
   // (2026-09-04). Unused by the other 3 modes.
   drivers: DriverOption[];
   initial: OrderModePayload;
-  onConfirm: (payload: OrderModePayload) => void;
+  // Delivery mode only: pre-fill for the editable Delivery Fee field (from POS Settings,
+  // or the fee already on the cart). 0 means no fee. Leave undefined/null to hide the
+  // field (charges V2 manages fees as Additional Charges instead).
+  deliveryFeeDefault?: number | null;
+  onConfirm: (payload: OrderModePayload, extras?: { deliveryFee: number }) => void;
   onClose: () => void;
   // Fired the moment a Takeaway token is actually drawn from the server
   // counter (not on Confirm) -- lets the caller persist it into orderMeta
@@ -234,8 +238,10 @@ function AggregatorPlatformCombobox({
   );
 }
 
-export default function OrderModeModal({ open, mode, tables, customers, orderTypes, tablesStatus = "ready", onRetryTables, activeKots, drivers, initial, onConfirm, onClose, onTokenNumberChange }: Props) {
+export default function OrderModeModal({ open, mode, tables, customers, orderTypes, tablesStatus = "ready", onRetryTables, activeKots, drivers, initial, deliveryFeeDefault, onConfirm, onClose, onTokenNumberChange }: Props) {
   const [form, setForm] = useState<OrderModePayload>(initial);
+  const [deliveryFee, setDeliveryFee] = useState("0");
+  const showDeliveryFee = mode === "DELIVERY" && deliveryFeeDefault != null;
   const [tokenLoading, setTokenLoading] = useState(false);
 
   // Aggregator Platform combobox suggestions -- Order Type rows whose
@@ -311,6 +317,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
   useEffect(() => {
     if (!open) return;
     setForm(initial);
+    setDeliveryFee(String(deliveryFeeDefault ?? 0));
     if (mode === "TAKEAWAY" && !initial.tokenNumber && !takeawayDrawInFlightRef.current) {
       const draw = assignTakeawayToken().finally(() => {
         if (takeawayDrawInFlightRef.current === draw) takeawayDrawInFlightRef.current = null;
@@ -350,8 +357,12 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
 
   if (!open || !mode) return null;
 
+  const deliveryFeeValue = Number(deliveryFee.trim() === "" ? 0 : deliveryFee);
+  const deliveryFeeValid = !showDeliveryFee || (Number.isFinite(deliveryFeeValue) && deliveryFeeValue >= 0);
+
   const canConfirm =
     !tokenLoading &&
+    deliveryFeeValid &&
     (mode === "DINE_IN"
       ? form.tableId != null
       : mode === "DELIVERY"
@@ -362,7 +373,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
 
   const handleConfirm = () => {
     if (!canConfirm) return;
-    onConfirm(form);
+    onConfirm(form, showDeliveryFee ? { deliveryFee: deliveryFeeValue } : undefined);
   };
 
   return (
@@ -527,6 +538,21 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                   ))}
                 </Select>
               </div>
+              {showDeliveryFee && (
+                <div>
+                  <label className={labelCls}>Delivery Fee</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    value={deliveryFee}
+                    onChange={(e) => setDeliveryFee(e.target.value)}
+                    placeholder="0 = no delivery fee"
+                    className={fieldCls}
+                  />
+                  {!deliveryFeeValid && <p className="mt-1 text-[11px] text-red-600">Enter 0 or a positive amount.</p>}
+                </div>
+              )}
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input
                   type="checkbox"
