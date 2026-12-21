@@ -169,6 +169,11 @@ const kotSubmenuItems = [
         permission: "KOT_MASTERS",
       },
       {
+        name: "Charge Types",
+        path: "/kot-masters/charges",
+        permission: "KOT_MASTERS",
+      },
+      {
         name: "Kitchen Master",
         path: "/kot-masters/kitchens",
         permission: "KOT_MASTERS",

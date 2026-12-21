@@ -16,6 +16,7 @@ import SectionPage from "../../pages/billing/kot-masters/SectionPage";
 import TablePage from "../../pages/billing/kot-masters/TablePage";
 import KitchenPage from "../../pages/billing/kot-masters/KitchenPage";
 import OrderTypePage from "../../pages/billing/kot-masters/OrderTypePage";
+import ChargeTypesPage from "../../pages/billing/kot-masters/ChargeTypesPage";
 import PreparationMessagePage from "../../pages/billing/kot-masters/PreparationMessagePage";
 import RestaurantMenuConfigPage from "../../pages/billing/kot-masters/RestaurantMenuConfigPage";
 import BranchItemsPage from "../../pages/billing/kot-masters/BranchItemsPage";
@@ -242,6 +243,15 @@ export const billingRoutes = (
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <OrderTypePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/kot-masters/charges"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
+            <ChargeTypesPage />
           </ProtectedRoute>
         }
       />

@@ -73,7 +73,9 @@ export default function ChargeTypesPage() {
       );
       setLedgers(
         rows(lg)
-          .filter((x) => INCOME_GROUPS.has(String(x?.account_group ?? "").trim().toUpperCase()))
+          // Backend only accepts tenant-owned income ledgers; shared system ledgers (admin_id null: SALE,
+          // SERVICE REVENUE, ...) are rejected with 422, so they are not offered.
+          .filter((x) => x?.admin_id != null && INCOME_GROUPS.has(String(x?.account_group ?? "").trim().toUpperCase()))
           .map((x) => ({ id: Number(x.id), label: String(x.ledger_name ?? `Ledger ${x.id}`) })),
       );
     } catch (e) {
@@ -289,13 +291,18 @@ export default function ChargeTypesPage() {
                     value={form.revenue_ledger_id}
                     onChange={(e) => setForm({ ...form, revenue_ledger_id: e.target.value })}
                   >
-                    <option value="">Select ledger</option>
+                    <option value="">{ledgers.length ? "Select ledger" : "No income ledger yet"}</option>
                     {ledgers.map((l) => (
                       <option key={l.id} value={String(l.id)}>
                         {l.label}
                       </option>
                     ))}
                   </select>
+                  {ledgers.length === 0 && (
+                    <span className="mt-1 block text-xs text-amber-700">
+                      Create an income ledger (for example "Packaging Income") in Ledger Master first.
+                    </span>
+                  )}
                 </label>
                 <fieldset>
                   <legend>Suggested on modes</legend>
