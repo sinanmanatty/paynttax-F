@@ -152,6 +152,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Ledger",
         "Account Groups",
         "Bank",
+        "Payment Modes",
         "Tax & Tax Models",
         "Units & Categories",
         "Barcode Series",

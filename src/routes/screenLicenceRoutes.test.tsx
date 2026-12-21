@@ -59,7 +59,7 @@ describe("kitchen display and waiter screen are per-company licences", () => {
   });
 
   it("the real routes carry the licence permissions", () => {
-    const src = readFileSync(resolve(__dirname, "AppRoutes.tsx"), "utf8");
+    const src = readFileSync(resolve(__dirname, "modules/laundryKitchenRoutes.tsx"), "utf8");
     expect(src).toMatch(/path="\/kds"[\s\S]*?permission="KDS_SCREEN"/);
     expect(src).toMatch(/path="\/waiter"[\s\S]*?permission="WAITER_SCREEN"/);
     expect(src).toMatch(/path="\/waiter\/order"[\s\S]*?permission="WAITER_SCREEN"/);

@@ -52,8 +52,8 @@ describe("Bank Reconciliation is admin-only on the frontend", () => {
     expect(has("user")).toBe(false);
   });
 
-  it("AppRoutes keeps the real route admin-only", () => {
-    const src = readFileSync(resolve(__dirname, "AppRoutes.tsx"), "utf8");
+  it("the accounting routes keep the real route admin-only", () => {
+    const src = readFileSync(resolve(__dirname, "modules/accountingRoutes.tsx"), "utf8");
     const m = src.match(/path="\/accounting\/bank-reconciliation"[\s\S]*?<ProtectedRoute([^>]*)>/);
     expect(m?.[1]).toContain('allowedRoles={["admin"]}');
     expect(m?.[1]).not.toContain('"user"');

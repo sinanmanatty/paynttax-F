@@ -194,8 +194,8 @@ describe("Dashboard Shortcuts for laundry shops", () => {
   it("starts with laundry shortcuts instead of POS / Purchase / Sales", () => {
     renderPage();
     expect(screen.getByText("Active Dashboard Shortcuts (6)")).toBeDefined();
-    expect(screen.getAllByText("Ready & Handover").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Laundry Billing").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Laundry Orders").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Pending Payments").length).toBeGreaterThan(0);
     expect(screen.queryByText("POS")).toBeNull();
     expect(screen.queryByText("Purchase Return")).toBeNull();
     expect(screen.queryByText("Sales Return")).toBeNull();
@@ -228,7 +228,7 @@ describe("Dashboard Shortcuts for laundry shops", () => {
   it("keeps a list the laundry shop saved itself", () => {
     localStorage.setItem(
       "paynttax_dashboard_shortcuts_42_admin_1",
-      JSON.stringify([{ id: "receipt" }, { id: "laundry-billing" }]),
+      JSON.stringify([{ id: "receipt" }, { id: "laundry-orders" }]),
     );
     renderPage();
     expect(screen.getByText("Active Dashboard Shortcuts (2)")).toBeDefined();

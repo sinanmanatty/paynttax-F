@@ -157,6 +157,56 @@ export const inventorySubmenuItems: SidebarItem[] = [
   },
 ];
 
+const kotSubmenuItems = [
+  {
+    name: "KOT Masters",
+    path: "#",
+    permission: "KOT_MASTERS",
+    children: [
+      {
+        name: "Order Type",
+        path: "/kot-masters/order-type",
+        permission: "KOT_MASTERS",
+      },
+      {
+        name: "Kitchen Master",
+        path: "/kot-masters/kitchens",
+        permission: "KOT_MASTERS",
+      },
+      {
+        name: "Floor Master",
+        path: "/kot-masters/floors",
+        permission: "KOT_MASTERS",
+      },
+      {
+        name: "Section Master",
+        path: "/kot-masters/sections",
+        permission: "KOT_MASTERS",
+      },
+      {
+        name: "Table Master",
+        path: "/kot-masters/tables",
+        permission: "KOT_MASTERS",
+      },
+      {
+        name: "Preparation Message Master",
+        path: "/kot-masters/preparation-message",
+        permission: "KOT_MASTERS",
+      },
+    ],
+  },
+  {
+    name: "Kitchen Display",
+    path: "/kds",
+    permission: "KDS_SCREEN",
+  },
+  {
+    name: "Waiter Screen",
+    path: "/waiter",
+    permission: "WAITER_SCREEN",
+  },
+];
+
 export const sidebarConfig: Record<string, SidebarItem[]> = {
   administrator: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
@@ -228,38 +278,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       // permission grant (pre-dates the 2026-08-31 category split) doesn't
       // see this section. See project_kot_category_leak_2026_09_09.md.
       requiresCategory: ["RESTAURANT", "CAFE"],
-      children: [
-        {
-          name: "Order Type",
-          path: "/kot-masters/order-type",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Kitchen Master",
-          path: "/kot-masters/kitchens",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Floor Master",
-          path: "/kot-masters/floors",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Section Master",
-          path: "/kot-masters/sections",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Table Master",
-          path: "/kot-masters/tables",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Preparation Message Master",
-          path: "/kot-masters/preparation-message",
-          permission: "KOT_MASTERS",
-        },
-      ],
+      children: kotSubmenuItems,
     },
 
     // ======================================================
@@ -655,38 +674,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "KOT",
       requiresCategory: ["RESTAURANT", "CAFE"],
-      children: [
-        {
-          name: "Order Type",
-          path: "/kot-masters/order-type",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Kitchen Master",
-          path: "/kot-masters/kitchens",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Floor Master",
-          path: "/kot-masters/floors",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Section Master",
-          path: "/kot-masters/sections",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Table Master",
-          path: "/kot-masters/tables",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Preparation Message Master",
-          path: "/kot-masters/preparation-message",
-          permission: "KOT_MASTERS",
-        },
-      ],
+      children: kotSubmenuItems,
     },
 
     {
