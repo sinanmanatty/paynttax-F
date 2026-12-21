@@ -59,6 +59,9 @@ type ProductItem = {
   category_name?: string;
   price?: number;
   is_active?: boolean;
+  item_type?: string;
+  sale_tax_percent?: number;
+  default_sales_tax_id?: number | null;
 };
 
 type CategoryItem = {
@@ -153,6 +156,9 @@ export default function RestaurantMenuConfigPage() {
           category_name: catMap.get(p.category_id ?? p.category?.id) ?? "Uncategorized",
           price: Number(p.selling_price_inc_tax ?? p.price ?? 0),
           is_active: p.is_active !== false,
+          item_type: p.item_type,
+          sale_tax_percent: Number(p.sale_tax_percent ?? 0),
+          default_sales_tax_id: p.default_sales_tax_id ?? null,
         }));
       setProducts(prodRows);
 
@@ -600,6 +606,15 @@ export default function RestaurantMenuConfigPage() {
     );
   }, [sectionItems, itemSearch]);
 
+  // Sellable items that charge a plain tax % but have no Tax Master tax. Their sales tax posts to the single
+  // "OUTPUT TAX <rate>" bucket, so GST returns show no CGST/SGST split for them.
+  // Only shown for companies that already use Tax Master on some item; a company that never links one is not nagged.
+  const usesTaxMaster = products.some((p) => Boolean(p.default_sales_tax_id));
+  const unmappedTaxItems = !usesTaxMaster ? [] : products.filter(
+    (p) => p.item_type !== "raw_material" && p.item_type !== "service"
+      && Number(p.sale_tax_percent ?? 0) > 0 && !p.default_sales_tax_id,
+  );
+
   if (loading) {
     return (
       <Layout>
@@ -630,6 +645,33 @@ export default function RestaurantMenuConfigPage() {
             <div className="flex items-center gap-2 text-[#0D47A1]">
               <UtensilsCrossed size={22} />
               <h1 className="text-lg font-bold text-slate-900">Restaurant Menu Manager</h1>
+              {unmappedTaxItems.length > 0 && (
+                <span className="relative group inline-flex">
+                  <button
+                    type="button"
+                    aria-label={`${unmappedTaxItems.length} item(s) have a tax % but no Tax Master tax`}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                  >
+                    <AlertTriangle size={13} />
+                    {unmappedTaxItems.length}
+                  </button>
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute left-0 top-full z-30 mt-1.5 hidden w-72 rounded-lg border border-slate-200 bg-white p-3 text-xs font-normal text-slate-700 shadow-lg group-hover:block group-focus-within:block"
+                  >
+                    <span className="block font-bold text-amber-700">Tax Master not linked</span>
+                    <span className="mt-1 block">
+                      {unmappedTaxItems.slice(0, 8).map((p) => p.name.trim()).join(", ")}
+                      {unmappedTaxItems.length > 8 ? ` and ${unmappedTaxItems.length - 8} more` : ""}
+                      {" "}charge a tax % but have no Tax Master tax, so their tax is reported as "Legacy / Unmapped"
+                      with no CGST/SGST split.
+                    </span>
+                    <span className="mt-1 block text-slate-500">
+                      Link a Tax Master tax in the item to fix it for new bills. Posted bills are not changed.
+                    </span>
+                  </span>
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Organize built-in quick access categories and custom menu sections for Restaurant POS.
