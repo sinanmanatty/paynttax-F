@@ -675,7 +675,17 @@ export default function ProductForm({
   const loadKitchens = async () => {
     try {
       const res = await getKitchens();
-      setKitchens(getResponseList(res));
+      const list = getResponseList(res) as any[];
+      setKitchens(list);
+      // A new kitchen item with no station cannot go on a KOT ("Kitchen assignment missing"). With exactly
+      // one kitchen there is nothing to choose, so preselect it; the owner can still change or clear it.
+      if (mode === "create" && list.length === 1) {
+        setForm((prev) =>
+          prev.kitchen_id || prev.requires_kitchen === false || prev.item_type === "service"
+            ? prev
+            : { ...prev, kitchen_id: String(list[0].id) },
+        );
+      }
     } catch (err) {
       console.error("Failed to load kitchens", err);
     }

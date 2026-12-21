@@ -134,8 +134,8 @@ export default function TableForm({
         <BranchSelect
           value={form.branch_id}
           onChange={handleChange}
-          emptyLabel="No branch (all branches)"
-          hint="Required when branch tables are enforced."
+          emptyLabel="Select branch"
+          hint="Required: a table belongs to one branch."
         />
 
         <div>
