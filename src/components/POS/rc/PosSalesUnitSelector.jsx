@@ -42,6 +42,11 @@ export default function PosSalesUnitSelector({ productId, selectedId, qty, conte
   if (!baseId) return null; // Unreconciled legacy product uses its existing billing unit.
   if (!options.length) return <span className="text-[10px] text-red-600">No sales units enabled</span>;
 
+  // One fixed unit with factor 1 (the base unit): nothing to choose or convert, show nothing. The effect above still stamps the unit on the line.
+  const only = options.length === 1 ? options[0] : null;
+  if (only && !only.variable_package_size && only.conversion_mode !== "EDITABLE"
+    && Number(only.default_conversion_factor ?? 1) === 1) return null;
+
   const selected = options.find((row) => Number(row.unit_id) === Number(selectedId));
   const editable = selected?.conversion_mode === "EDITABLE";
   const factor = selected?.variable_package_size || (editable && Number(content) > 0)
@@ -78,7 +83,7 @@ export default function PosSalesUnitSelector({ productId, selectedId, qty, conte
           Number(event.target.value) > 0 ? Number(event.target.value) : Number(selected?.default_conversion_factor ?? 1))} />}
       {selected?.variable_package_size && !Number(content) &&
         <span className="text-red-600">Enter package content</span>}
-      {Number.isFinite(preview) && preview > 0 &&
+      {Number.isFinite(preview) && preview > 0 && factor !== 1 &&
         <span className="text-slate-500">Approx. base qty {preview}</span>}
     </div>
   );
