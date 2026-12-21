@@ -1607,7 +1607,7 @@ export default function ProductTable({
             ? { purchase_unit_id: Number(r.purchase_unit_id),
                 ...(purchaseUnits[Number(r.product_id)]?.find((m: any) =>
                     Number(m.unit_id) === Number(r.purchase_unit_id))?.variable_package_size
-                  ? { package_content_qty: String(r.package_content_qty ?? "") }
+                  ? { package_content_qty: r.package_content_qty ? String(r.package_content_qty) : undefined }
                   : (purchaseUnits[Number(r.product_id)]?.find((m: any) =>
                       Number(m.unit_id) === Number(r.purchase_unit_id))?.conversion_mode === "EDITABLE"
                     && Number(r.package_content_qty) > 0
@@ -1617,7 +1617,7 @@ export default function ProductTable({
             ? { sales_unit_id: Number(r.sales_unit_id),
                 ...(salesUnits[Number(r.product_id)]?.find((m: any) =>
                     Number(m.unit_id) === Number(r.sales_unit_id))?.variable_package_size
-                  ? { package_content_qty: String(r.package_content_qty ?? "") }
+                  ? { package_content_qty: r.package_content_qty ? String(r.package_content_qty) : undefined }
                   : (salesUnits[Number(r.product_id)]?.find((m: any) =>
                       Number(m.unit_id) === Number(r.sales_unit_id))?.conversion_mode === "EDITABLE"
                     && Number(r.package_content_qty) > 0
