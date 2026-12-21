@@ -100,6 +100,24 @@ export const discardPosOrder = async (id: number, expected_version: number) =>
 
 export const listPosChargeTypes = async () => unwrap<PosChargeType[]>(await api.get("/pos-charge-types"));
 
+export type PosChargeTypeSave = {
+  code?: string;
+  name?: string;
+  kind?: "packaging" | "delivery" | "other";
+  default_amount?: string;
+  tax_id?: number | null;
+  tax_exempt?: boolean;
+  revenue_ledger_id?: number | null;
+  auto_apply_modes?: PosOrderMode[];
+  is_active?: boolean;
+};
+
+export const createPosChargeType = async (data: PosChargeTypeSave) =>
+  unwrap<PosChargeType>(await api.post("/pos-charge-types", data));
+
+export const updatePosChargeType = async (id: number, data: PosChargeTypeSave) =>
+  unwrap<PosChargeType>(await api.put(`/pos-charge-types/${id}`, data));
+
 export type PosOrderSettle = {
   expected_version?: number;
   customer_id?: number | null;
