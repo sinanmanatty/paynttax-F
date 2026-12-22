@@ -31,7 +31,7 @@ import {
   type MenuSection,
 } from "../../services/billing/restaurantMenuService";
 import { getEmployeeSelection } from "../../services/creations/employeeService";
-import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotItemStatus } from "../../services/creations/kotMasterService";
+import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotDelivery, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
@@ -84,7 +84,7 @@ import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDra
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
-import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
+import { kotHasNoActiveItems, openOrderAmount } from "../../utils/kotOpenAmount";
 import { groupKotsByOrder, roundsOfSameOrder } from "../../utils/kotOrderGroups";
 import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
@@ -691,7 +691,7 @@ export default function RestaurantCafePOS() {
         token_number: (first.order_meta_json?.token_number as string | undefined) ?? null,
         is_cod: modeById.get(first.order_type_id) === "Delivery" && first.order_meta_json?.is_cod !== false,
         driver_name: (first.order_meta_json?.driver_name as string | undefined) ?? null,
-        grand_total: rounds.reduce((sum, k) => sum + kotOpenAmount(k), 0),
+        grand_total: openOrderAmount(rounds),
         billing_state: (rounds.some((k) => k.billing_state === "partially_billed")
           ? "partially_billed"
           : first.billing_state) as "not_billed" | "partially_billed" | "fully_billed",
@@ -1046,10 +1046,32 @@ export default function RestaurantCafePOS() {
         );
       }
 
+      // Already in the kitchen: the KOT holds its own copy, so save the change there too. Otherwise a rider
+      // picked now is gone when the order is reopened, here or on another terminal.
+      const sentKotIds = orderMeta.activeKotIds;
+      if (modeModalKind === "DELIVERY" && sentKotIds.length > 0) {
+        void (async () => {
+          try {
+            for (const id of sentKotIds) {
+              await updateKotDelivery(id, {
+                driver_id: payload.driverId,
+                is_cod: payload.isCod !== false,
+                delivery_address: payload.deliveryAddress,
+                customer_phone: payload.customerPhone,
+              });
+            }
+          } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Delivery details not saved. Open Delivery and confirm again.");
+          }
+          void loadTodayKots();
+        })();
+      }
+
       modeConfirmed.current = true;
       setModeModalOpen(false);
     },
-    [customers, orderMeta.customerId, orderMeta.customerName, orderMeta.tokenNumber, modeModalKind, posFeeRates, setOrderMeta, setFeeLine, chargesV2, ensurePosOrder, posOrder],
+    [customers, orderMeta.activeKotIds, orderMeta.customerId, orderMeta.customerName, orderMeta.tokenNumber, loadTodayKots, modeModalKind, posFeeRates, setOrderMeta, setFeeLine, chargesV2, ensurePosOrder, posOrder],
   );
 
   // Rider-facing slip -- Delivery/Online orders only (see ActionControls'
@@ -1059,7 +1081,8 @@ export default function RestaurantCafePOS() {
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
     void printDelivery({
-      kot_no: lastKot?.kot_no,
+      // A reopened order has no "last KOT" on this screen, but it knows its own KOT numbers.
+      kot_no: orderMeta.activeKotNos.join(", ") || lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
       mode_tag: buildKotModeTag(),
       customer_name: orderMeta.customerName,

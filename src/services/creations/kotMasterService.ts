@@ -103,6 +103,11 @@ export const cancelKot = (id: number, data?: { reason?: string }) =>
   api.put(`/kot/${id}/cancel`, data ?? {});
 export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
+/** Rider, payment choice, address and phone of a delivery already sent to the kitchen (all its open rounds). */
+export const updateKotDelivery = (
+  id: number,
+  data: { driver_id?: number | null; is_cod?: boolean; delivery_address?: string; customer_phone?: string },
+) => api.put(`/kot/${id}/delivery`, data);
 export const updateKotItemStatus = (
   kotId: number,
   itemId: number,

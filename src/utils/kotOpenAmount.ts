@@ -31,3 +31,10 @@ export function kotOpenAmount(k: {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 }
+
+/** What an open order still has to pay: every kitchen round, plus the order's packaging / delivery charges.
+ *  The server puts the same charge total on each round of the order, so it is added once. */
+export function openOrderAmount(rounds: Array<Parameters<typeof kotOpenAmount>[0] & { order_charges_total?: number | null }>): number {
+  const charges = Number(rounds[0]?.order_charges_total ?? 0) || 0;
+  return rounds.reduce((sum, k) => sum + kotOpenAmount(k), 0) + charges;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kotOpenAmount } from "./kotOpenAmount";
+import { kotOpenAmount, openOrderAmount } from "./kotOpenAmount";
 import { kotsForTable } from "../components/POS/TableGridPicker";
 
 describe("kotOpenAmount", () => {
@@ -47,5 +47,16 @@ describe("fully cancelled KOT", () => {
     expect(kotHasNoActiveItems({ items: [{}, {}] })).toBe(false);          // lines without qty/status = unknown
     expect(kotHasNoActiveItems({ items: [{ line_status: "pending", qty: 0 }] })).toBe(true);
     expect(kotOpenAmount({ grand_total: 80 })).toBe(80);
+  });
+});
+
+describe("openOrderAmount", () => {
+  it("adds the order's charges once, however many kitchen rounds it has", () => {
+    const round = { unbilled_grand_total: 105, order_charges_total: 31.5 };
+    expect(openOrderAmount([round])).toBe(136.5);
+    expect(openOrderAmount([round, { unbilled_grand_total: 42, order_charges_total: 31.5 }])).toBe(178.5);
+  });
+  it("is just the rounds when there are no charges or an older backend sends none", () => {
+    expect(openOrderAmount([{ unbilled_grand_total: 105 }, { unbilled_grand_total: 42, order_charges_total: 0 }])).toBe(147);
   });
 });
