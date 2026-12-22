@@ -85,6 +85,7 @@ import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
+import { groupKotsByOrder, roundsOfSameOrder } from "../../utils/kotOrderGroups";
 import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
@@ -673,22 +674,26 @@ export default function RestaurantCafePOS() {
   // either.
   const activeOrders = useMemo(() => {
     const modeById = new Map(orderTypes.map((o: any) => [o.id, o.order_mode as string | null]));
-    return todayKots
-      .filter((k: any) => {
-        if (k.is_cancelled || k.billing_state === "fully_billed" || kotHasNoActiveItems(k)) return false;
-        const mode = modeById.get(k.order_type_id) ?? null;
-        if (mode === "Dine In") return false;
-        return mode === "Takeaway" || mode === "Delivery" || mode === "Online";
-      })
-      .map((k: any) => ({
-        id: k.id,
-        kot_no: k.kot_no as string,
-        order_type_name: (k.order_type_name as string | null) ?? null,
-        customer_name: (k.customer_name as string | null) ?? null,
-        token_number: (k.order_meta_json?.token_number as string | undefined) ?? null,
-        grand_total: kotOpenAmount(k),
-        billing_state: k.billing_state as "not_billed" | "partially_billed" | "fully_billed",
-      }));
+    const open = todayKots.filter((k: any) => {
+      if (k.is_cancelled || k.billing_state === "fully_billed" || k.merged_into_kot_id != null || kotHasNoActiveItems(k)) return false;
+      const mode = modeById.get(k.order_type_id) ?? null;
+      return mode === "Takeaway" || mode === "Delivery" || mode === "Online";
+    });
+    // One row per order, not per kitchen round: tapping it loads every open round.
+    return groupKotsByOrder(open as any[]).map((rounds: any[]) => {
+      const first = rounds[0];
+      return {
+        id: first.id as number,
+        kot_no: rounds.map((k) => k.kot_no).filter(Boolean).join(", "),
+        order_type_name: (first.order_type_name as string | null) ?? null,
+        customer_name: (first.customer_name as string | null) ?? null,
+        token_number: (first.order_meta_json?.token_number as string | undefined) ?? null,
+        grand_total: rounds.reduce((sum, k) => sum + kotOpenAmount(k), 0),
+        billing_state: (rounds.some((k) => k.billing_state === "partially_billed")
+          ? "partially_billed"
+          : first.billing_state) as "not_billed" | "partially_billed" | "fully_billed",
+      };
+    });
   }, [todayKots, orderTypes]);
 
   const resumeKot = usePosOrderStore((s) => s.resumeKot);
@@ -721,10 +726,12 @@ export default function RestaurantCafePOS() {
       }
       const orderType = orderTypes.find((o) => o.id === kot.order_type_id) ?? null;
       clearPosOrder();
-      resumeKot(kot, orderType);
-      toast.success(`Loaded ${kot.kot_no || "order"}`);
+      const rounds = roundsOfSameOrder(todayKots as any[], id);
+      if (rounds.length > 1) resumeTableKots(rounds, orderType);
+      else resumeKot(kot, orderType);
+      toast.success(`Loaded ${rounds.length > 1 ? rounds.map((k: any) => k.kot_no).join(", ") : kot.kot_no || "order"}`);
     },
-    [cart, orderMeta.activeKotIds, todayKots, orderTypes, resumeKot, loadTodayKots, clearPosOrder],
+    [cart, orderMeta.activeKotIds, todayKots, orderTypes, resumeKot, resumeTableKots, loadTodayKots, clearPosOrder],
   );
 
   // Search box: matches today's OPEN KOTs already loaded for this screen
