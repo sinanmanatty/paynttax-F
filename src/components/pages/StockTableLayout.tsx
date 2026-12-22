@@ -57,7 +57,7 @@ export function mapStockItem(item: StockItem): StockRow {
     baseUnitId: item.base_unit_id,
     itemName: item.name,
     itemCode: item.code ?? "",
-    barCode: item.code ?? "",
+    barCode: item.barcode ?? "",
     category: (item as any).category_name || (item.category_id != null ? String(item.category_id) : "-"),
     sellingPrice: item.selling_price_exc_tax,
     vat: Number((item as any).sale_tax_percent ?? 0),

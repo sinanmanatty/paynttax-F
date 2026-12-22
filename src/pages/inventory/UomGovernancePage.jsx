@@ -8,6 +8,8 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import { useAuthStore } from "../../store/authStore";
 import {
+  getPriceApprovals,
+  decidePriceApproval,
   assignCustomerPriceList, assignSupplierPriceList, bulkSavePriceListItems, createPriceList,
   createReturnReceipt, deletePriceList, deletePriceListItem, getInventoryFeatures, getPriceListItems,
   getPriceListPreview, getPriceLists, getReturnReceipts, reverseReturnReceipt, savePriceListItem,
@@ -51,6 +53,8 @@ function Field({ label, children }) {
 const FEATURES = {
   PRICE_LISTS: ["Customer price lists", "Give some customers a different price. Bills pick it automatically."],
   RETURN_RECEIPTS: ["Receive returned goods", "Returned stock is added only after you record the goods."],
+  MIN_PRICE_ENFORCEMENT: ["Minimum selling price approval",
+    "A sale below the minimum price needs an approval before it can be saved."],
   LANDED_COST: ["Landed cost on purchases",
     "Add transport or loading charges on the Purchase page. They raise item cost and the supplier's bill amount."],
 };
@@ -110,6 +114,99 @@ const rowsOf = (res) => {
   const data = res?.data?.data ?? res?.data ?? res ?? [];
   return Array.isArray(data) ? data : [];
 };
+
+// UOM v3 S6: what an approver needs to see before deciding (F1). document_ref is "key:<billing key>" or
+// "invoice:<draft id>"; the server binds the approval to exactly that document.
+const documentLabel = (ref) => {
+  const [kind, ...rest] = String(ref || "").split(":");
+  const value = rest.join(":");
+  if (kind === "invoice") return `Draft invoice #${value}`;
+  if (kind === "key") return `Billing document ${value}`;
+  return ref || "-";
+};
+const STATUS_VIEWS = { PENDING: "PENDING", DECIDED: "APPROVED,REJECTED,CONSUMED" };
+const FORBIDDEN_TEXT = "You do not have permission to review price approvals. Ask a company admin to assign "
+  + "PRICE_OVERRIDE_APPROVE.";
+
+// The server sends UTC without a zone marker.
+const localTime = (value) => {
+  const text = String(value);
+  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text}Z`);
+  return Number.isNaN(date.getTime()) ? text : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+};
+
+export function Approvals() {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState("PENDING");
+  const [reasons, setReasons] = useState({});
+  const load = useCallback(() => {
+    setError("");
+    return getPriceApprovals(STATUS_VIEWS[view])
+      .then((r) => { setForbidden(false); setRows(r.data?.data || []); })
+      .catch((e) => {
+        // F4: the server refuses the tenant-wide list without PRICE_OVERRIDE_APPROVE; show that plainly.
+        if (e?.response?.status === 403) { setForbidden(true); setRows([]); }
+        else setError(detail(e, "Could not load approvals"));
+      });
+  }, [view]);
+  useEffect(() => { load(); }, [load]);
+  const decide = async (row, approve) => {
+    setBusy(true); setError("");
+    // F2: optional reason; without one the decision keeps the previous default text.
+    const reason = (reasons[row.id] || "").trim() || (approve ? "Approved" : "Rejected");
+    try {
+      await decidePriceApproval(row.id, approve, reason);
+      setReasons((current) => { const next = { ...current }; delete next[row.id]; return next; });
+      await load();
+    } catch (e) {
+      setError(e?.response?.status === 403
+        ? `Not allowed: ${detail(e, "permission required")}` : detail(e, "Could not record the decision"));
+    } finally { setBusy(false); }
+  };
+  const tab = (key, label) => <button type="button" aria-pressed={view === key} disabled={busy}
+    className={view === key ? button : "rounded border px-3 py-1.5 text-sm"} onClick={() => setView(key)}>{label}</button>;
+  return <section className={box} aria-label="Price approvals">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold text-[#0d254b]">Below-minimum price requests</h2>
+      <span className="flex gap-2">
+        {tab("PENDING", "Pending")}
+        {tab("DECIDED", "Decided")}
+        <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={busy}
+          onClick={() => load()}>Refresh</button>
+      </span>
+    </div>
+    {forbidden && <p role="alert" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">{FORBIDDEN_TEXT}</p>}
+    {error && <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+    {!forbidden && (rows.length === 0
+      ? <p className="text-sm text-slate-500">{view === "PENDING" ? "No pending requests." : "No decided requests."}</p>
+      : rows.map((row) => <div key={row.id} className="space-y-1 border-t pt-2 text-sm"
+        data-testid={`approval-${row.id}`}>
+        <p className="font-medium">{row.product_name || `Product #${row.product_id}`}
+          {row.unit_name && <span> · {row.unit_name}</span>}
+          {row.batch_no && <span> · Batch {row.batch_no}</span>}</p>
+        <p>Requested {Number(row.requested_price)} (minimum {Number(row.min_price)}), without tax
+          {row.approved_qty != null && <span> · Quantity {Number(row.approved_qty)}</span>} · Customer: {row.customer_name
+          || (row.customer_id ? `#${row.customer_id}` : "none")} · {documentLabel(row.document_ref)}</p>
+        <p className="text-slate-600">Reason: {row.reason} · requested by {row.requested_by_name || row.requested_by_role}
+          {row.created_at && <span> on {localTime(row.created_at)}</span>}</p>
+        {row.status === "PENDING" ? <div className="flex flex-wrap items-center gap-2">
+          <input className={input} aria-label={`Decision reason for request ${row.id}`} placeholder="Reason (optional)"
+            value={reasons[row.id] || ""} onChange={(e) => setReasons({ ...reasons, [row.id]: e.target.value })} />
+          <button type="button" className={button} disabled={busy} onClick={() => decide(row, true)}>Approve</button>
+          <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={busy}
+            onClick={() => decide(row, false)}>Reject</button>
+        </div> : <p className="text-slate-600">{row.status}
+          {row.expired && <span className="text-red-600"> (expired: valid on the day it was approved only)</span>}
+          {row.decided_by_name && <span> by {row.decided_by_name}</span>}
+          {row.decision_reason && <span> · {row.decision_reason}</span>}
+          {row.status === "CONSUMED" && row.consumed_document_id
+            && <span> · used by invoice #{row.consumed_document_id}</span>}</p>}
+      </div>))}
+  </section>;
+}
 
 // S7 price lists: list settings (tax basis, default, active), dated product/unit prices and customer assignment.
 // The server resolves prices (customer list, then default list, then the normal price) and checks every rule.
@@ -1186,7 +1283,7 @@ export function ReturnReceipts({ initialReturnId = "" }) {
 }
 
 const TABS = [
-  ["items", "Item prices"], ["lists", "Price lists"], ["settings", "Settings"],
+  ["items", "Item prices"], ["lists", "Price lists"], ["approvals", "Price approvals", "MIN_PRICE_ENFORCEMENT"], ["settings", "Settings"],
 ];
 
 export default function UomGovernancePage() {
@@ -1216,6 +1313,10 @@ export default function UomGovernancePage() {
       {active === "lists" && <>
         <OffNotice features={features} feature="PRICE_LISTS" />
         <PriceLists />
+      </>}
+      {active === "approvals" && <>
+        <OffNotice features={features} feature="MIN_PRICE_ENFORCEMENT" />
+        <Approvals />
       </>}
       {active === "settings" && <Settings features={features} />}
     </>}

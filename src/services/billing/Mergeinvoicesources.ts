@@ -10,6 +10,10 @@ export interface InvoiceSourceItem {
   discount_pct: number;
   tax_pct: number;
   tax_id?: number | null;
+  /** Quotations and sales orders store the unit by name only; the invoice finds the item's configured unit by it. */
+  unit_by_name?: boolean;
+  /** Delivery note and proforma: an unmatched unit name must not be read as the base unit. */
+  unit_required?: boolean;
 }
 
 export interface InvoiceSourcePrefill {
@@ -56,6 +60,13 @@ export async function loadInvoiceFromSource(
     source_type: data.source_type,
     source_id: data.source_id,
     source_no: data.source_no,
-    items: data.items,
+    // Without this, "1 Box" would be invoiced (and taken from stock) as 1 base unit at the price of a box.
+    items: sourceType === "quotation" || sourceType === "sales_order"
+      || sourceType === "delivery_note" || sourceType === "proforma"
+      ? (data.items || []).map((item: InvoiceSourceItem) => ({
+          ...item, unit_by_name: true,
+          ...(sourceType === "delivery_note" || sourceType === "proforma" ? { unit_required: true } : {}),
+        }))
+      : data.items,
   };
 }

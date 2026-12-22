@@ -16,6 +16,10 @@ export interface LandedCostSectionProps {
   taxMode?: string;
   locked?: boolean;
   onAvailabilityChange?: (available: boolean) => void;
+  /** Keep mounted (availability still reported) but render nothing until there are charges. */
+  hidden?: boolean;
+  /** Narrow layout for use inside the totals box. */
+  compact?: boolean;
 }
 
 export function landedChargesTotal(charges: LandedCharge[] | null | undefined): number;

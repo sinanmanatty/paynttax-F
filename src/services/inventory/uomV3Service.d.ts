@@ -39,3 +39,9 @@ export function getDocumentPriceApprovals(
   args?: { documentKey?: string | null; invoiceId?: number | string | null },
 ): ApiCall;
 export function checkMinimumPrices(payload: Record<string, unknown>): ApiCall;
+
+export function getPriceApprovals(status?: string): ApiCall;
+
+export function requestPriceApproval(payload: Record<string, unknown>): ApiCall;
+
+export function decidePriceApproval(approvalId: number | string, approve: boolean, reason?: string): ApiCall;

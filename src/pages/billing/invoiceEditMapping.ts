@@ -35,6 +35,9 @@ export function mapInvoiceItemsForEdit(loaded: LoadedInvoice): InitialItem[] {
       package_content_qty: item.package_content_qty ?? undefined,
       rate: Number(item.rate || 0),
       discount_pct: Number(item.discount_pct || 0),
+      ...(!frozen && item.promotion_snapshot ? { offer_discount: true } : {}),
+      ...(!frozen && (item.promotion_snapshot?.is_reward
+        || item.promotion_snapshot?.promotions?.some((entry) => entry.is_reward)) ? { offer_reward: true } : {}),
       tax_id: item.tax_id ?? null,
       tax_pct: Number(item.tax_pct || 0),
       batch_id: item.batch_id ?? null,

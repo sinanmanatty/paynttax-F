@@ -3,22 +3,25 @@ import type { CartPromotionPreview, CartPromotionRewardLine, OfferPreview } from
 export type PromotionLine = {
   product_id?: number | null; qty?: number | null;
   bundle_id?: number | null; bundle_instance_id?: string | null;
+  sales_unit_id?: number | null;
 };
 
-export function offerPreviewKey(productId: number, bundleId?: number | null, instance?: string | null): string {
-  return bundleId ? `${productId}:${bundleId}:${instance || ""}` : String(productId);
+/** One preview per product and sales unit: a Packet line and a Box line of one product have different prices. */
+export function offerPreviewKey(productId: number, bundleId?: number | null, instance?: string | null, unitId?: number | null): string {
+  return bundleId ? `${productId}:${bundleId}:${instance || ""}` : unitId ? `${productId}@${unitId}` : String(productId);
 }
 
 export function promotionRequestLines(lines: PromotionLine[]) {
-  const groups = new Map<string, { product_id: number; qty: number; bundle_id?: number; bundle_instance_id?: string; preview_key: string }>();
+  const groups = new Map<string, { product_id: number; qty: number; bundle_id?: number; bundle_instance_id?: string; sales_unit_id?: number; preview_key: string }>();
   for (const line of lines) {
     const productId = Number(line.product_id || 0);
     const qty = Number(line.qty || 0);
     if (productId <= 0 || qty <= 0) continue;
-    const key = offerPreviewKey(productId, line.bundle_id, line.bundle_instance_id);
+    const key = offerPreviewKey(productId, line.bundle_id, line.bundle_instance_id, line.sales_unit_id);
     const existing = groups.get(key);
     groups.set(key, { product_id: productId, qty: (existing?.qty || 0) + qty,
-      bundle_id: line.bundle_id || undefined, bundle_instance_id: line.bundle_instance_id || undefined, preview_key: key });
+      bundle_id: line.bundle_id || undefined, bundle_instance_id: line.bundle_instance_id || undefined,
+      sales_unit_id: existing?.sales_unit_id ?? (line.sales_unit_id ? Number(line.sales_unit_id) : undefined), preview_key: key });
   }
   return [...groups.values()].sort((a, b) => a.preview_key.localeCompare(b.preview_key));
 }

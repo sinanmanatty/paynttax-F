@@ -25,6 +25,19 @@ test("complete combo returns two rows, allocated 66 + 84, separate scan identiti
   assert.equal(a[0].bundle_instance_id, a[1].bundle_instance_id);
   assert.notEqual(a[0].bundle_instance_id, b[0].bundle_instance_id);
 });
+test("uneven combo ratio sends rates rounded to 4 decimals, like the server allocation", async () => {
+  // 150 / 181 is not a short decimal. The sale API rejects a rate with more
+  // than 6 decimal places before it reprices the combo, so the preview rate
+  // must already be rounded the way the server rounds it (_round4).
+  const uneven = { ...bundle, items: [{ product_id: 1, qty: 2 }, { product_id: 2, qty: 250 }, { product_id: 3, qty: 6 }] };
+  const items = [{ id: 1, name: "Biscuit", selling_price_exc_tax: 10 },
+    { id: 2, name: "Tea", selling_price_exc_tax: 0.5 }, { id: 3, name: "Eggs", selling_price_exc_tax: 6 }];
+  const lines = await prepareBundleComponents(uneven, items, noBatch);
+  assert.deepEqual(Array.from(lines, (l) => l.rate), [8.2873, 0.4144, 4.9724]);
+  // POS builds its combo lines itself; it must use the same rounded helper.
+  const pos = readFileSync(new URL("../../pages/billing/pos.tsx", import.meta.url), "utf8");
+  assert.match(pos, /const price = bundleAllocatedRate\(/);
+});
 test("missing component and failed second batch resolution never publish partial rows", async () => {
   await assert.rejects(prepareBundleComponents(bundle, products.slice(0, 1), noBatch), /no longer available/);
   for (const action of ["prompt", "block"]) {

@@ -15,6 +15,7 @@ import {
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
 import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, {
   type InitialItem,
@@ -617,6 +618,8 @@ export default function BillingPage() {
     qty: Number(it.qty || 0),
     bundle_id: (it as InitialItem).bundle_id,
     bundle_instance_id: (it as InitialItem).bundle_instance_id,
+    sales_unit_id: (it as { sales_unit_id?: number | string | null }).sales_unit_id
+      ? Number((it as { sales_unit_id?: number | string | null }).sales_unit_id) : undefined,
   }));
   const offerPreviews = useOfferPreviews(
     historicalInvoice || formState.source_type === "kot" ? [] : offerPreviewLines,
@@ -654,7 +657,8 @@ export default function BillingPage() {
     const pid = it.product_id;
     const qty = Number(it.qty || 0);
     if (!pid || qty <= 0) continue;
-    const key = offerPreviewKey(pid, (it as InitialItem).bundle_id, (it as InitialItem).bundle_instance_id);
+    const key = offerPreviewKey(pid, (it as InitialItem).bundle_id, (it as InitialItem).bundle_instance_id,
+      Number((it as { sales_unit_id?: number | string | null }).sales_unit_id) || undefined);
     const preview = offerPreviews[key];
     if (!preview || !preview.applies || !(preview.eligible_qty > 0)) continue;
     const existing = offerLineByProduct.get(key);
@@ -720,7 +724,7 @@ export default function BillingPage() {
     const seen = offerLimitToastRef.current;
     const activeIds = new Set<number>();
     for (const [pidStr, preview] of Object.entries(offerPreviews)) {
-      const pid = Number(pidStr);
+      const pid = parseInt(pidStr, 10); // keys may carry a unit or combo suffix (offerPreviewKey)
       if (preview.reason !== "limit_exhausted" && preview.reason !== "partial_limit") continue;
       activeIds.add(pid);
       if (seen[pid] === preview.reason) continue; // already shown for this state
@@ -1017,10 +1021,16 @@ export default function BillingPage() {
       toast.error("Select a current payment method. The historical tender is no longer available.");
       return;
     }
-    setSaving(true);
-
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter(isValidInvoiceItem);
+
+    // A delivery note / proforma line whose unit is not matched would be billed, and deducted, as base units.
+    const unresolved = validItems.find((i) => (i as { unit_unresolved?: boolean }).unit_unresolved);
+    if (unresolved) {
+      toast.error(`Choose a sales unit for ${unresolved.product_name} before saving.`);
+      return;
+    }
+    setSaving(true);
 
     try {
       const payload: InvoiceCreate = {
@@ -1370,6 +1380,7 @@ export default function BillingPage() {
               onToggleCartPromotion={toggleCartPromotion}
               offerCurrency={formState.currency || tenantCurrency || undefined}
               resolveListPrice={listPriceResolver}
+              priceCustomerId={formState.customer_id}
               onPriceListApplied={(id) => { priceListIdRef.current = id; }}
               rewardDisplayLines={displayRewardLines.map((line) => {
                 const priced = calcPreviewSalesLine(line, formState.tax_mode === "inclusive" ? "inclusive" : "exclusive");
@@ -1378,6 +1389,19 @@ export default function BillingPage() {
               onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
+
+            {!historicalInvoice && (
+              <PriceApprovalPanel
+                // The lines Save sends (same filter and order) and the invoice discount, so each line's net
+                // unit price is computed exactly as posting will (audit F2).
+                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)}
+                getHeaderDiscount={() => discountAmount}
+                customerId={formState.customer_id || null}
+                taxMode={formState.tax_mode || "exclusive"}
+                documentKey={submissionKey.current}
+                invoiceId={editingInvoiceId}
+              />
+            )}
 
             {creditWarning && (
               <div

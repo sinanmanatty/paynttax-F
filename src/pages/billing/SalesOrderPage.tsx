@@ -563,6 +563,7 @@ export default function SalesOrderPage() {
               type="sales_order"
               taxMode={formState.tax_mode || "exclusive"}
               resolveListPrice={listPriceResolver}
+              priceCustomerId={formState.customer_id}
               onPriceListApplied={(id) => { priceListIdRef.current = id; }}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}

@@ -36,3 +36,18 @@ export const previewLandedCost = (payload) => api.post("/purchase/landed-cost/pr
 
 // Read-only server conversion (same validation as posting). side: "stock" | "purchase" | "sale".
 export const previewConversion = (productId, payload) => api.post(`/product/${productId}/units/preview`, payload);
+
+export const getPriceApprovals = (status) => api.get("/price-approvals", { params: status ? { status } : {} });
+
+export const requestPriceApproval = (payload) => api.post("/price-approvals", payload);
+
+export const decidePriceApproval = (approvalId, approve, reason) =>
+  api.post(`/price-approvals/${approvalId}/decision`, { approve, reason });
+
+// Approvals of one billing document (its idempotency key) or one saved draft invoice.
+export const getDocumentPriceApprovals = ({ documentKey, invoiceId } = {}) =>
+  api.get("/price-approvals", { params: { ...(documentKey ? { document_key: documentKey } : {}),
+                                          ...(invoiceId ? { invoice_id: invoiceId } : {}) } });
+
+// Below-minimum lines of an unsaved billing document and the approvals bound to it (read-only, server floors).
+export const checkMinimumPrices = (payload) => api.post("/pricing/minimum-check", payload);

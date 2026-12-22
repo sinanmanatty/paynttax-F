@@ -49,6 +49,7 @@ import { readWithRetry } from "../../utils/readRetry";
 import { apiErrorMessage } from "../../utils/apiError";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import PaymentSection from "../../components/Billing/PaymentSection";
+import RefundMethodSection from "../../components/Billing/RefundMethodSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
@@ -343,10 +344,11 @@ export default function SalesReturnPage() {
     true,
   );
 
-  // A walk-in bill has no account to credit: the server pays the return back the way the bill was paid.
+  // A walk-in bill has no account to credit. ORIGINAL (the default) lets the server pay it back the way it was paid.
   const walkInRefund = !editingReturnId && isWalkInBill(formState);
+  const originalRefund = walkInRefund && formState.refund_method === "ORIGINAL";
   const refundPlan = planWalkInRefund(formState.refund_tenders || [], grandTotal);
-  const refundText = refundPlan.splits.map((s) => `${s.label} ${formatMoney(s.amount)}`).join(" + ");
+  const refundText = !originalRefund ? formatMoney(grandTotal) : refundPlan.splits.map((s) => `${s.label} ${formatMoney(s.amount)}`).join(" + ");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
@@ -406,6 +408,10 @@ export default function SalesReturnPage() {
         source_no: loaded.source_no,
         walk_in: loaded.walk_in,
         refund_tenders: loaded.refund_tenders,
+        // A walk-in (Cash Sale) invoice has no customer account: pay it back the way it was paid by default.
+        refund_method: loaded.customer_id ? "CREDIT_NOTE" : loaded.refund_tenders.length > 0 ? "ORIGINAL" : "CASH",
+        refund_bank_id: null,
+        payments: [],
       }));
       setPrefillItems(loaded.items as InitialItem[]);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
@@ -485,6 +491,7 @@ export default function SalesReturnPage() {
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           refund_method: loaded.refund_method || "CASH",
+          refund_bank_id: ((loaded.payments || [])[0] as { bank_id?: number | null } | undefined)?.bank_id ?? null,
           payments: ((loaded.payments || []) as { mode: string; amount: number; bank_id?: number | null }[])
             .map((payment, index) => ({
             id: index + 1,
@@ -500,7 +507,7 @@ export default function SalesReturnPage() {
           source_type: loaded.source_type || undefined,
           source_id: loaded.source_id || undefined,
           source_no: loaded.source_no || undefined,
-          walk_in: false,
+          walk_in: freshSource?.walk_in ?? false,
           refund_tenders: [],
         }));
         setPrefillItems(
@@ -555,7 +562,7 @@ export default function SalesReturnPage() {
       setShowFromSource(true);
       return;
     }
-    if (!walkInRefund && !hasReturnCustomer(formState)) {
+    if (!isWalkInBill(formState) && !hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
     }
@@ -565,19 +572,21 @@ export default function SalesReturnPage() {
       toast.error("Please add at least one item to return");
       return;
     }
-    if (walkInRefund) {
-      if (!String(formState.reason || "").trim()) {
-        toast.error("Enter the reason for this refund");
-        return;
-      }
-      if (refundPlan.short > 0) {
-        toast.error(`The refund is ${formatMoney(refundPlan.short)} more than what is left of the money paid on this bill`);
-        return;
-      }
+    if (walkInRefund && !String(formState.reason || "").trim()) {
+      toast.error("Enter the reason for this refund");
+      return;
     }
-    const splits = formState.payments || [];
-    if (historicalReturn.current && splits.length > 0) {
-      const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
+    if (originalRefund && refundPlan.short > 0) {
+      toast.error(`The refund is ${formatMoney(refundPlan.short)} more than what is left of the money paid on this bill`);
+      return;
+    }
+    if (formState.refund_method === "MULTIPLE") {
+      const splits = formState.payments || [];
+      const paid = splits.reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0);
+      if (splits.length < 2) {
+        toast.error("A split refund needs at least two parts");
+        return;
+      }
       if (Math.abs(paid - grandTotal) > paymentSlack()) {
         toast.error(`Split refunds (${formatMoney(paid)}) must equal Refund Total (${formatMoney(grandTotal)})`);
         return;
@@ -623,7 +632,7 @@ export default function SalesReturnPage() {
       customerPhone: formState.phone || "",
       customerAddress: "",
       customerTaxId: formState.trn_no || "",
-      paymentMode: historicalReturn.current ? getPrintablePaymentMode(formState, "CASH") : "CREDIT_NOTE",
+      paymentMode: getPrintablePaymentMode(formState, "CREDIT_NOTE"),
       salesman: "",
       // ProductTable's calcRow() already computes taxable_base/tax_amt for
       // EVERY row (margin or normal -- see calcSalesTaxLine/calcRow in
@@ -691,9 +700,12 @@ export default function SalesReturnPage() {
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         idempotency_key: submissionKey.current,
-        refund_method: historicalReturn.current ? formState.refund_method : walkInRefund ? "ORIGINAL" : "CREDIT_NOTE",
-        payments: historicalReturn.current && splits.length > 1
-          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id })) : [],
+        refund_method: formState.refund_method || "CREDIT_NOTE",
+        payments: formState.refund_method === "MULTIPLE"
+          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id }))
+          : formState.refund_method === "BANK"
+            ? [{ mode: "BANK", amount: grandTotal, bank_id: formState.refund_bank_id ?? null }]
+            : [],
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         reason: formState.reason || undefined,
@@ -823,7 +835,7 @@ export default function SalesReturnPage() {
       setShowFromSource(true);
       return;
     }
-    if (!hasReturnCustomer(formState)) {
+    if (!isWalkInBill(formState) && !hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
     }
@@ -960,7 +972,7 @@ export default function SalesReturnPage() {
                 <div>
                   <p className="font-medium text-amber-900">Pay back now: {refundText || formatMoney(0)}</p>
                   <p className="text-xs text-amber-800">
-                    {refundPlan.short > 0
+                    {!originalRefund ? "Walk-in bill: paid back by the refund method chosen below." : refundPlan.short > 0
                       ? `${formatMoney(refundPlan.short)} is not covered by the money left on this bill.`
                       : "Walk-in bill: the money goes back the way the bill was paid."}
                   </p>
@@ -979,11 +991,23 @@ export default function SalesReturnPage() {
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
+                {/* How the customer is repaid. A walk-in (Cash Sale) has no account to credit, so no credit option. */}
+                <RefundMethodSection
+                  total={grandTotal}
+                  hasCustomer={Boolean(formState.customer_id)}
+                  canPayBackOriginal={walkInRefund && (formState.refund_tenders || []).length > 0}
+                  method={formState.refund_method || "CREDIT_NOTE"}
+                  onMethodChange={(m) => handleFormChange("refund_method", m)}
+                  legs={formState.payments || []}
+                  onLegsChange={(l) => handleFormChange("payments", l)}
+                  bankId={formState.refund_bank_id ?? null}
+                  onBankIdChange={(id) => handleFormChange("refund_bank_id", id)}
+                />
                 <PaymentSection
                   key={(formState.payments || []).length > 1 ? "split-refund" : "single-refund"}
                   type={type}
                   saleTotal={grandTotal}
-                  paymentMethod={historicalReturn.current ? formState.refund_method || "CASH" : "CREDIT_NOTE"}
+                  paymentMethod={formState.refund_method || "CREDIT_NOTE"}
                   onPaymentMethodChange={(m) => handleFormChange("refund_method", m)}
                   payments={formState.payments || []}
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
@@ -1026,7 +1050,7 @@ export default function SalesReturnPage() {
             currency={formState.currency || tenantCurrency || ""}
             primaryLabel="Save Return"
             onTertiary={handleReset}
-            onSaveDraft={walkInRefund ? undefined : handleSaveDraftClick}
+            onSaveDraft={originalRefund ? undefined : handleSaveDraftClick}
             saveDraftLoading={saving}
             onSecondary={() => { printAfterSaveRef.current = true; handleSaveClick(); }}
             onPrimary={handleSaveClick}

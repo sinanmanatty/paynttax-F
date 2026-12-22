@@ -72,7 +72,7 @@ it("saves the profile first, then the password, then signs out with a notice", a
   await waitFor(() => expect(navigate).toHaveBeenCalled());
   expect(calls).toEqual(["profile", "password"]);
   expect(updateProfile.mock.calls[0][0]).toMatchObject({ full_name: "Owner Renamed" });
-  expect(navigate).toHaveBeenCalledWith("/platform/login", {
+  expect(navigate).toHaveBeenCalledWith("/login", {
     replace: true,
     state: { notice: "Password changed. Sign in with your new password." },
   });
@@ -180,7 +180,7 @@ it("treats a change of letter case as the same email", async () => {
 
   await waitFor(() => expect(navigate).toHaveBeenCalled());
   expect(calls).toEqual(["profile", "password"]);
-  expect(navigate).toHaveBeenCalledWith("/platform/login", {
+  expect(navigate).toHaveBeenCalledWith("/login", {
     replace: true,
     state: { notice: "Password changed. Sign in with your new password." },
   });

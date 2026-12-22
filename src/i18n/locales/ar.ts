@@ -224,6 +224,43 @@ const ar = {
     "Email or Username": "البريد الإلكتروني أو اسم المستخدم",
     Password: "كلمة المرور",
     "Forgot?": "نسيت؟",
+    "Forgot password?": "نسيت كلمة المرور؟",
+    "Sign In": "تسجيل الدخول",
+    "Account Not Available": "الحساب غير متاح",
+    "We sent a 6-digit code to your email. It is valid for 10 minutes.":
+      "أرسلنا رمزًا من 6 أرقام إلى بريدك الإلكتروني. الرمز صالح لمدة 10 دقائق.",
+    "A code was sent a moment ago. You can request a new one shortly.":
+      "تم إرسال رمز قبل لحظات. يمكنك طلب رمز جديد بعد قليل.",
+    "We could not send the email right now. Please try again in a minute.":
+      "تعذر إرسال البريد الإلكتروني الآن. يرجى المحاولة مرة أخرى بعد دقيقة.",
+    "Too many requests. Please wait a few minutes and try again.":
+      "طلبات كثيرة جدًا. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.",
+    "The code is incorrect.":
+      "الرمز غير صحيح.",
+    "Attempts left: {{count}}":
+      "المحاولات المتبقية: {{count}}",
+    "This code has expired or is no longer valid. Request a new code.":
+      "انتهت صلاحية هذا الرمز أو لم يعد صالحًا. اطلب رمزًا جديدًا.",
+    "Too many wrong codes. This code no longer works. Request a new code.":
+      "رموز خاطئة كثيرة. لم يعد هذا الرمز يعمل. اطلب رمزًا جديدًا.",
+    "Try again in {{time}}.":
+      "حاول مرة أخرى بعد {{time}}.",
+    "Send again in {{time}}":
+      "إعادة الإرسال بعد {{time}}",
+    "Resend code in {{time}}":
+      "إعادة إرسال الرمز بعد {{time}}",
+    "Sending your code... waiting for confirmation from the email service.":
+      "جارٍ إرسال الرمز... بانتظار التأكيد من خدمة البريد الإلكتروني.",
+    "No confirmation from the email service yet. If the code does not arrive, request a new one.":
+      "لم يصل تأكيد من خدمة البريد الإلكتروني بعد. إذا لم يصلك الرمز، فاطلب رمزًا جديدًا.",
+    "Delivery is delayed. The code may take a few minutes to arrive.":
+      "تأخر التسليم. قد يستغرق وصول الرمز بضع دقائق.",
+    "Your email provider accepted the message. It usually arrives within a minute. If you do not see it, check your spam or promotions folder.":
+      "قبِل مزوّد بريدك الإلكتروني الرسالة. تصل عادةً خلال دقيقة. إذا لم تجدها، فتحقق من مجلد الرسائل غير المرغوب فيها أو العروض الترويجية.",
+    "We could not deliver the code to this email. Check the address and request a new code.":
+      "تعذّر تسليم الرمز إلى هذا البريد الإلكتروني. تحقق من العنوان واطلب رمزًا جديدًا.",
+    "Check your email for the 6-digit code. It is valid for 10 minutes.":
+      "تحقق من بريدك الإلكتروني للحصول على الرمز المكوّن من 6 أرقام. الرمز صالح لمدة 10 دقائق.",
     "Keep me logged in for 30 days": "إبقائي مسجل الدخول لمدة 30 يوما",
     "Signing in...": "جار تسجيل الدخول...",
     "Login to Dashboard": "الدخول إلى لوحة التحكم",

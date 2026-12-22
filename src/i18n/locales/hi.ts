@@ -224,6 +224,43 @@ const hi = {
     "Email or Username": "ईमेल या यूज़रनेम",
     Password: "पासवर्ड",
     "Forgot?": "भूल गए?",
+    "Forgot password?": "पासवर्ड भूल गए?",
+    "Sign In": "साइन इन करें",
+    "Account Not Available": "खाता उपलब्ध नहीं है",
+    "We sent a 6-digit code to your email. It is valid for 10 minutes.":
+      "हमने आपके ईमेल पर 6 अंकों का कोड भेजा है। यह 10 मिनट तक मान्य है।",
+    "A code was sent a moment ago. You can request a new one shortly.":
+      "अभी-अभी एक कोड भेजा गया है। आप थोड़ी देर में नया कोड मांग सकते हैं।",
+    "We could not send the email right now. Please try again in a minute.":
+      "अभी ईमेल नहीं भेजा जा सका। कृपया एक मिनट बाद फिर से प्रयास करें।",
+    "Too many requests. Please wait a few minutes and try again.":
+      "बहुत अधिक अनुरोध। कृपया कुछ मिनट रुककर फिर से प्रयास करें।",
+    "The code is incorrect.":
+      "कोड गलत है।",
+    "Attempts left: {{count}}":
+      "शेष प्रयास: {{count}}",
+    "This code has expired or is no longer valid. Request a new code.":
+      "यह कोड समाप्त हो गया है या अब मान्य नहीं है। नया कोड मांगें।",
+    "Too many wrong codes. This code no longer works. Request a new code.":
+      "बहुत अधिक गलत कोड। यह कोड अब काम नहीं करेगा। नया कोड मांगें।",
+    "Try again in {{time}}.":
+      "{{time}} बाद फिर से प्रयास करें।",
+    "Send again in {{time}}":
+      "{{time}} बाद फिर भेजें",
+    "Resend code in {{time}}":
+      "{{time}} बाद कोड फिर भेजें",
+    "Sending your code... waiting for confirmation from the email service.":
+      "आपका कोड भेजा जा रहा है... ईमेल सेवा से पुष्टि की प्रतीक्षा है।",
+    "No confirmation from the email service yet. If the code does not arrive, request a new one.":
+      "ईमेल सेवा से अभी तक पुष्टि नहीं मिली है। यदि कोड नहीं आता है, तो नया कोड मांगें।",
+    "Delivery is delayed. The code may take a few minutes to arrive.":
+      "डिलीवरी में देरी हो रही है। कोड आने में कुछ मिनट लग सकते हैं।",
+    "Your email provider accepted the message. It usually arrives within a minute. If you do not see it, check your spam or promotions folder.":
+      "आपके ईमेल प्रदाता ने संदेश स्वीकार कर लिया है। यह आमतौर पर एक मिनट में पहुंच जाता है। यदि यह न दिखे, तो अपना स्पैम या प्रमोशन फ़ोल्डर देखें।",
+    "We could not deliver the code to this email. Check the address and request a new code.":
+      "हम इस ईमेल पर कोड नहीं पहुंचा सके। पता जांचें और नया कोड मांगें।",
+    "Check your email for the 6-digit code. It is valid for 10 minutes.":
+      "6 अंकों के कोड के लिए अपना ईमेल देखें। यह 10 मिनट के लिए मान्य है।",
     "Keep me logged in for 30 days": "मुझे 30 दिनों तक लॉग इन रखें",
     "Signing in...": "साइन इन हो रहा है...",
     "Login to Dashboard": "डैशबोर्ड में लॉगिन करें",

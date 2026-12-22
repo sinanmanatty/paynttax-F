@@ -29,7 +29,7 @@ const submit = () => {
   render(<Login />);
   fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: "admin@example.test" } });
   fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "sample-password" } });
-  fireEvent.click(screen.getByRole("button", { name: "Login to Dashboard" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
 };
 
 beforeEach(() => {
@@ -61,14 +61,10 @@ it("shows the lockout message on 429", async () => {
   expect(await screen.findByText("Too many attempts. Try again later.")).toBeTruthy();
 });
 
-it("shows Admin Not Approved and Account Disabled from the server", async () => {
-  unified.mockRejectedValueOnce(rejected(403, "Admin Not Approved"));
+it("shows one generic message for every account that cannot sign in", async () => {
+  unified.mockRejectedValueOnce(rejected(403, "Account Not Available"));
   submit();
-  expect(await screen.findByText("Admin Not Approved")).toBeTruthy();
-  cleanup();
-  unified.mockRejectedValueOnce(rejected(403, "Account Disabled"));
-  submit();
-  expect(await screen.findByText("Account Disabled")).toBeTruthy();
+  expect(await screen.findByText("Account Not Available")).toBeTruthy();
 });
 
 it("logs in the Administrator tier", async () => {
@@ -103,9 +99,9 @@ it("logs in the company Admin tier", async () => {
   expect(useAuthStore.getState()).toMatchObject({ role: "admin", userId: 11, permissions: ["ITEM"] });
 });
 
-it("Forgot? opens the password reset page", () => {
+it("Forgot password? opens the password reset page", () => {
   render(<Login />);
-  fireEvent.click(screen.getByRole("button", { name: "Forgot?" }));
+  fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
   expect(navigate).toHaveBeenCalledWith("/forgot-password");
 });
 
@@ -123,7 +119,7 @@ it("sends User mode company email and username to the User login endpoint", asyn
   fireEvent.change(document.querySelector('input[type="password"]')!, {
     target: { value: "sample-password" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Login to Dashboard" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
   expect(user).toHaveBeenCalledWith("tenant@example.com", "clerk", "sample-password", false);
   expect(useAuthStore.getState()).toMatchObject({ role: "user", userId: 13 });
@@ -141,4 +137,37 @@ it("after sign-up shows a notice and prefills the email, never the password", ()
 it("shows no sign-up notice on a normal visit", () => {
   render(<Login />);
   expect(screen.queryByText("Account created. Sign in to start your free trial.")).toBeNull();
+});
+
+it("opens the screen the server names for the account", async () => {
+  unified.mockResolvedValueOnce({
+    success: true, tier: "admin", account_type: "company_admin", landing: "/dashboard", token: "t",
+    account: { id: 11, company_name: "Test Tenant", custom_roles: [], business_category: "SUPERMARKET" },
+  });
+  submit();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+});
+
+it("ignores a landing path that is not on the allowlist", async () => {
+  unified.mockResolvedValueOnce({
+    success: true, tier: "admin", landing: "https://evil.example/", token: "t",
+    account: { id: 11, company_name: "Test Tenant", custom_roles: [], business_category: "SUPERMARKET" },
+  });
+  submit();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+  expect(navigate).not.toHaveBeenCalledWith("https://evil.example/");
+});
+
+it("opens the kitchen screen for kitchen staff, as the server says", async () => {
+  user.mockResolvedValueOnce({
+    token: "user-token", landing: "/kds",
+    user: { id: 14, username: "cook", permissions: [], staff_role: "kitchen_staff" },
+  });
+  render(<Login />);
+  fireEvent.click(screen.getByRole("button", { name: "Staff member? Sign in with company email" }));
+  fireEvent.change(screen.getByPlaceholderText("Company Email"), { target: { value: "tenant@example.com" } });
+  fireEvent.change(screen.getByPlaceholderText("Username"), { target: { value: "cook" } });
+  fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "sample-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/kds"));
 });

@@ -1,6 +1,7 @@
 import type { StockRow } from "../../types/reportsPageType";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
 import type { Column } from "../Billing/NormalTable";
+import { quantityTotal } from "../../utils/quantityTotal";
 import { currencyCode } from "../../utils/currency";
 import { formatMoney as formatAmount } from "../../utils/currency";
 
@@ -34,6 +35,7 @@ export const stockColumns: Column<StockRow>[] = [
   {
     key: "stock",
     label: "STOCK",
+    renderTotal: quantityTotal,
     render: (row) => {
       // Backend sends "" (falls back to "Nos" below) for a product with no
       // Unit Master assigned -- "-" is defended against too in case a

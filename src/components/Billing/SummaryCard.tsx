@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PageType } from "../../types/pageTypes";
 import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
@@ -70,8 +70,14 @@ interface SummaryProps {
   roundingMode?: RoundingMode;
   // Reverse charge purchase/return: tax is self-assessed, so the payable excludes it.
   reverseCharge?: boolean;
-  // Purchase landed cost on the same bill. Display only: onGrandTotalChange still reports the goods total.
-  landedCost?: number;
+  // Purchase landed cost (freight on the same supplier bill). Optional and display only: when
+  // `onLandedCostClick` is given a "Landed cost" row follows Adjustment Entry and Grand Total shows the amount
+  // added; the page adds the same amount to the payable itself. Omitted => nothing changes anywhere else.
+  landedCostAmount?: number;
+  onLandedCostClick?: () => void;
+  // The charge editor, shown inside the box under the Landed cost row. It stays mounted in one place whether
+  // or not the row is there, so it can report availability and keep its preview.
+  landedCostPanel?: ReactNode;
 }
 
 const ROUNDED_PAYABLE = new Set([
@@ -98,7 +104,9 @@ export default function SummaryCard({
   roundingStep = 0,
   roundingMode = "nearest",
   reverseCharge = false,
-  landedCost = 0,
+  landedCostAmount = 0,
+  onLandedCostClick,
+  landedCostPanel,
 }: SummaryProps) {
   const baseData = summaryData[type];
 
@@ -142,6 +150,16 @@ export default function SummaryCard({
       })()
     : baseData;
 
+  const withLanded = onLandedCostClick
+    ? (() => {
+        const rows = [...data.rows];
+        const at = rows.findIndex((r) => r.type === "adjustment");
+        if (at < 0) return data;
+        rows.splice(at + 1, 0, { label: "Landed cost", type: "landedCost" as const });
+        return { ...data, rows };
+      })()
+    : data;
+
   const fmt = (n: number) => formatMoney(n);
 
   // Sales and purchase documents that move money store the payable at currency
@@ -178,8 +196,10 @@ export default function SummaryCard({
         return fmt(offerDiscountAmount);
       case "adjustment":
         return fmt(adjustmentAmount);
+      case "landedCost":
+        return fmt(landedCostAmount);
       case "grandTotal":
-        return fmt(grandTotal + landedCost);
+        return fmt(grandTotal + (onLandedCostClick ? landedCostAmount : 0));
       default:
         return fmt(0);
     }
@@ -222,12 +242,9 @@ export default function SummaryCard({
     onGrandTotalChange(toPayable(itemsTotal - rcmTax - discountAmount + total - offerAdjustment));
   };
 
-  return (
-    <div className="bg-white rounded-xl overflow-hidden border border-gray-300">
-      <div>
-        {data.rows.map((row, index) => (
+  const rowNodes = withLanded.rows.map((row, index) => (
           <div
-            key={index}
+            key={row.type ?? index}
             className="grid grid-cols-2 border-b border-gray-200 min-h-[40px]"
           >
             {/* LEFT */}
@@ -245,6 +262,14 @@ export default function SummaryCard({
                 >
                   <CirclePlus size={22} strokeWidth={1.7} />
                   Adjustment Entry
+                </button>
+              ) : row.type === "landedCost" ? (
+                <button
+                  onClick={onLandedCostClick}
+                  className="flex items-center gap-3 text-[#1b2b52] text-[15px]"
+                >
+                  <CirclePlus size={22} strokeWidth={1.7} />
+                  Landed cost (freight)
                 </button>
               ) : row.type === "discount" ? (
                 <button
@@ -289,7 +314,7 @@ export default function SummaryCard({
                 )
               ) : row.type === "grandTotal" ? (
                 <span className="text-[16px] font-bold text-[#1b2b52]">
-                  {fmt(grandTotal + landedCost)}
+                  {fmt(grandTotal + (onLandedCostClick ? landedCostAmount : 0))}
                 </span>
               ) : row.type === "taxAmt" && taxComponents.length > 0 ? (
                 <div className="text-right">
@@ -314,13 +339,17 @@ export default function SummaryCard({
               )}
             </div>
           </div>
-        ))}
-      </div>
-      {landedCost > 0 && (
-        <p role="note" className="border-t border-gray-200 px-4 py-2 text-xs text-[#5b6b8c]">
-          Grand Total includes landed cost {fmt(landedCost)}.
-        </p>
-      )}
+  ));
+  if (landedCostPanel) {
+    const rows = withLanded.rows;
+    const landedAt = rows.findIndex((r) => r.type === "landedCost");
+    const at = landedAt >= 0 ? landedAt : rows.findIndex((r) => r.type === "adjustment");
+    rowNodes.splice(at < 0 ? rows.length : at + 1, 0, <div key="landed-panel">{landedCostPanel}</div>);
+  }
+
+  return (
+    <div className="bg-white rounded-xl overflow-hidden border border-gray-300">
+      <div>{rowNodes}</div>
       {reverseCharge && taxAmount > 0 && (
         <p role="note" className="border-t border-gray-200 px-4 py-2 text-xs text-amber-800 bg-amber-50">
           Reverse charge: tax {fmt(taxAmount)} is not paid to the supplier. It is booked as input tax and

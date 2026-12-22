@@ -1,4 +1,6 @@
 import { pickDefaultOrderType } from "./defaultOrderType";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
+import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage } from "./restaurantMenuEligibility";
 import { orderIdentity, shouldResetPaymentSelection } from "./paymentModeReset";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1910,6 +1912,17 @@ export default function RestaurantCafePOS() {
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}
             holdUnavailableReason={v2HoldBlockedReason}
+          />
+          {/* UOM v3 S6: below-minimum approvals for this bill. Renders nothing while enforcement is off. Approvals
+              bind to the reserved settle key that Settle Bill then sends; posting re-checks and consumes them. */}
+          <PriceApprovalPanel
+            // The bill's lines in cart order (the KOT lines when the order has any, as Settle bills them; charge
+            // and fee lines never share the bill discount) with qty and line discount, plus the bill discount, so
+            // each line's net unit price matches posting. Combo lines take their share but are not checked (F2).
+            getItems={() => restaurantApprovalItems(usePosOrderStore.getState().cart)}
+            getHeaderDiscount={() => usePosOrderStore.getState().orderMeta.discountAmount || 0}
+            customerId={orderMeta.customerId ?? null}
+            getDocumentKey={() => settleStoreRef.current.reserveKey()}
           />
         </div>
       </div>

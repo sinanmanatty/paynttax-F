@@ -100,11 +100,15 @@ export default function CreateSalesReturnFromModal({
       .finally(() => setLoadingCustomers(false));
   }, [open]);
 
+  // Walk-in (Cash Sale) invoices have no customer record; id 0 asks the server for exactly those invoices.
+  const WALK_IN: CustomerOption = { id: 0, name: "Cash Sale (walk-in)" };
   const filteredCustomers = useMemo(() => {
-    if (!query.trim()) return [];
     const q = query.trim().toLowerCase();
-    return allCustomers.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 20);
-  }, [query, allCustomers]);
+    if (!q) return [];
+    const walkIn = sourceType === "invoice" && (WALK_IN.name.toLowerCase().includes(q) || "walk".startsWith(q)) ? [WALK_IN] : [];
+    return [...walkIn, ...allCustomers.filter((c) => c.name.toLowerCase().includes(q))].slice(0, 20);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, allCustomers, sourceType]);
 
   const handlePickSourceType = (type: SalesReturnSourceType) => {
     setSourceType(type);
@@ -233,9 +237,7 @@ export default function CreateSalesReturnFromModal({
                 )}
               </div>
 
-              <p className="text-xs text-gray-500">
-                Walk-in bill with no customer? Open it from Reports, Sales Report, and press Return.
-              </p>
+              <p className="text-xs text-gray-500">Walk-in bill with no customer? Type walk-in.</p>
 
               {showDropdown && (
                 <div className="border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto">

@@ -45,7 +45,7 @@ import {
   getBatchByBarcode,
 } from "../../services/inventory/batchService";
 import { getAllBundles, getBundleByBarcode, type Bundle } from "../../services/inventory/bundleService";
-import { bundlePriceScale } from "../../services/inventory/bundleCart";
+import { bundleAllocatedRate, bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getStockLocationPreference } from "../../services/creations/stockLocationService";
@@ -66,7 +66,7 @@ import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
-import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
+import { usePosListPrices } from "../../components/hooks/usePosListPrices";
 import { formatMoney } from "../../utils/currency";
 import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
@@ -686,67 +686,13 @@ export default function POS() {
 
 
 
-  // UOM v3 S7: customer / default price list for a line the cashier has just added (retail POS sells in the
-  // base unit, tax-exclusive). Batch lines keep batch pricing, a price changed since the line was added is
-  // kept, and a list whose prices include tax is ignored (no tax conversion here). Offers still run on top.
-  const [priceListsOn, setPriceListsOn] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    getInventoryFeatures()
-      .then((res: any) => {
-        const row = (res.data?.data || []).find((f: any) => f.feature === "PRICE_LISTS");
-        if (alive) setPriceListsOn(Boolean(row?.effective));
-      })
-      .catch(() => { if (alive) setPriceListsOn(false); });
-    return () => { alive = false; };
-  }, []);
-  // The customer on screen now, so a price list answer for a customer who has since been replaced is dropped.
-  const currentCustomerId = useRef<unknown>(null);
-  useEffect(() => { currentCustomerId.current = selectedCustomer?.id ?? null; }, [selectedCustomer?.id]);
-  const applyPosListPrice = (lineKey: string, productId: number, addedPrice: number) => {
-    if (!priceListsOn || !productId) return;
-    const askedFor = selectedCustomer?.id ?? null;
-    resolvePrice({ product_id: productId, tax_mode: "exclusive", convert_tax: true,
-                   customer_id: Number(selectedCustomer?.id) > 0 ? Number(selectedCustomer.id) : undefined })
-      .then((res: any) => {
-        if (currentCustomerId.current !== askedFor) return;
-        const found = res.data?.data;
-        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
-        if (!found.tax_converted && found.tax_inclusive) return;
-        const price = Number(found.price);
-        if (!Number.isFinite(price) || price < 0) return;
-        let changed = false;
-        const next = latestCart.current.map((item) => {
-          if (item.line_key !== lineKey || item.batch_id || Number(item.price) !== Number(addedPrice)) return item;
-          changed = true;
-          return { ...item, price, rate: price, price_source: "price_list" };
-        });
-        if (!changed) return;
-        latestCart.current = next;
-        setCart(next);
-      })
-      .catch(() => { /* no list price: the line keeps its normal price */ });
+  // Price-list prices of the active sale (rules in usePosListPrices). Declared after latestCart, which it updates.
+  const { priceProduct, priceAll, changeCustomer: changeListPriceCustomer, trackSale } =
+    usePosListPrices(latestCart, setCart);
+  const changeCustomer = (customer: any) => {
+    setSelectedCustomer(customer);
+    changeListPriceCustomer(customer);
   };
-
-  // Customer changed after items were added: lines still at their normal or list price take the new customer's
-  // list price (or go back to the normal price). Edited prices, batch lines and combos are left alone.
-  const pricedForCustomer = useRef<unknown>(undefined);
-  useEffect(() => {
-    const customerId = selectedCustomer?.id ?? null;
-    if (pricedForCustomer.current === undefined) { pricedForCustomer.current = customerId; return; }
-    if (pricedForCustomer.current === customerId || !priceListsOn) return;
-    pricedForCustomer.current = customerId;
-    const lines = latestCart.current.filter((item) => !item.batch_id && !item.bundle_id
-      && item.list_base_price !== undefined
-      && (item.price_source === "price_list" || Number(item.price) === Number(item.list_base_price)));
-    if (!lines.length) return;
-    const next = latestCart.current.map((item) => lines.includes(item)
-      ? { ...item, price: item.list_base_price, rate: item.list_base_rate, price_source: undefined } : item);
-    latestCart.current = next;
-    setCart(next);
-    lines.forEach((item) => applyPosListPrice(item.line_key, Number(item.id), Number(item.list_base_price)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCustomer?.id, priceListsOn]);
 
   const commitCartChange = (nextCart: any[]) => {
     // Backstop: every cart edit funnels through here.
@@ -793,7 +739,7 @@ export default function POS() {
     );
     commitCartChange(added.cart);
     if (added.isNew && !batchId) {
-      applyPosListPrice(added.lineKey, Number(product.id), added.price);
+      priceProduct(Number(product.id));
     }
   };
 
@@ -969,7 +915,7 @@ export default function POS() {
     const bundleInstanceId = `${bundle.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     for (const r of resolved) {
       const lineKey = `${makeLineKey(r.product.id, r.batchId)}:bundle:${bundleInstanceId}`;
-      const price = (Number(r.product.price) || 0) * scale;
+      const price = bundleAllocatedRate(Number(r.product.price) || 0, scale);
       const idx = nextCart.findIndex((item) => item.line_key === lineKey);
       if (idx !== -1) {
         nextCart[idx] = { ...nextCart[idx], qty: nextCart[idx].qty + r.qty };
@@ -1174,6 +1120,7 @@ export default function POS() {
           line_key: lineKey,
         },
       ]);
+      priceProduct(Number(unitSelectTarget.id));
     }
     setUnitSelectTarget(null);
   };
@@ -1190,6 +1137,7 @@ export default function POS() {
           const merged = {
             ...item,
             ...updatedItem,
+            price_source: safePrice === Number(item.price || item.rate || 0) ? item.price_source : "manual",
             price: safePrice,
             rate: safePrice,
             qty: safeQty,
@@ -1330,6 +1278,7 @@ export default function POS() {
       })),
     );
     setSelectedCustomer(hold.customer || null);
+    trackSale(hold.customer);
     setSelectedEmployee(hold.employee || null);
     // Held sales may carry the old shape (series / ledger / pricelist / typed location): keep only
     // date + employee; the stock location always comes from the live preference.
@@ -1361,6 +1310,7 @@ export default function POS() {
         toast("Current sale kept aside. Click New Sale to return to it.", { icon: "ℹ️" });
       }
 
+      trackSale(null, true);
       setCart(mapInvoiceToCart(full));
       setSelectedCustomer(
         full.customer_name
@@ -1393,6 +1343,8 @@ export default function POS() {
     latestCart.current = restoredCart;
     setCart(restoredCart);
     setSelectedCustomer(saved?.customer ?? null);
+    trackSale(saved?.customer);
+    priceAll(); // answers that were still on their way when the invoice was opened
     setSelectedEmployee(saved?.employee ?? null);
     if (saved) {
       setSalesInfo(saved.salesInfo);
@@ -1782,7 +1734,7 @@ export default function POS() {
         <CustomerModal
           open={showCustomer}
           onClose={() => setShowCustomer(false)}
-          onSelect={setSelectedCustomer}
+          onSelect={changeCustomer}
           customers={customers}
           onNewCustomer={() => {
             setShowCustomer(false);
@@ -1794,7 +1746,7 @@ export default function POS() {
           open={showNewCustomer}
           onClose={() => setShowNewCustomer(false)}
           onCreated={(customer) => {
-            setSelectedCustomer(customer);
+            changeCustomer(customer);
             setShowNewCustomer(false);
             loadCustomers();
           }}
@@ -1867,7 +1819,7 @@ export default function POS() {
           customerName={selectedCustomer?.name || "Cash Sale"}
           customer={selectedCustomer}
           customers={customers}
-          onCustomerChange={setSelectedCustomer}
+          onCustomerChange={changeCustomer}
           employee={selectedEmployee}
           salesInfo={salesInfo}
           cart={cart}

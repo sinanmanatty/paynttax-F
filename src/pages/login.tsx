@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useAuthStore } from "../store/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -7,6 +7,16 @@ import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
 import { unifiedLogin, userLogin } from "../services/authService";
 import AuthBrandPanel from "../components/auth/AuthBrandPanel";
+import { clearPlatformNotice, readPlatformNotice } from "../utils/platformSignOut";
+
+// The server names where each account opens. Only these paths are followed, so a
+// tampered or unexpected value can never send the browser somewhere else.
+const ALLOWED_LANDINGS = new Set(["/dashboard", "/kds", "/waiter"]);
+const safeLanding = (landing: unknown) =>
+  typeof landing === "string" && ALLOWED_LANDINGS.has(landing) ? landing : "/dashboard";
+
+// One answer for every account that cannot sign in even with the right password.
+const ACCOUNT_UNAVAILABLE = "Account Not Available";
 
 type Mode = "admin" | "user";
 
@@ -18,7 +28,13 @@ const Login = () => {
   const locationState = useLocation().state as { signupEmail?: string; notice?: string } | null;
   const signupEmail = locationState?.signupEmail ?? "";
   // Set when the app signs the user out on purpose (e.g. after a password change).
-  const notice = locationState?.notice ?? "";
+  // A sign-out that ends a platform session leaves with a full page load, so its
+  // notice comes through sessionStorage; it is shown once.
+  const [storedNotice] = useState(readPlatformNotice);
+  useEffect(() => {
+    clearPlatformNotice();
+  }, []);
+  const notice = (locationState?.notice ?? "") || storedNotice;
 
   // Two login modes (no visible tabs): "admin" is the default single
   // email + password form (server resolves the account tier); "user" is
@@ -106,12 +122,11 @@ const Login = () => {
           );
         }
 
-        navigate("/dashboard");
+        navigate(safeLanding(data.landing));
 
         return;
       } catch (error) {
-        const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-        if (handleAuthenticationError(error, detail === "Account Disabled" ? "Account Disabled" : "Admin Not Approved")) return;
+        if (handleAuthenticationError(error, ACCOUNT_UNAVAILABLE)) return;
       }
 
       setError(t("Invalid credentials"));
@@ -161,23 +176,15 @@ const Login = () => {
           data.user.assigned_kitchen_id ?? null,
         );
 
-        // Waiter/Kitchen Staff structure (2026-09-01): these two roles
-        // never land on the generic dashboard -- kitchen_staff always
-        // opens straight into their station's KDS queue, waiter always
-        // opens straight into the POS table-ordering view. Every other
-        // staff_role (admin/cashier/null) keeps the normal dashboard
-        // landing.
-        if (data.user.staff_role === "kitchen_staff") {
-          navigate("/kds");
-        } else if (data.user.staff_role === "waiter") {
-          navigate("/waiter");
-        } else {
-          navigate("/dashboard");
-        }
+        // Waiter/Kitchen Staff structure (2026-09-01): the server says where each
+        // staff role opens (kitchen_staff -> /kds, waiter -> /waiter, everyone
+        // else -> /dashboard). ProtectedRoute still locks those two roles to
+        // their screens.
+        navigate(safeLanding(data.landing));
 
         return;
       } catch (error) {
-        if (handleAuthenticationError(error, "User Suspended")) return;
+        if (handleAuthenticationError(error, ACCOUNT_UNAVAILABLE)) return;
       }
 
       setError(t("Invalid credentials"));
@@ -364,7 +371,7 @@ const Login = () => {
                       onClick={() => navigate("/forgot-password")}
                       className="text-xs text-blue-600 cursor-pointer hover:underline"
                     >
-                      {t("Forgot?")}
+                      {t("Forgot password?")}
                     </button>
                   </div>
 
@@ -423,7 +430,7 @@ const Login = () => {
                   type="submit"
                   className="min-h-11 w-full rounded-lg bg-blue-700 py-3 font-medium text-white transition hover:bg-blue-800"
                 >
-                  {loading ? t("Signing in...") : t("Login to Dashboard")}
+                  {loading ? t("Signing in...") : t("Sign In")}
                 </button>
               </form>
               <p className="mt-4 text-center text-sm text-slate-600">

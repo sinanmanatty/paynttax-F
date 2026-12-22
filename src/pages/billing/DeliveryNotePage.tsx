@@ -77,8 +77,8 @@ export default function DeliveryNotePage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
-  useSharedMoreInfoDefaults(setFormState);
   const listPriceResolver = usePriceListResolver(formState.customer_id, noteDate);
+  useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
   // chain ends in `|| undefined` (never a literal like "INR") -- if this
@@ -533,6 +533,7 @@ export default function DeliveryNotePage() {
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               resolveListPrice={listPriceResolver}
+              priceCustomerId={formState.customer_id}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle

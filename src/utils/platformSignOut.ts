@@ -1,15 +1,15 @@
 // After the app ends a platform session on purpose (sign-out, a new email),
-// it leaves for the platform sign-in with a full page load and a notice.
+// it leaves for the one sign-in page (/login) with a full page load and a notice.
 //
 // A router navigation is not enough here: clearing the sign-in re-renders the
 // route guard (ProtectedRoute) at once, and its redirect to the company
 // sign-in "/" lands before the lower-priority router navigation does.
 
-export const PLATFORM_LOGIN_PATH = "/platform/login";
+export const PLATFORM_LOGIN_PATH = "/login";
 
 const NOTICE_KEY = "platformSignInNotice";
 
-/** Go to the platform sign-in page, which then shows `notice` once. */
+/** Go to the sign-in page, which then shows `notice` once. */
 export function leaveForPlatformLogin(notice: string) {
   try {
     sessionStorage.setItem(NOTICE_KEY, notice);

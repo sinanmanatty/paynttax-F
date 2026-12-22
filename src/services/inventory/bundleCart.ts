@@ -5,6 +5,14 @@ export function bundlePriceScale(price: number, standaloneTotal: number) {
   return standaloneTotal > 0 ? Math.max(0, price) / standaloneTotal : 1;
 }
 
+// One component's allocated rate, rounded to 4 decimals like the server's
+// allocation (_round4). A raw float (e.g. 10 * 150/181) is refused by the
+// sale API ("Entered rate supports at most 6 decimal places") before the
+// server reprices the combo. Used by Sales Invoice and POS.
+export function bundleAllocatedRate(standaloneRate: number, scale: number) {
+  return Math.round((Number(standaloneRate) || 0) * scale * 10000) / 10000;
+}
+
 export interface BundleProduct {
   id: number;
   name?: string;
@@ -55,7 +63,7 @@ export async function prepareBundleComponents<T extends BundleProduct>(
   const scale = bundlePriceScale(bundle.price, standalone);
   const instance = `${bundle.id}-${crypto.randomUUID()}`;
   return resolved.map((r) => ({ ...r,
-    rate: Number(r.product.selling_price_exc_tax || 0) * scale,
+    rate: bundleAllocatedRate(Number(r.product.selling_price_exc_tax || 0), scale),
     bundle_id: bundle.id, bundle_instance_id: instance,
     bundle_name: bundle.name, bundle_price: bundle.price,
   }));

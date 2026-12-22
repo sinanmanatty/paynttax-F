@@ -9,11 +9,14 @@ import { BUSINESS_CATEGORIES } from "../components/auth/roleGroups";
 import AuthBrandPanel from "../components/auth/AuthBrandPanel";
 import {
   completeSignup,
+  getSignupDelivery,
   getSignupOptions,
   requestSignupCode,
   type SignupCountryOption,
+  type SignupDeliveryStatus,
   type SignupOptions,
 } from "../services/authService";
+import { formatWait, needsNewCode, readOtpError, type OtpError } from "./signupOtp";
 
 type Step = "verify" | "business" | "account";
 
@@ -86,7 +89,85 @@ const Signup = () => {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
+  // What happened to the email the server accepted (2026-12-10). The provider's
+  // "accepted" only means queued, so the page follows the real outcome; the server
+  // says when to ask again (poll_after) and when to stop (null).
+  const [delivery, setDelivery] = useState<{
+    id: string;
+    status: SignupDeliveryStatus;
+    pollIn: number | null;
+    seq: number;
+    sentAt: number;
+    noConfirmation: boolean;
+  } | null>(null);
+  // When the next code may be requested (ms since epoch); 0 = now. Set from the
+  // server's resend_in / retry_after, so the server stays the source of truth.
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [clock, setClock] = useState(() => Date.now());
+  const waitLeft = Math.max(0, Math.ceil((waitUntil - clock) / 1000));
+
+  useEffect(() => {
+    if (waitUntil <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setClock(now);
+      if (now >= waitUntil) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waitUntil]);
+
+  const startWait = (seconds: number) => {
+    const now = Date.now();
+    setClock(now);
+    setWaitUntil(seconds > 0 ? now + seconds * 1000 : 0);
+  };
+
+  const deliveryId = delivery?.id;
+  const deliveryPollIn = delivery?.pollIn ?? null;
+  const deliverySeq = delivery?.seq;
+  useEffect(() => {
+    if (!deliveryId || deliveryPollIn === null) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await getSignupDelivery(deliveryId);
+        if (cancelled) return;
+        if (res.status === "failed") {
+          // The code was voided; a new one may be requested after retry_after.
+          const now = Date.now();
+          setClock(now);
+          setWaitUntil(res.retry_after > 0 ? now + res.retry_after * 1000 : 0);
+        }
+        setDelivery((d) => {
+          if (!d || d.id !== deliveryId) return d;
+          const pollIn = res.poll_after ?? null;
+          return {
+            ...d,
+            status: res.status,
+            pollIn,
+            seq: d.seq + 1,
+            // After 2 minutes, or when the server stops, a still-pending email gets an
+            // honest "no confirmation yet" instead of "sending".
+            noConfirmation: res.status === "pending" && (pollIn === null || Date.now() - d.sentAt >= 120_000),
+          };
+        });
+      } catch (err) {
+        if (cancelled) return;
+        // A failed check is tried again in 10 s; an unknown delivery stops the checks.
+        const gone = axios.isAxiosError(err) && err.response?.status === 404;
+        setDelivery((d) => (d && d.id === deliveryId ? {
+          ...d,
+          pollIn: gone ? null : 10,
+          seq: d.seq + 1,
+          noConfirmation: d.status === "pending" && (gone || Date.now() - d.sentAt >= 120_000),
+        } : d));
+      }
+    }, deliveryPollIn * 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [deliveryId, deliveryPollIn, deliverySeq]);
 
   useEffect(() => {
     getSignupOptions()
@@ -117,6 +198,11 @@ const Signup = () => {
   const set = (key: keyof typeof form, value: string) => {
     setForm((f) => ({ ...f, [key]: value }));
     setError("");
+    // The resend wait belongs to the email it was set for; the server re-checks anyway.
+    if (key === "email") {
+      setWaitUntil(0);
+      setDelivery(null);
+    }
   };
 
   const goTo = (next: Step) => {
@@ -140,7 +226,24 @@ const Signup = () => {
     setError("");
   };
 
+  const otpMessage = (otp: OtpError) => {
+    switch (otp.code) {
+      case "otp_incorrect":
+        return otp.attemptsLeft !== null
+          ? `${t("The code is incorrect.")} ${t("Attempts left: {{count}}", { count: otp.attemptsLeft })}`
+          : t("The code is incorrect.");
+      case "rate_limited":
+        return otp.retryAfter > 0
+          ? `${t("Too many requests. Please wait a few minutes and try again.")} ${t("Try again in {{time}}.", { time: formatWait(otp.retryAfter) })}`
+          : t("Too many requests. Please wait a few minutes and try again.");
+      default:
+        return t(otp.message || "Something went wrong. Try again.");
+    }
+  };
+
   const readError = (err: unknown) => {
+    const otp = readOtpError(err);
+    if (otp) return otpMessage(otp);
     if (axios.isAxiosError(err)) {
       if (!err.response) return t("Cannot connect to server. Check your connection and try again.");
       if (err.response.status === 429) return t("Too many attempts. Try again later.");
@@ -177,14 +280,28 @@ const Signup = () => {
     try {
       setLoading(true);
       setError("");
+      setDelivery(null);
       const res = await requestSignupCode({
         email: form.email.trim(),
         phone: form.phone.trim(),
         country: form.country,
       });
-      setInfo(t(res.message));
       setCodeSent(true);
+      setCode("");
+      startWait(res.resend_in ?? 0);
+      // No delivery_id: nothing to follow, so the page says only "check your email".
+      const status: SignupDeliveryStatus = (res.delivery_id && res.delivery_status) || "untracked";
+      setDelivery({
+        id: res.delivery_id ?? "",
+        status,
+        pollIn: res.delivery_id && (status === "pending" || status === "delayed") ? 2 : null,
+        seq: 0,
+        sentAt: Date.now(),
+        noConfirmation: false,
+      });
     } catch (err) {
+      const otp = readOtpError(err);
+      if (otp && otp.retryAfter > 0) startWait(otp.retryAfter);
       setError(readError(err));
     } finally {
       setLoading(false);
@@ -242,6 +359,17 @@ const Signup = () => {
         navigate("/login", { replace: true, state: { signupEmail: form.email.trim() } });
       }
     } catch (err) {
+      const otp = readOtpError(err);
+      if (otp && otp.code === "rate_limited" && otp.retryAfter > 0) startWait(otp.retryAfter);
+      if (otp && (otp.code === "otp_incorrect" || needsNewCode(otp.code))) {
+        // Back to the code step: retype it, or request a new one there.
+        setStep("verify");
+        setCodeSent(true);
+        if (needsNewCode(otp.code)) {
+          setCode("");
+          setDelivery(null);
+        }
+      }
       setError(readError(err));
     } finally {
       setLoading(false);
@@ -252,6 +380,37 @@ const Signup = () => {
   const stepIndex = STEPS.findIndex((s) => s.key === step);
   const errorBox = error && (
     <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+  );
+  const deliveryFailed = delivery?.status === "failed";
+  const deliveryView: Record<SignupDeliveryStatus, { cls: string; text: string }> = {
+    pending: {
+      cls: "bg-blue-50 text-blue-800",
+      text: delivery?.noConfirmation
+        ? t("No confirmation from the email service yet. If the code does not arrive, request a new one.")
+        : t("Sending your code... waiting for confirmation from the email service."),
+    },
+    delayed: {
+      cls: "bg-amber-50 text-amber-800",
+      text: t("Delivery is delayed. The code may take a few minutes to arrive."),
+    },
+    delivered: {
+      cls: "bg-green-50 text-green-800",
+      text: t("Your email provider accepted the message. It usually arrives within a minute. If you do not see it, check your spam or promotions folder."),
+    },
+    failed: {
+      cls: "bg-red-50 text-red-700",
+      text: t("We could not deliver the code to this email. Check the address and request a new code."),
+    },
+    untracked: {
+      cls: "bg-blue-50 text-blue-800",
+      text: t("Check your email for the 6-digit code. It is valid for 10 minutes."),
+    },
+  };
+  const deliveryBox = delivery && (
+    <p role={deliveryFailed ? "alert" : "status"} aria-live="polite"
+      className={`rounded-lg p-3 text-sm ${deliveryView[delivery.status].cls}`}>
+      {deliveryView[delivery.status].text}
+    </p>
   );
 
   return (
@@ -328,13 +487,18 @@ const Signup = () => {
                       </div>
                     </div>
                     {errorBox}
-                    <button type="submit" disabled={loading || options === null} className={primaryBtn}>
-                      {loading ? t("Sending code...") : t("Send verification code")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <button type="submit" disabled={loading || options === null || waitLeft > 0} className={primaryBtn}>
+                      {loading
+                        ? t("Sending code...")
+                        : waitLeft > 0
+                          ? t("Send again in {{time}}", { time: formatWait(waitLeft) })
+                          : t("Send verification code")}{" "}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </>
                 ) : (
                   <>
-                    {info && <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">{info}</p>}
+                    {deliveryBox}
                     <p className="text-sm text-slate-600">
                       {t("Enter the 6-digit code sent to")} <span className="font-semibold">{form.email.trim()}</span>
                     </p>
@@ -345,16 +509,17 @@ const Signup = () => {
                         placeholder={t("6-digit code")} className={`${inputCls} text-lg tracking-[0.4em]`} />
                     </div>
                     {errorBox}
-                    <button type="submit" disabled={loading} className={primaryBtn}>
+                    <button type="submit" disabled={loading || deliveryFailed} className={primaryBtn}>
                       {t("Continue to Business Details")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <div className="flex justify-between text-sm">
                       <button type="button" className="text-blue-600 hover:underline" disabled={loading}
-                        onClick={() => { setCodeSent(false); setError(""); }}>
+                        onClick={() => { setCodeSent(false); setError(""); setDelivery(null); }}>
                         {t("Change email or phone")}
                       </button>
-                      <button type="button" className="text-blue-600 hover:underline" disabled={loading} onClick={sendCode}>
-                        {t("Resend code")}
+                      <button type="button" className="text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                        disabled={loading || waitLeft > 0} onClick={sendCode}>
+                        {waitLeft > 0 ? t("Resend code in {{time}}", { time: formatWait(waitLeft) }) : t("Resend code")}
                       </button>
                     </div>
                   </>
