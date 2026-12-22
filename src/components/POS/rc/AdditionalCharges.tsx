@@ -87,6 +87,7 @@ export default function AdditionalCharges({
   const [editTarget, setEditTarget] = useState<EditTarget>(null);
   const [chargeName, setChargeName] = useState("");
   const [amount, setAmount] = useState("");
+  const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -124,11 +125,30 @@ export default function AdditionalCharges({
     };
   }, [modalOpen]);
 
-  const otherType = useMemo(
-    () => types.find((t) => t.is_active && t.kind === "other"),
+  // Every active type with tax + income ledger set up can be picked at the POS.
+  const configuredTypes = useMemo(
+    () => types.filter((t) => t.is_active && t.configured),
     [types],
   );
-  const v2Configured = Boolean(otherType && otherType.configured);
+  const v2Configured = configuredTypes.length > 0;
+  const selectedType = useMemo(
+    () => configuredTypes.find((t) => t.id === selectedTypeId),
+    [configuredTypes, selectedTypeId],
+  );
+
+  const pickType = (t?: PosChargeType) => {
+    setSelectedTypeId(t?.id ?? null);
+    if (!t) return;
+    // "Other" is free text; Packaging/Delivery/etc. prefill name and default amount.
+    if (t.kind === "other") {
+      setChargeName("");
+      setAmount("");
+    } else {
+      setChargeName(t.name);
+      const d = Number(t.default_amount);
+      setAmount(d > 0 ? String(d) : "");
+    }
+  };
 
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
   const activeV2 = useMemo(
@@ -179,6 +199,12 @@ export default function AdditionalCharges({
     setEditTarget(null);
     setChargeName("");
     setAmount("");
+    setSelectedTypeId(null);
+    if (!legacyMode) {
+      const first =
+        configuredTypes.find((t) => t.kind === "other") ?? configuredTypes[0];
+      pickType(first);
+    }
     setModalOpen(true);
   };
 
@@ -195,6 +221,7 @@ export default function AdditionalCharges({
     setEditTarget(null);
     setChargeName("");
     setAmount("");
+    setSelectedTypeId(null);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -236,13 +263,13 @@ export default function AdditionalCharges({
         return;
       }
 
-      if (!otherType || !otherType.configured) {
-        toast.error("An active 'Other' charge type must be configured in POS Settings");
+      if (!selectedType) {
+        toast.error("Pick a configured charge type (set up in KOT Masters > Charge Types)");
         return;
       }
 
       runV2(
-        (o) => addPosCharge(o.id, otherType.id, o.version, amount.trim(), trimmedName),
+        (o) => addPosCharge(o.id, selectedType.id, o.version, amount.trim(), trimmedName),
         () => {
           setModalOpen(false);
           setIsExpanded(true);
@@ -284,7 +311,7 @@ export default function AdditionalCharges({
           {editable && (
             <button
               type="button"
-              disabled={busy || (!legacyMode && types.length > 0 && !v2Configured)}
+              disabled={busy || (!legacyMode && !v2Configured)}
               onClick={openAddModal}
               className="rounded border border-blue-600 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -297,7 +324,7 @@ export default function AdditionalCharges({
 
       {!legacyMode && types.length > 0 && !v2Configured && (
         <div className="my-1 rounded border border-amber-300 bg-amber-50 p-1.5 text-xs text-amber-800" role="alert">
-          Additional charges require an active &quot;Other&quot; charge type configured with tax and revenue ledger. Please configure it in POS Settings.
+          Additional charges need at least one active charge type with tax and income ledger set. Configure it under KOT Masters &gt; Charge Types.
         </div>
       )}
 
@@ -412,6 +439,26 @@ export default function AdditionalCharges({
             {/* Modal Form */}
             <form onSubmit={handleSubmit} className="p-5">
               <div className="space-y-3.5">
+                {!legacyMode && !editTarget && (
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-[#081b3f]">Charge Type</span>
+                    <select
+                      aria-label="Charge Type"
+                      value={selectedTypeId ?? ""}
+                      onChange={(e) =>
+                        pickType(configuredTypes.find((t) => t.id === Number(e.target.value)))
+                      }
+                      disabled={busy}
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-[#081b3f] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
+                    >
+                      {configuredTypes.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-[#081b3f]">Charge Name</span>
                   <input
@@ -442,9 +489,9 @@ export default function AdditionalCharges({
                   />
                 </label>
 
-                {!legacyMode && otherType && (
+                {!legacyMode && (editTarget ? undefined : selectedType) && (
                   <div className="rounded bg-slate-50 p-2 text-xs text-slate-500">
-                    Tax: <span className="font-medium text-slate-700">{taxText(otherType)}</span>
+                    Tax: <span className="font-medium text-slate-700">{taxText(selectedType)}</span>
                   </div>
                 )}
               </div>

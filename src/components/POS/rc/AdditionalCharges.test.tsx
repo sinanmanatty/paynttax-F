@@ -1,7 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AdditionalCharges from "./AdditionalCharges";
+
+const svc = vi.hoisted(() => ({
+  addPosCharge: vi.fn(),
+  listPosChargeTypes: vi.fn(),
+}));
+vi.mock("../../../services/billing/posOrderService", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  addPosCharge: svc.addPosCharge,
+  listPosChargeTypes: svc.listPosChargeTypes,
+}));
+
+const ct = (o: Record<string, unknown>) => ({
+  id: 1, code: "X", name: "X", kind: "other", default_amount: "0.00", tax_id: 14,
+  tax_exempt: false, revenue_ledger_id: 175, auto_apply_modes: [], suggest_modes: [],
+  is_active: true, configured: true, tax_label: "GST 5%", tax_rate: 5, tax_inclusive: false, ...o,
+});
 
 afterEach(cleanup);
 
@@ -164,5 +180,40 @@ describe("AdditionalCharges Popup UX", () => {
     fireEvent.click(removeBtn);
 
     expect(onRemove).toHaveBeenCalledWith("charge::1");
+  });
+
+  it("V2: picker lists configured types, prefills Packaging and submits its charge_type_id", async () => {
+    svc.listPosChargeTypes.mockResolvedValue([
+      ct({ id: 3, code: "OTHER", name: "Other Charge", kind: "other" }),
+      ct({ id: 1, code: "PACKAGING", name: "Packaging Charge", kind: "packaging", default_amount: "10.00" }),
+      ct({ id: 2, code: "DELIVERY", name: "Delivery Charge", kind: "delivery", default_amount: "30.00", configured: false }),
+    ]);
+    svc.addPosCharge.mockResolvedValue({ id: 9, version: 2, status: "draft", charges: [] });
+    const order = { id: 9, version: 1, status: "draft", charges: [] } as never;
+    render(
+      <AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />,
+    );
+
+    const add = await screen.findByRole("button", { name: "+ Add" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(add);
+
+    const select = screen.getByLabelText("Charge Type") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual(["Other Charge", "Packaging Charge"]);
+
+    fireEvent.change(select, { target: { value: "1" } });
+    expect((screen.getByLabelText("Charge Name") as HTMLInputElement).value).toBe("Packaging Charge");
+    expect(screen.getByDisplayValue("10")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Charge" }));
+    await waitFor(() => expect(svc.addPosCharge).toHaveBeenCalledWith(9, 1, 1, "10", "Packaging Charge"));
+  });
+
+  it("V2: + Add stays disabled with a warning when no type is configured", async () => {
+    svc.listPosChargeTypes.mockResolvedValue([ct({ id: 1, kind: "packaging", configured: false })]);
+    const order = { id: 9, version: 1, status: "draft", charges: [] } as never;
+    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

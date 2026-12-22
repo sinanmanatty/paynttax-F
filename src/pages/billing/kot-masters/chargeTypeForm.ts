@@ -17,7 +17,7 @@ export const emptyChargeTypeForm = (): ChargeTypeForm => ({
   code: "",
   name: "",
   kind: "other",
-  default_amount: "0",
+  default_amount: "",
   tax: "",
   revenue_ledger_id: "",
   modes: [],
@@ -44,13 +44,18 @@ export const buildChargeTypePayload = (f: ChargeTypeForm, isNew: boolean): PosCh
   const payload: PosChargeTypeSave = {
     name: f.name.trim(),
     kind: f.kind,
-    default_amount: f.default_amount.trim() === "" ? "0" : f.default_amount.trim(),
     tax_id: f.tax.startsWith("tax:") ? Number(f.tax.slice(4)) : null,
     tax_exempt: f.tax === "exempt",
     revenue_ledger_id: f.revenue_ledger_id ? Number(f.revenue_ledger_id) : null,
     auto_apply_modes: f.modes,
     is_active: f.is_active,
   };
+  // Backend rejects a zero/blank amount ("Amount must be a positive number"); leaving it out keeps
+  // the stored value (0.00 on create). Packaging/Delivery still need a positive amount to be Ready.
+  const amt = Number(f.default_amount);
+  if (f.default_amount.trim() !== "" && Number.isFinite(amt) && amt > 0) {
+    payload.default_amount = f.default_amount.trim();
+  }
   if (isNew) payload.code = f.code.trim().toUpperCase();
   return payload;
 };
@@ -60,5 +65,6 @@ export const validateChargeTypeForm = (f: ChargeTypeForm, isNew: boolean): strin
   if (!f.name.trim()) return "Name is required.";
   const amt = Number(f.default_amount);
   if (f.default_amount.trim() !== "" && (!Number.isFinite(amt) || amt < 0)) return "Amount must be 0 or more.";
+  if (f.kind !== "other" && !(amt > 0)) return "Packaging and Delivery need an amount above 0.";
   return "";
 };

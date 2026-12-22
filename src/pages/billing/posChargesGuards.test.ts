@@ -17,6 +17,11 @@ describe("holdBlockedReason", () => {
     expect(holdBlockedReason(true, { status: "open" })).toBeUndefined();
     expect(holdBlockedReason(true, null)).toBeUndefined();
   });
+  it("does not block a draft with no active charge", () => {
+    expect(holdBlockedReason(true, { status: "draft", charges: [] })).toBeUndefined();
+    expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "void" }] })).toBeUndefined();
+    expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "active" }] })).toBeTruthy();
+  });
   it("is inert when V2 is OFF", () => {
     expect(holdBlockedReason(false, { status: "draft" })).toBeUndefined();
   });

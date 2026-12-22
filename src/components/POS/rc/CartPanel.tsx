@@ -158,6 +158,8 @@ export default function CartPanel({
   // Invoice discount is allocated to the lines before tax (shared rule).
   // With the Total in the footer, the Subtotal / Discount / Charges / Tax breakdown sits under an arrow, closed until opened.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // Sent line whose "Bill now" box the cashier opened by tapping its quantity.
+  const [billQtyOpen, setBillQtyOpen] = useState<number | null>(null);
   const showDetails = !totalInFooter || detailsOpen;
   const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
   const totals = useMemo(() => {
@@ -383,13 +385,16 @@ export default function CartPanel({
                             `${allocation.batch_id} (${allocation.base_qty} base)`).join(", ")}
                         </div>}
                       {line.sentToKot && line.kot_item_id != null && onBillQtyChange && !isComboComponent &&
+                        (billQtyOpen === line.kot_item_id ||
+                          Number(billQtyByKotItem?.[line.kot_item_id] ?? line.qty) !== line.qty ||
+                          billQtyByKotItem?.[line.kot_item_id] === "") &&
                         <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-600">
                           Bill now
                           <input aria-label={`Bill now ${line.product_name}`} type="number" min="0" max={line.qty}
                             step="any" value={billQtyByKotItem?.[line.kot_item_id] ?? String(line.qty)}
                             className="w-20 rounded border border-slate-200 px-1 py-0.5"
                             onChange={(event) => onBillQtyChange(line.kot_item_id as number, event.target.value)} />
-                          / {line.qty} {line.unit}
+                          / {line.qty}
                         </label>}
 
                       {/* Unsent Combo Included Components Display */}
@@ -425,9 +430,23 @@ export default function CartPanel({
                           </button>
                         </div>
                       ) : (
-                        <div className="text-center font-semibold text-slate-600">
-                          {line.qty} {line.unit || ""}
-                        </div>
+                        (() => {
+                          const unit = line.unit && !["Base unit", "Nos"].includes(line.unit) ? ` ${line.unit}` : "";
+                          const canSplit = line.kot_item_id != null && onBillQtyChange && !isComboComponent;
+                          return canSplit ? (
+                            <button
+                              type="button"
+                              title="Bill only part of this quantity"
+                              aria-label={`Change bill quantity ${line.product_name}`}
+                              onClick={() => setBillQtyOpen((v) => (v === line.kot_item_id ? null : line.kot_item_id!))}
+                              className="mx-auto block min-h-11 min-w-11 rounded text-center font-semibold text-slate-600 hover:bg-slate-100"
+                            >
+                              {line.qty}{unit}
+                            </button>
+                          ) : (
+                            <div className="text-center font-semibold text-slate-600">{line.qty}{unit}</div>
+                          );
+                        })()
                       )}
                     </td>
                     <td className="px-4 py-2 text-right font-semibold text-[#081b3f]">

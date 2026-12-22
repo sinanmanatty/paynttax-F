@@ -96,6 +96,30 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
 
 const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n))}`;
 
+// Compact warning: an amber icon; the message shows on hover, keyboard focus or tap (touch screens have no hover).
+function NoticeIcon({ message, testId }: { message?: string; testId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="group relative inline-flex" data-testid={testId}>
+      <button
+        type="button"
+        aria-label="Show warning"
+        onClick={() => setOpen((v) => !v)}
+        onBlur={() => setOpen(false)}
+        className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-extrabold text-slate-900"
+      >
+        !
+      </button>
+      <span
+        role="status"
+        className={`absolute bottom-full left-0 z-50 mb-2 w-72 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-left text-xs font-medium text-amber-900 shadow-lg group-hover:block group-focus-within:block ${open ? "block" : "hidden"}`}
+      >
+        {message}
+      </span>
+    </span>
+  );
+}
+
 export default function ActionControls({
   activeRole,
   canSendToKot,
@@ -172,6 +196,10 @@ export default function ActionControls({
   const buttonBase = "h-11 min-w-0 flex-1 rounded-md px-1 text-[12px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
   const saveDisabled = settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0);
 
+  const holdNotice = holdUnavailableReason ? (
+    <NoticeIcon testId="v2-hold-unavailable" message={holdUnavailableReason} />
+  ) : null;
+
   return (
     <div className="border-t border-[#E0E0E0]">
       {/* Notices sit ABOVE the dark bar: this panel is bottom-anchored under the cart, so anything that appears later
@@ -189,23 +217,20 @@ export default function ActionControls({
         {!isWaiter && !splitMode && paymentMode === "CREDIT" && (
           <p className="text-[11px] text-amber-700">Billed to customer's account — needs a real customer on the order.</p>
         )}
-        {!isWaiter && settleBlocked && (
-          <div role="status" className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800" data-testid="v2-settlement-unavailable">
-            {settlementUnavailableReason}
-          </div>
-        )}
-        {holdUnavailableReason && (
-          <div role="status" className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800" data-testid="v2-hold-unavailable">
-            {holdUnavailableReason}
-          </div>
-        )}
+        {isWaiter && holdNotice}
       </div>
 
       {/* Dark footer: Total, then the payment method radios (Cash, each Payment Mode, Due, Split). */}
       {!isWaiter && (
         <div className="mt-2 bg-[#3B4047]">
           <div className="flex items-center justify-between px-3 pt-2">
-            <span className="text-[13px] font-semibold text-slate-200">Total</span>
+            <span className="flex items-center gap-2">
+              <span className="text-[13px] font-semibold text-slate-200">Total</span>
+              {settleBlocked && (
+                <NoticeIcon testId="v2-settlement-unavailable" message={settlementUnavailableReason} />
+              )}
+              {holdNotice}
+            </span>
             <span className="text-[22px] font-extrabold leading-none text-[#FFC107]" data-testid="footer-total">{money(total)}</span>
           </div>
           <div className="flex flex-nowrap items-center justify-between gap-x-2 overflow-x-auto px-3 py-2.5" role="radiogroup" aria-label="Payment method">

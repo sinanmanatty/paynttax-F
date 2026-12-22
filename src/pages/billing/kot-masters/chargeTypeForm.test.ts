@@ -30,6 +30,12 @@ describe("buildChargeTypePayload", () => {
   it("edit does not send code", () => {
     expect(buildChargeTypePayload(formFromChargeType(ct()), false).code).toBeUndefined();
   });
+  it("never sends a zero or blank amount (backend 422), sends a positive one", () => {
+    const f = { ...emptyChargeTypeForm(), code: "X", name: "X" };
+    expect(buildChargeTypePayload({ ...f, default_amount: "" }, true).default_amount).toBeUndefined();
+    expect(buildChargeTypePayload({ ...f, default_amount: "0" }, true).default_amount).toBeUndefined();
+    expect(buildChargeTypePayload({ ...f, default_amount: "12.5" }, true).default_amount).toBe("12.5");
+  });
   it("maps ledger and modes", () => {
     const p = buildChargeTypePayload(formFromChargeType(ct()), false);
     expect(p.revenue_ledger_id).toBe(9);
@@ -47,5 +53,11 @@ describe("validateChargeTypeForm", () => {
   });
   it("accepts valid", () => {
     expect(validateChargeTypeForm({ ...emptyChargeTypeForm(), code: "A", name: "A" }, true)).toBe("");
+  });
+  it("packaging and delivery need a positive amount, other does not", () => {
+    const base = { ...emptyChargeTypeForm(), code: "A", name: "A" };
+    expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "" }, true)).toMatch(/above 0/);
+    expect(validateChargeTypeForm({ ...base, kind: "delivery", default_amount: "0" }, true)).toMatch(/above 0/);
+    expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "10" }, true)).toBe("");
   });
 });

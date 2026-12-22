@@ -15,8 +15,14 @@ export type KotLink = { id: number; pos_order_id?: number | null };
 // Hold only saves cart + orderMeta locally, so an unsent V2 draft (which owns
 // server-side charges) cannot be held without losing them. Hold/Recall for
 // V2 drafts is deliberately NOT implemented.
-export function holdBlockedReason(chargesV2: boolean, order: { status: string } | null | undefined) {
-  return chargesV2 && order && order.status === "draft" ? V2_HOLD_UNAVAILABLE : undefined;
+export function holdBlockedReason(
+  chargesV2: boolean,
+  order: { status: string; charges?: { status: string }[] } | null | undefined,
+) {
+  if (!chargesV2 || order?.status !== "draft") return undefined;
+  // A draft whose charges were all removed has nothing to lose (unknown charges stay blocked).
+  if (order.charges && !order.charges.some((c) => c.status === "active")) return undefined;
+  return V2_HOLD_UNAVAILABLE;
 }
 
 // Legacy settlement stays available only for an order whose every sent KOT is
