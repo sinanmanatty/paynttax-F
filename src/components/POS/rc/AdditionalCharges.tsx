@@ -165,7 +165,8 @@ export default function AdditionalCharges({
     if (legacyMode) {
       return legacyCharges.reduce((sum, c) => sum + (c.amount || 0), 0);
     }
-    return activeV2.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
+    // Charges already on an earlier bill (guest split) are not payable again.
+    return activeV2.reduce((sum, c) => sum + (c.billed ? 0 : parseFloat(c.amount) || 0), 0);
   }, [legacyMode, legacyCharges, activeV2]);
 
   const totalChargesStr = `${currencySign()}${formatMoney(totalChargesNum)}`;
@@ -376,7 +377,8 @@ export default function AdditionalCharges({
                   <span className="tabular-nums font-medium text-slate-800">
                     {currencySign()}{formatMoney(Number(c.amount))}
                   </span>
-                  {editable && (
+                  {c.billed && <span className="text-[10px] font-semibold text-emerald-700">Billed</span>}
+                  {editable && !c.billed && (
                     <>
                       <button
                         type="button"

@@ -421,7 +421,7 @@ export default function CartPanel({
                         </div>
                       ) : (
                         (() => {
-                          const unit = line.unit && !["Base unit", "Nos"].includes(line.unit) ? ` ${line.unit}` : "";
+                          const unit = line.unit && !["Base unit", "Nos", "Number"].includes(line.unit) ? ` ${line.unit}` : "";
                           const canSplit = line.kot_item_id != null && onBillQtyChange && !isComboComponent;
                           return canSplit ? (
                             <button

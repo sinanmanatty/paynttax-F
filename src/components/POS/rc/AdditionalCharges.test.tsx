@@ -227,6 +227,21 @@ describe("AdditionalCharges Popup UX", () => {
     await waitFor(() => expect(svc.updatePosCharge).toHaveBeenCalledWith(9, 7, "10", 4, "Cake cutting"));
   });
 
+  it("V2: a billed charge is marked, left out of the total and cannot be edited or removed", async () => {
+    svc.listPosChargeTypes.mockResolvedValue([ct({ id: 3 })]);
+    const order = {
+      id: 9, version: 5, status: "open",
+      charges: [{ id: 7, charge_type_id: 3, name: "Packaging Charge", description: null, amount: "10.00", status: "active", billed: true }],
+    } as never;
+    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+
+    expect(await screen.findByText("Billed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    // Header total: the billed 10.00 is not payable again.
+    expect(screen.getByTestId("additional-charges").firstElementChild?.textContent).not.toContain("10.00");
+  });
+
   it("V2: + Add stays disabled with a warning when no type is configured", async () => {
     svc.listPosChargeTypes.mockResolvedValue([ct({ id: 1, kind: "packaging", configured: false })]);
     const order = { id: 9, version: 1, status: "draft", charges: [] } as never;
