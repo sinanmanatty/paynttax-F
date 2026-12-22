@@ -9,6 +9,7 @@ import {
   voidPosCharge,
   type PosChargeType,
   type PosOrder,
+  type PosOrderCharge,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
 import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
@@ -57,6 +58,15 @@ const taxText = (t?: PosChargeType) => {
   return `${t.tax_label}${t.tax_rate != null ? ` · ${t.tax_rate}%` : ""}${
     t.tax_inclusive == null ? "" : t.tax_inclusive ? " incl." : " excl."
   }`;
+};
+
+// The line shows the tax saved on the charge itself: the type's setup may have changed since it was added.
+const chargeTaxText = (c: PosOrderCharge, t?: PosChargeType) => {
+  if (c.tax_exempt) return "Exempt";
+  if (c.tax_id == null) return taxText(t);
+  const label = t && t.tax_id === c.tax_id && t.tax_label ? t.tax_label : "Tax";
+  const rate = c.tax_rate != null ? ` · ${Number(c.tax_rate)}%` : "";
+  return `${label}${rate}${c.tax_inclusive == null ? "" : c.tax_inclusive ? " incl." : " excl."}`;
 };
 
 type EditTarget = {
@@ -370,7 +380,7 @@ export default function AdditionalCharges({
                     {c.description || c.name}
                   </span>
                   <span className="block text-[10px] text-slate-400">
-                    {taxText(typeById.get(c.charge_type_id))}
+                    {chargeTaxText(c, typeById.get(c.charge_type_id))}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">

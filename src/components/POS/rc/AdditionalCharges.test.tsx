@@ -249,4 +249,17 @@ describe("AdditionalCharges Popup UX", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("V2: the line shows the tax saved on the charge, not the type's current setup", async () => {
+    // The type is taxed now; this charge was added while it was exempt.
+    svc.listPosChargeTypes.mockResolvedValue([ct({ id: 3 })]);
+    const order = {
+      id: 9, version: 2, status: "open",
+      charges: [{ id: 7, charge_type_id: 3, name: "Packaging Charge", description: null, amount: "10.00", status: "active", tax_id: null, tax_exempt: true, tax_rate: null }],
+    } as never;
+    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+
+    expect(await screen.findByText("Exempt")).toBeTruthy();
+    expect(screen.queryByText(/GST 5%/)).toBeNull();
+  });
 });
