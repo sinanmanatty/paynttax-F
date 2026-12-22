@@ -71,6 +71,48 @@ export function withKnownKot<T extends { id: number }>(list: T[], kot: T | null 
   return list.some((k) => k.id === kot.id) ? list : [...list, kot];
 }
 
+// Drops list responses that are out of date: older than one already applied, or requested before a local change
+// (barrier). Without it, a poll that started before a KOT was sent replaces the list and loses the new KOT.
+// A slow request is still applied when nothing newer has landed, so polling cannot starve.
+export function createResponseGate() {
+  let issued = 0;
+  let floor = 0;
+  return {
+    start() {
+      const mine = ++issued;
+      return () => {
+        if (mine <= floor) return false;
+        floor = mine;
+        return true;
+      };
+    },
+    barrier() {
+      floor = issued;
+    },
+  };
+}
+
+type V2ChargeAmount = {
+  amount: string;
+  status: string;
+  billed?: boolean;
+  tax_exempt?: boolean;
+  tax_rate?: string | null;
+  tax_inclusive?: boolean | null;
+};
+
+// Unbilled charges as exclusive-mode preview lines. An inclusive tax is taken out of the amount, so the cart
+// total matches the bill the server creates.
+export function v2ChargeLines(charges: V2ChargeAmount[]) {
+  return charges
+    .filter((c) => c.status === "active" && !c.billed)
+    .map((c) => {
+      const amount = parseFloat(c.amount) || 0;
+      const tax_pct = c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0;
+      return { qty: 1, rate: c.tax_inclusive ? amount / (1 + tax_pct / 100) : amount, discount_pct: 0, tax_pct };
+    });
+}
+
 export class StaleOrderError extends Error {
   constructor() {
     super("The order was cleared while it was being created");

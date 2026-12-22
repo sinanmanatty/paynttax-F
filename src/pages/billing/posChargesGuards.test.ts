@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createGuardedOrder,
+  createResponseGate,
+  v2ChargeLines,
   holdBlockedReason,
   settlementBlockedReason,
   StaleOrderError,
@@ -19,11 +21,47 @@ describe("holdBlockedReason", () => {
   });
   it("does not block a draft with no active charge", () => {
     expect(holdBlockedReason(true, { status: "draft", charges: [] })).toBeUndefined();
-    expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "void" }] })).toBeUndefined();
+    expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "voided" }] })).toBeUndefined();
     expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "active" }] })).toBeTruthy();
   });
   it("is inert when V2 is OFF", () => {
     expect(holdBlockedReason(false, { status: "draft" })).toBeUndefined();
+  });
+});
+
+describe("v2ChargeLines", () => {
+  const charge = { amount: "10.00", status: "active", tax_rate: "5.000" };
+  it("takes an inclusive tax out of the amount and leaves an exclusive one as is", () => {
+    const [incl, excl] = v2ChargeLines([{ ...charge, tax_inclusive: true }, { ...charge, tax_inclusive: false }]);
+    expect(incl.rate * (1 + incl.tax_pct / 100)).toBeCloseTo(10, 6);
+    expect(excl.rate).toBe(10);
+  });
+  it("skips voided and billed charges", () => {
+    expect(v2ChargeLines([{ ...charge, status: "voided" }, { ...charge, billed: true }])).toEqual([]);
+  });
+});
+
+describe("createResponseGate", () => {
+  it("drops a response requested before a local change, keeps the one requested after", () => {
+    const gate = createResponseGate();
+    const before = gate.start();
+    gate.barrier();
+    const after = gate.start();
+    expect(before()).toBe(false);
+    expect(after()).toBe(true);
+  });
+  it("drops an older response that arrives after a newer one", () => {
+    const gate = createResponseGate();
+    const older = gate.start();
+    const newer = gate.start();
+    expect(newer()).toBe(true);
+    expect(older()).toBe(false);
+  });
+  it("still applies a slow response when nothing newer has landed", () => {
+    const gate = createResponseGate();
+    const slow = gate.start();
+    gate.start();
+    expect(slow()).toBe(true);
   });
 });
 

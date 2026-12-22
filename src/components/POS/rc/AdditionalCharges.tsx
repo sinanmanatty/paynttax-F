@@ -248,7 +248,7 @@ export default function AdditionalCharges({
         return;
       }
       runV2(
-        (o) => updatePosCharge(o.id, Number(editTarget.idOrKey), amount.trim(), o.version),
+        (o) => updatePosCharge(o.id, Number(editTarget.idOrKey), amount.trim(), o.version, trimmedName),
         () => {
           setModalOpen(false);
           setEditTarget(null);
@@ -468,7 +468,8 @@ export default function AdditionalCharges({
                     placeholder="e.g. Service Charge, Delivery Fee"
                     value={chargeName}
                     onChange={(e) => setChargeName(e.target.value)}
-                    disabled={busy}
+                    // Legacy fee lines only store a new amount, so their name is read-only when editing.
+                    disabled={busy || (legacyMode && editTarget !== null)}
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none transition focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
                     autoFocus
                   />

@@ -12,6 +12,7 @@ import PosSalesUnitSelector from "./PosSalesUnitSelector";
 // @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
 import PosBatchAllocator from "./PosBatchAllocator";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { v2ChargeLines } from "../../../pages/billing/posChargesGuards";
 
 type Props = {
   cart: CartLine[];
@@ -64,7 +65,7 @@ type Props = {
   // create_kot/create_invoice time.
   offerPreviews?: Record<number, OfferPreview>;
   additionalChargesSlot?: React.ReactNode;
-  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; status: string; billed?: boolean }[];
+  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; tax_inclusive?: boolean | null; status: string; billed?: boolean }[];
   canVoidItem?: boolean;
   onVoidSentItem?: (line: CartLine) => void;
   // Company Round Off for this bill (signed, 0 when the setting is off). The Total row shows the amount
@@ -143,18 +144,7 @@ export default function CartPanel({
   // same rule as the backend settlement), so they are added AFTER the invoice
   // discount was allocated over the product lines. Never part of `cart`, so
   // they cannot be counted twice.
-  const chargeLines = useMemo(
-    () =>
-      (v2Charges ?? [])
-        .filter((c) => c.status === "active" && !c.billed)
-        .map((c) => ({
-          qty: 1,
-          rate: parseFloat(c.amount) || 0,
-          discount_pct: 0,
-          tax_pct: c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0,
-        })),
-    [v2Charges],
-  );
+  const chargeLines = useMemo(() => v2ChargeLines(v2Charges ?? []), [v2Charges]);
   // Invoice discount is allocated to the lines before tax (shared rule).
   // With the Total in the footer, the Subtotal / Discount / Charges / Tax breakdown sits under an arrow, closed until opened.
   const [detailsOpen, setDetailsOpen] = useState(false);

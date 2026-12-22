@@ -17,6 +17,7 @@ export type PosOrderCharge = {
   tax_id: number | null;
   tax_exempt: boolean;
   tax_rate: string | null;
+  tax_inclusive?: boolean;
   revenue_ledger_id: number | null;
   source: "auto" | "manual";
   status: "active" | "voided";
@@ -87,8 +88,13 @@ export const addPosCharge = async (
   description?: string,
 ) => unwrap<PosOrder>(await api.post(`/pos-orders/${id}/charges`, { charge_type_id, amount, description, expected_version }));
 
-export const updatePosCharge = async (id: number, chargeId: number, amount: string, expected_version: number) =>
-  unwrap<PosOrder>(await api.put(`/pos-orders/${id}/charges/${chargeId}`, { amount, expected_version }));
+export const updatePosCharge = async (
+  id: number,
+  chargeId: number,
+  amount: string,
+  expected_version: number,
+  description?: string,
+) => unwrap<PosOrder>(await api.put(`/pos-orders/${id}/charges/${chargeId}`, { amount, description, expected_version }));
 
 export const voidPosCharge = async (id: number, chargeId: number, expected_version: number, reason?: string) =>
   unwrap<PosOrder>(await api.post(`/pos-orders/${id}/charges/${chargeId}/void`, { expected_version, reason }));

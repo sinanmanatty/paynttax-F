@@ -48,6 +48,8 @@ import {
 import {
   createGuardedOrder,
   holdBlockedReason,
+  createResponseGate,
+  v2ChargeLines,
   settlementBlockedReason,
   StaleOrderError,
   withKnownKot,
@@ -361,18 +363,9 @@ export default function RestaurantCafePOS() {
   // discounted product totals. They live on the server order, never in `cart`,
   // so they cannot be counted twice.
   const v2ChargeTotals = useMemo(() => {
-    const active = chargesV2 && posOrder?.charges ? posOrder.charges.filter((c) => c.status === "active" && !c.billed) : [];
-    if (active.length === 0) return null;
-    return calcPreviewSalesInvoice(
-      active.map((c) => ({
-        qty: 1,
-        rate: parseFloat(c.amount) || 0,
-        discount_pct: 0,
-        tax_pct: c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0,
-      })),
-      "exclusive",
-      0,
-    ).totals;
+    const lines = chargesV2 && posOrder?.charges ? v2ChargeLines(posOrder.charges) : [];
+    if (lines.length === 0) return null;
+    return calcPreviewSalesInvoice(lines, "exclusive", 0).totals;
   }, [chargesV2, posOrder?.charges]);
   const cartSubtotal = calcTaxTotals(billingPricingCart.map((line) => calcPreviewSalesLine(line, "exclusive"))).sub_total
     + (v2ChargeTotals?.sub_total ?? 0);
@@ -624,12 +617,15 @@ export default function RestaurantCafePOS() {
   // identical (include_active so a still-open ticket from an earlier
   // shift never silently drops off, see GET /kot's include_active
   // semantics, KotRepository.py).
+  const todayKotsGate = useRef(createResponseGate());
   const loadTodayKots = useCallback(async () => {
+    const isCurrent = todayKotsGate.current.start();
     try {
       const now = new Date();
       const from_date = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
       const to_date = new Date(new Date(from_date).getTime() + 24 * 60 * 60 * 1000).toISOString();
       const res = await getKots({ from_date, to_date, include_active: true });
+      if (!isCurrent()) return;
       setTodayKots(extractRows(res));
       setTodayKotsLoaded(true);
     } catch (err) {
@@ -1165,7 +1161,10 @@ export default function RestaurantCafePOS() {
       // Ownership of the new KOT is known from the response -- add it to the
       // loaded list now so the V2 settlement guard does not report
       // "ownership unresolved" until the next poll (see withKnownKot).
+      // A poll already in flight predates this KOT; drop it and fetch a fresh list.
+      todayKotsGate.current.barrier();
       setTodayKots((prev) => withKnownKot(prev, kot));
+      void loadTodayKots();
       // First KOT round promotes a V2 draft to open (new version) -- refresh.
       if (v2Order) void getPosOrder(v2Order.id).then(setPosOrder).catch(() => undefined);
       setLastKot(kot);
@@ -1173,7 +1172,7 @@ export default function RestaurantCafePOS() {
       return kot;
     },
     [cart, orderMeta, activeRole, buildKotItems, buildOrderMetaJsonWithNarration,
-      markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds],
+      markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds, loadTodayKots],
   );
 
   // KOT + immediate ticket print -- same send-to-kitchen action as above,

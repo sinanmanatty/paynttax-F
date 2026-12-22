@@ -6,11 +6,13 @@ import AdditionalCharges from "./AdditionalCharges";
 const svc = vi.hoisted(() => ({
   addPosCharge: vi.fn(),
   listPosChargeTypes: vi.fn(),
+  updatePosCharge: vi.fn(),
 }));
 vi.mock("../../../services/billing/posOrderService", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   addPosCharge: svc.addPosCharge,
   listPosChargeTypes: svc.listPosChargeTypes,
+  updatePosCharge: svc.updatePosCharge,
 }));
 
 const ct = (o: Record<string, unknown>) => ({
@@ -150,7 +152,7 @@ describe("AdditionalCharges Popup UX", () => {
 
     const nameInput = screen.getByDisplayValue("Late Surcharge");
     const amountInput = screen.getByDisplayValue("50");
-    expect(nameInput).toBeTruthy();
+    expect((nameInput as HTMLInputElement).disabled).toBe(true);
     expect(amountInput).toBeTruthy();
 
     fireEvent.change(amountInput, { target: { value: "65.00" } });
@@ -207,6 +209,22 @@ describe("AdditionalCharges Popup UX", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add Charge" }));
     await waitFor(() => expect(svc.addPosCharge).toHaveBeenCalledWith(9, 1, 1, "10", "Packaging Charge"));
+  });
+
+  it("V2: editing a charge sends the new name with the amount", async () => {
+    svc.listPosChargeTypes.mockResolvedValue([ct({ id: 3, name: "Other Charge" })]);
+    const order = {
+      id: 9, version: 4, status: "draft",
+      charges: [{ id: 7, charge_type_id: 3, name: "Other Charge", description: "Corkage", amount: "10.00", status: "active" }],
+    } as never;
+    svc.updatePosCharge.mockResolvedValue(order);
+    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("Corkage"), { target: { value: "Cake cutting" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(svc.updatePosCharge).toHaveBeenCalledWith(9, 7, "10", 4, "Cake cutting"));
   });
 
   it("V2: + Add stays disabled with a warning when no type is configured", async () => {
