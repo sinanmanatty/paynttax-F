@@ -395,6 +395,9 @@ export default function SalesReturnPage() {
       }));
       setPrefillItems(loaded.items as InitialItem[]);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
+      if (loaded.left_out_lines.length > 0) {
+        toast.error(`Cannot be returned here, left out: ${loaded.left_out_lines.join(", ")}`);
+      }
     } catch (error) {
       // Surface the backend's actual reason (e.g. a real 404 "Source
       // document not found" from a stale/wrong-tenant id) instead of a

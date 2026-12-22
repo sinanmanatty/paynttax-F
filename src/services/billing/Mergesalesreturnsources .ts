@@ -20,6 +20,8 @@ export interface LoadedSalesReturnSource {
   source_type: SalesReturnSourceType;
   source_id: number;
   source_no: string;
+  /** Names of source lines with no item (additional charge, open item); they cannot be returned. */
+  left_out_lines: string[];
   items: Array<{
     product_id: number | null;
     product_name: string;
@@ -63,6 +65,10 @@ export async function loadSalesReturnFromSource(
   const data = res?.data?.data;
   if (!data) return null;
 
+  // The return save only sends lines that have an item. Loading the others would show a
+  // refund total larger than what gets posted.
+  const rows: any[] = data.items ?? [];
+
   return {
     customer_id: data.customer_id ?? null,
     customer_name: data.customer_name ?? "",
@@ -79,7 +85,8 @@ export async function loadSalesReturnFromSource(
     source_type: data.source_type,
     source_id: data.source_id,
     source_no: data.source_no ?? "",
-    items: (data.items ?? []).map((i: any) => ({
+    left_out_lines: rows.filter((i) => !i.product_id).map((i) => String(i.product_name || "Unnamed line")),
+    items: rows.filter((i) => i.product_id).map((i: any) => ({
       product_id: i.product_id ?? null,
       product_name: i.product_name,
       product_code: i.product_code ?? null,
