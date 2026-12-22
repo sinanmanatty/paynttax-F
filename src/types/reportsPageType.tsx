@@ -75,6 +75,7 @@ export interface SalesReportRow {
   paymentStatus?: string;
 
   netValue: number;
+  additionalCharges?: number;
   taxAmount: number;
   netAmount: number;
 

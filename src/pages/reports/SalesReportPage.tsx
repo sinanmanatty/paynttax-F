@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
-import { salesReportColumns } from "../../components/columns/salesReportColumns.ts";
+import { salesColumnsFor } from "../../components/columns/salesReportColumns.ts";
 import { getReportErrorMessage, getSalesReport } from "../../services/reports/reportsService";
 import { useAuthStore } from "../../store/authStore";
 // @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
@@ -27,6 +27,10 @@ export const normalizeSalesRows = (rows: any[]) =>
     paymentStatus: reportStatus(row.paymentStatus),
     paymentMode: reportStatus(row.paymentMode || row.payMode),
     status: reportStatus(row.paymentStatus || row.status),
+    // Sent as display text ("10.00 INR") in the row details; the list needs it as a number.
+    additionalCharges: Number.parseFloat(
+      row.info?.find((item: any) => item?.label === "Additional Charges")?.value ?? "",
+    ) || 0,
   }));
 
 export default function SalesReportPage() {
@@ -73,12 +77,12 @@ export default function SalesReportPage() {
       ? "All branches"
       : "Selected branch",
     subtitleSingle: "Selected sales transaction",
-    columns: salesReportColumns,
+    columns: salesColumnsFor(data),
     data,
     dateKey: "invoiceDate",
     dateColumnKey: "invoiceDate",
-    amountKeys: ["netValue", "taxAmount", "netAmount"],
-    totalKeys: ["netValue", "taxAmount", "netAmount"],
+    amountKeys: ["netValue", "additionalCharges", "taxAmount", "netAmount"],
+    totalKeys: ["netValue", "additionalCharges", "taxAmount", "netAmount"],
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadSalesReport,

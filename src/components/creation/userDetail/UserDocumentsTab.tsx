@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReportListPage, { type ReportPageConfig } from "../../reports/ReportListPage";
-import { salesReportColumns } from "../../columns/salesReportColumns";
+import { salesColumnsFor, salesReportColumns } from "../../columns/salesReportColumns";
 import { salesReturnReportColumns } from "../../columns/salesReturnReportColumns";
 import { purchaseReportColumns } from "../../columns/purchaseReportColumns";
 import { purchaseReturnReportColumns } from "../../columns/purchaseReturnReportColumns.tsx";
@@ -113,18 +113,22 @@ export default function UserDocumentsTab({
     load(applied.current);
   }, [load]);
 
+  const moneyKeys = kind === "sales"
+    ? ["netValue", "additionalCharges", "taxAmount", "netAmount"]
+    : ["netValue", "taxAmount", "netAmount"];
+
   const config: ReportPageConfig = {
     embedded: true,
     breadcrumbType: cfg.breadcrumbType,
     title: `${cfg.label} - ${userName}`,
     subtitle: `Created by ${userName}`,
     subtitleSingle: `Created by ${userName}`,
-    columns: cfg.columns,
+    columns: kind === "sales" ? salesColumnsFor(data) : cfg.columns,
     data,
     dateKey: cfg.dateKey,
     dateColumnKey: cfg.dateKey,
-    amountKeys: ["netValue", "taxAmount", "netAmount"],
-    totalKeys: ["netValue", "taxAmount", "netAmount"],
+    amountKeys: moneyKeys,
+    totalKeys: moneyKeys,
     initialFilters,
     serverDateFilter: true,
     onFilterChange: load,
