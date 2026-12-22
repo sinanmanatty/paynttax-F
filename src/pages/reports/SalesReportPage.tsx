@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
+import CancelVoucherDialog from "../../components/common/CancelVoucherDialog";
+import { cancelInvoice } from "../../services/billing/invoiceService";
 import { salesColumnsFor } from "../../components/columns/salesReportColumns.ts";
 import { getReportErrorMessage, getSalesReport } from "../../services/reports/reportsService";
 import { useAuthStore } from "../../store/authStore";
@@ -39,6 +42,10 @@ export default function SalesReportPage() {
     scopeForTenant(state, tenantId));
   const requestId = useRef(0);
   const navigate = useNavigate();
+  // Cancelling a posted bill is the admin's decision (the server refuses everyone else).
+  const isAdmin = useAuthStore((state) => state.role) === "admin";
+  const [cancelTarget, setCancelTarget] = useState<{ id: number; invoiceNo: string } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
@@ -70,6 +77,21 @@ export default function SalesReportPage() {
     loadSalesReport(appliedFilters.current);
   }, [selectedScope]);
 
+  const handleConfirmCancel = async (reason: string) => {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelInvoice(cancelTarget.id, reason);
+      toast.success(`${cancelTarget.invoiceNo} cancelled`);
+      setCancelTarget(null);
+      loadSalesReport(appliedFilters.current);
+    } catch (error) {
+      toast.error(getReportErrorMessage(error, "Failed to cancel invoice"));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const config: ReportPageConfig = {
     breadcrumbType: "sales_report",
     title: "Sales Report",
@@ -91,8 +113,13 @@ export default function SalesReportPage() {
     filtersSlot: <AdminBranchSelector />,
     createRoute: "/user/billing",
     expandable: true,
-    actions: { print: true, returnSale: true, edit: true },
+    actions: { print: true, returnSale: true, edit: true, cancel: isAdmin },
     onActionClick: (type, row) => {
+      if (type === "cancel") {
+        setCancelTarget({ id: row.id, invoiceNo: row.invoiceNo });
+        return;
+      }
+
       if (type === "edit") {
         navigate("/billing", {
           state: {
@@ -117,5 +144,20 @@ export default function SalesReportPage() {
     },
   };
 
-  return <ReportListPage config={config} />;
+  return (
+    <>
+      <ReportListPage config={config} />
+      {cancelTarget && (
+        <CancelVoucherDialog
+          voucherNo={cancelTarget.invoiceNo}
+          busy={cancelling}
+          onClose={() => !cancelling && setCancelTarget(null)}
+          onConfirm={handleConfirmCancel}
+          message="This reverses the accounting entries for this invoice and cannot be undone. A bill from a kitchen order goes back to that order: cancel its KOT to return the stock."
+          keepLabel="Keep invoice"
+          confirmLabel="Cancel invoice"
+        />
+      )}
+    </>
+  );
 }

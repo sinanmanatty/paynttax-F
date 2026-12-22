@@ -226,7 +226,8 @@ export const postInvoice = (id: number) => api.put(`/sale/${id}/post`);
 
 export const payInvoice = (id: number) => api.put(`/sale/${id}/pay`);
 
-export const cancelInvoice = (id: number) => api.put(`/sale/${id}/cancel`);
+// Admin only; the reason is kept in the activity log.
+export const cancelInvoice = (id: number, reason: string) => api.put(`/sale/${id}/cancel`, { reason });
 
 // ─── Drafts ─────────────────────────────────────────────────────────────────
 
