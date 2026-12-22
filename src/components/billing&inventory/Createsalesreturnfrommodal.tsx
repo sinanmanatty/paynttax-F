@@ -233,6 +233,10 @@ export default function CreateSalesReturnFromModal({
                 )}
               </div>
 
+              <p className="text-xs text-gray-500">
+                Walk-in bill with no customer? Open it from Reports, Sales Report, and press Return.
+              </p>
+
               {showDropdown && (
                 <div className="border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto">
                   {loadingCustomers ? (

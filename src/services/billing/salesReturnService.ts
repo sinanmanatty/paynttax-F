@@ -94,7 +94,8 @@ export interface SalesReturnCreate {
     receipt_mode?: boolean;
     currency?: string;
     tax_mode?: string;
-    // Historical settlement codes remain readable; new no-refund returns use CREDIT_NOTE.
+    // Historical settlement codes remain readable. New returns: CREDIT_NOTE (customer account), or ORIGINAL for a
+    // walk-in bill, where the server pays back the way the bill was paid.
     refund_method?: string;
     payments?: { mode: string; amount: number; bank_id?: number | null }[];
     discount_amount?: number;

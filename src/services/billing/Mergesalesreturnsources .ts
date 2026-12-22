@@ -2,6 +2,7 @@ import {
   getSalesReturnFromSource,
   type SalesReturnSourceType,
 } from "./salesReturnService";
+import type { RefundTender } from "../../pages/billing/walkInRefund";
 
 // Shape consumed directly by SalesReturnPage's setFormState / prefillItems.
 // Mirrors loadInvoiceFromSource's return shape from Mergeinvoicesources.ts.
@@ -20,6 +21,9 @@ export interface LoadedSalesReturnSource {
   source_type: SalesReturnSourceType;
   source_id: number;
   source_no: string;
+  /** The bill has no customer account: its return is paid back, not credited. */
+  walk_in: boolean;
+  refund_tenders: RefundTender[];
   /** Names of source lines with no item (additional charge, open item); they cannot be returned. */
   left_out_lines: string[];
   items: Array<{
@@ -85,6 +89,8 @@ export async function loadSalesReturnFromSource(
     source_type: data.source_type,
     source_id: data.source_id,
     source_no: data.source_no ?? "",
+    walk_in: data.source_type === "invoice" && data.customer_id == null,
+    refund_tenders: data.refund_tenders ?? [],
     left_out_lines: rows.filter((i) => !i.product_id).map((i) => String(i.product_name || "Unnamed line")),
     items: rows.filter((i) => i.product_id).map((i: any) => ({
       product_id: i.product_id ?? null,

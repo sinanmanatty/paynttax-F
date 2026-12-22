@@ -12,6 +12,7 @@ import {
   hasReturnCustomer,
   resolveReturnCustomerId,
 } from "./salesReturnCustomer";
+import { isWalkInBill, planWalkInRefund } from "./walkInRefund";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
@@ -151,21 +152,27 @@ function ReturnForm({
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <label className="text-xs font-medium text-gray-500">Customer *</label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Customer
-            </button>
+            {!isWalkInBill(formState) && (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
+              >
+                <span className="text-base leading-none">+</span> New Customer
+              </button>
+            )}
           </div>
-          <CustomerSelect
-            customers={customers}
-            value={formState.customer_id || ""}
-            displayValue={formState.customer_name || ""}
-            onChange={(c) => handleCustomerChange(String(c.id))}
-            onClear={() => { h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", ""); }}
-          />
+          {isWalkInBill(formState) ? (
+            <input readOnly aria-label="Customer" value={`${formState.customer_name || CASH_SALE_NAME} (walk-in)`} className={readOnlyCls} />
+          ) : (
+            <CustomerSelect
+              customers={customers}
+              value={formState.customer_id || ""}
+              displayValue={formState.customer_name || ""}
+              onChange={(c) => handleCustomerChange(String(c.id))}
+              onClear={() => { h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", ""); }}
+            />
+          )}
         </div>
 
         <Field label="Phone">
@@ -336,6 +343,11 @@ export default function SalesReturnPage() {
     true,
   );
 
+  // A walk-in bill has no account to credit: the server pays the return back the way the bill was paid.
+  const walkInRefund = !editingReturnId && isWalkInBill(formState);
+  const refundPlan = planWalkInRefund(formState.refund_tenders || [], grandTotal);
+  const refundText = refundPlan.splits.map((s) => `${s.label} ${formatMoney(s.amount)}`).join(" + ");
+
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
@@ -392,6 +404,8 @@ export default function SalesReturnPage() {
         source_type: loaded.source_type,
         source_id: loaded.source_id,
         source_no: loaded.source_no,
+        walk_in: loaded.walk_in,
+        refund_tenders: loaded.refund_tenders,
       }));
       setPrefillItems(loaded.items as InitialItem[]);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
@@ -486,6 +500,8 @@ export default function SalesReturnPage() {
           source_type: loaded.source_type || undefined,
           source_id: loaded.source_id || undefined,
           source_no: loaded.source_no || undefined,
+          walk_in: false,
+          refund_tenders: [],
         }));
         setPrefillItems(
           (loaded.items || []).map((item: any) => {
@@ -539,7 +555,7 @@ export default function SalesReturnPage() {
       setShowFromSource(true);
       return;
     }
-    if (!hasReturnCustomer(formState)) {
+    if (!walkInRefund && !hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
     }
@@ -548,6 +564,16 @@ export default function SalesReturnPage() {
     if (validItems.length === 0) {
       toast.error("Please add at least one item to return");
       return;
+    }
+    if (walkInRefund) {
+      if (!String(formState.reason || "").trim()) {
+        toast.error("Enter the reason for this refund");
+        return;
+      }
+      if (refundPlan.short > 0) {
+        toast.error(`The refund is ${formatMoney(refundPlan.short)} more than what is left of the money paid on this bill`);
+        return;
+      }
     }
     const splits = formState.payments || [];
     if (historicalReturn.current && splits.length > 0) {
@@ -651,7 +677,7 @@ export default function SalesReturnPage() {
 
     try {
       const payload: SalesReturnCreate = {
-        customer_id: resolveReturnCustomerId(formState),
+        customer_id: walkInRefund ? undefined : resolveReturnCustomerId(formState),
         customer_name: formState.customer_name || undefined,
         trn_no: formState.trn_no || undefined,
         phone: formState.phone || undefined,
@@ -665,7 +691,7 @@ export default function SalesReturnPage() {
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         idempotency_key: submissionKey.current,
-        refund_method: historicalReturn.current ? formState.refund_method : "CREDIT_NOTE",
+        refund_method: historicalReturn.current ? formState.refund_method : walkInRefund ? "ORIGINAL" : "CREDIT_NOTE",
         payments: historicalReturn.current && splits.length > 1
           ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id })) : [],
         discount_amount: discountAmount,
@@ -710,18 +736,23 @@ export default function SalesReturnPage() {
       const saveResponse = editingReturnId
         ? await updateSalesReturn(editingReturnId, payload)
         : await createSalesReturn(payload);
+      // The number shown on screen was only a preview: another till may have taken it since.
+      const savedReturn = (saveResponse as any)?.data?.data;
+      const savedNo: string = savedReturn?.return_no || returnNo;
       submissionKey.current = crypto.randomUUID();
       historicalReturn.current = false;
       if (status !== "draft" && payload.receipt_mode) {
         const savedId = (saveResponse as any)?.data?.data?.id;
-        toast(`Return ${returnNo} added no stock yet. Record the goods received under Units, Pricing & Returns`
+        toast(`Return ${savedNo} added no stock yet. Record the goods received under Units, Pricing & Returns`
           + (savedId ? ` (return ID ${savedId}).` : "."), { duration: 9000 });
       }
 
       if (status === "draft") {
-        toast.success(`Draft ${returnNo} saved`);
+        toast.success(`Draft ${savedNo} saved`);
       } else if (shouldPrint && printSnapshot) {
-        const paymentMode = payload.refund_method || "CREDIT_NOTE";
+        // For a walk-in refund only the saved return knows how it was paid back.
+        const refunds: { mode: string; amount: number; bank_id?: number | null }[] = savedReturn?.payments || [];
+        const paymentMode = walkInRefund ? savedReturn?.refund_method || "CASH" : payload.refund_method || "CREDIT_NOTE";
         // The return is now actually saved -- its response items carry the
         // backend-persisted taxable_base/tax_amt (repository/billing/
         // salesReturnRepository.py::_serialize, same field every line
@@ -742,11 +773,14 @@ export default function SalesReturnPage() {
         });
         openPrintForm("sales_return", {
           ...printSnapshot,
+          invoiceNo: savedNo,
+          ...(walkInRefund ? { paymentMode: refunds.length > 1
+            ? refunds.map((p) => `${p.mode} ${formatMoney(p.amount)}`).join(" + ") : paymentMode } : {}),
           items,
-          bankDetails: resolvePrintBankDetails(banks, paymentMode),
+          bankDetails: resolvePrintBankDetails(banks, paymentMode, walkInRefund ? refunds[0]?.bank_id : undefined),
         });
       } else {
-        setSavedReturnNo(returnNo);
+        setSavedReturnNo(savedNo);
         setSuccessOpen(true);
       }
 
@@ -921,6 +955,28 @@ export default function SalesReturnPage() {
               onTaxComponentsChange={setTaxComponents}
             />
 
+            {walkInRefund && (
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="font-medium text-amber-900">Pay back now: {refundText || formatMoney(0)}</p>
+                  <p className="text-xs text-amber-800">
+                    {refundPlan.short > 0
+                      ? `${formatMoney(refundPlan.short)} is not covered by the money left on this bill.`
+                      : "Walk-in bill: the money goes back the way the bill was paid."}
+                  </p>
+                </div>
+                <Field label="Reason *">
+                  <input
+                    aria-label="Reason for refund"
+                    value={formState.reason || ""}
+                    onChange={(e) => handleFormChange("reason", e.target.value)}
+                    placeholder="Why is this refunded?"
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            )}
+
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
                 <PaymentSection
@@ -970,7 +1026,7 @@ export default function SalesReturnPage() {
             currency={formState.currency || tenantCurrency || ""}
             primaryLabel="Save Return"
             onTertiary={handleReset}
-            onSaveDraft={handleSaveDraftClick}
+            onSaveDraft={walkInRefund ? undefined : handleSaveDraftClick}
             saveDraftLoading={saving}
             onSecondary={() => { printAfterSaveRef.current = true; handleSaveClick(); }}
             onPrimary={handleSaveClick}
@@ -1031,7 +1087,9 @@ export default function SalesReturnPage() {
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Sales Return"
-        message={`Are you sure you want to save Sales Return ${returnNo || ""}?`}
+        message={walkInRefund
+          ? `Save Sales Return ${returnNo || ""} and pay back ${refundText}?`
+          : `Are you sure you want to save Sales Return ${returnNo || ""}?`}
         onClose={() => setConfirmOpen(false)}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
