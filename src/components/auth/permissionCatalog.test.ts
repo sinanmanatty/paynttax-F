@@ -33,7 +33,7 @@ describe("role drawer permission placement", () => {
     const missing = [...used].filter((p) => {
       if (offered.has(p) || HIDDEN_PERMISSIONS.has(p)) return false;
       // KOT section is category-gated: only presets grant these.
-      if (p === "KOT" || p === "KOT_MASTERS") return false;
+      if (["KOT", "KOT_MASTERS", "KDS_SCREEN", "WAITER_SCREEN"].includes(p)) return false;
       // Parent-only aliases (e.g. UNITS_CATEGORIES -> UNIT / CATEGORY)
       return !hasPermission([...offered], p);
     });
