@@ -7,6 +7,7 @@ import { cancelInvoice } from "../../services/billing/invoiceService";
 import { salesColumnsFor } from "../../components/columns/salesReportColumns.ts";
 import { getReportErrorMessage, getSalesReport } from "../../services/reports/reportsService";
 import { useAuthStore } from "../../store/authStore";
+import { canCancelInvoices } from "../../utils/invoicePermission";
 // @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
 // @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
@@ -42,8 +43,7 @@ export default function SalesReportPage() {
     scopeForTenant(state, tenantId));
   const requestId = useRef(0);
   const navigate = useNavigate();
-  // Cancelling a posted bill is the admin's decision (the server refuses everyone else).
-  const isAdmin = useAuthStore((state) => state.role) === "admin";
+  const canCancel = canCancelInvoices(useAuthStore((state) => state.role), useAuthStore((state) => state.permissions));
   const [cancelTarget, setCancelTarget] = useState<{ id: number; invoiceNo: string } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const today = localDate(new Date());
@@ -113,7 +113,7 @@ export default function SalesReportPage() {
     filtersSlot: <AdminBranchSelector />,
     createRoute: "/user/billing",
     expandable: true,
-    actions: { print: true, returnSale: true, edit: true, cancel: isAdmin },
+    actions: { print: true, returnSale: true, edit: true, cancel: canCancel },
     onActionClick: (type, row) => {
       if (type === "cancel") {
         setCancelTarget({ id: row.id, invoiceNo: row.invoiceNo });
