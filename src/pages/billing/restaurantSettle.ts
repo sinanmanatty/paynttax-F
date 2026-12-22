@@ -15,6 +15,8 @@ type SettleCheckInput = {
   kitchenMode: KitchenMode;
   /** The cashier already chose "Bill anyway" for lines the kitchen has not marked ready. */
   ignoreNotReady?: boolean;
+  /** Cash-on-delivery order whose cash the cashier has not confirmed yet. */
+  codCashPending?: boolean;
   cart: Array<Pick<CartLine, "kot_item_id">>;
   /** Live kitchen status per KOT item id. */
   itemStatusById: Record<number, string | undefined>;
@@ -30,7 +32,7 @@ type SettleCheckInput = {
 };
 
 export type SettleCheck =
-  | { ok: false; message: string; needsConfirm?: boolean }
+  | { ok: false; message: string; needsConfirm?: boolean; confirm?: "cod" }
   | { ok: true; hasCashLeg: boolean; splitPayments: SplitPayment[] };
 
 /**
@@ -41,7 +43,7 @@ export type SettleCheck =
  * re-validates the rest.
  */
 export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
-  const { kitchenMode, ignoreNotReady, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, customerId, bankId, cartPayable } = input;
+  const { kitchenMode, ignoreNotReady, codCashPending, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, customerId, bankId, cartPayable } = input;
 
   // Kitchen screen only: lines the kitchen has not marked ready. Warn, let the cashier bill anyway
   // (guests leave, kitchens forget to tap). Printer/counter-only tenants have nothing to tap.
@@ -94,6 +96,11 @@ export function checkSettlePreconditions(input: SettleCheckInput): SettleCheck {
         message: `Split payments (${currencySign()}${formatMoney(paid)}) must equal total (${currencySign()}${formatMoney(due)})`,
       };
     }
+  }
+
+  // Saving records the cash as received, so it must be in the shop first. Bank or Due needs no question.
+  if (codCashPending && hasCashLeg) {
+    return { ok: false, needsConfirm: true, confirm: "cod", message: "Has the rider brought the cash?" };
   }
 
   return { ok: true, hasCashLeg, splitPayments };

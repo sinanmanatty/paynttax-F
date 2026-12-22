@@ -132,7 +132,9 @@ export type OrderMeta = {
   customerPhone: string;
   // Delivery
   deliveryAddress: string;
-  isCod: boolean;
+  /** Delivery only. true = cash on delivery, false = the cashier said it is already paid, null = not asked yet
+   *  (treated as cash on delivery, so a rider is never told "nothing to collect" by mistake). */
+  isCod: boolean | null;
   // Optional -- who's taking this delivery, assignable any time (at order
   // creation or later) and never required to confirm/send the KOT
   // (2026-09-04). Employee, not a login User -- no separate Driver/
@@ -172,7 +174,7 @@ const emptyOrderMeta: OrderMeta = {
   coverCount: null,
   customerPhone: "",
   deliveryAddress: "",
-  isCod: false,
+  isCod: null,
   driverId: null,
   driverName: null,
   aggregatorPlatform: null,
@@ -744,7 +746,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         coverCount: (meta.cover_count as number) ?? null,
         customerPhone: (meta.customer_phone as string) || kot?.phone || "",
         deliveryAddress: (meta.delivery_address as string) || "",
-        isCod: Boolean(meta.is_cod),
+        isCod: typeof meta.is_cod === "boolean" ? meta.is_cod : null,
         driverId: (meta.driver_id as number) ?? null,
         driverName: (meta.driver_name as string) || null,
         aggregatorPlatform: (meta.aggregator_platform as string) ?? null,
@@ -824,7 +826,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         coverCount: (meta.cover_count as number) ?? null,
         customerPhone: (meta.customer_phone as string) || primary?.phone || "",
         deliveryAddress: (meta.delivery_address as string) || "",
-        isCod: Boolean(meta.is_cod),
+        isCod: typeof meta.is_cod === "boolean" ? meta.is_cod : null,
         driverId: (meta.driver_id as number) ?? null,
         driverName: (meta.driver_name as string) || null,
         aggregatorPlatform: (meta.aggregator_platform as string) ?? null,

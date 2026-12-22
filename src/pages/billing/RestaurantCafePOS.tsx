@@ -99,6 +99,7 @@ import {
   buildKotModeTag as kotModeTagFor,
   buildOrderMetaJsonWithNarration as orderMetaJsonWithNarrationFor,
   buildPackagingNote as packagingNoteFor,
+  isCodOrder,
   kotSendFailureMessage,
   orderModeForMode,
 } from "./restaurantOrderMeta";
@@ -247,7 +248,7 @@ export default function RestaurantCafePOS() {
   // than before while the value is unknown.
   const [kitchenMode, setKitchenMode] = useState<KitchenMode>("screen");
   // Settle Bill asked "kitchen has not marked lines ready, bill anyway?" -- kept so Yes repeats the same action.
-  const [notReadyPrompt, setNotReadyPrompt] = useState<{ message: string; printAfter: boolean } | null>(null);
+  const [notReadyPrompt, setNotReadyPrompt] = useState<{ message: string; printAfter: boolean; kind: "kitchen" | "cod" } | null>(null);
   const [posOrder, setPosOrder] = useState<PosOrder | null>(null);
   const [billQtyByKotItem, setBillQtyByKotItem] = useState<Record<number, string>>({});
   const staffRoleForCharges = useAuthStore((st) => st.staffRole);
@@ -688,6 +689,8 @@ export default function RestaurantCafePOS() {
         order_type_name: (first.order_type_name as string | null) ?? null,
         customer_name: (first.customer_name as string | null) ?? null,
         token_number: (first.order_meta_json?.token_number as string | undefined) ?? null,
+        is_cod: modeById.get(first.order_type_id) === "Delivery" && first.order_meta_json?.is_cod !== false,
+        driver_name: (first.order_meta_json?.driver_name as string | undefined) ?? null,
         grand_total: rounds.reduce((sum, k) => sum + kotOpenAmount(k), 0),
         billing_state: (rounds.some((k) => k.billing_state === "partially_billed")
           ? "partially_billed"
@@ -1065,11 +1068,9 @@ export default function RestaurantCafePOS() {
       aggregator_platform: orderMeta.aggregatorPlatform,
       platform_order_id: orderMeta.platformOrderId,
       rider_pickup_pin: orderMeta.riderPickupPin,
-      // Online orders don't use the isCod flag at all (that's a
-      // Delivery-mode-only field) -- most aggregator orders are prepaid, and
-      // there's no aggregator API integration here to check payment status,
-      // so this only ever reflects the real Delivery COD choice.
-      is_cod: orderMeta.isCod,
+      // Delivery only: the slip says "collect" unless the cashier marked the order already paid.
+      // Online orders are paid to the platform, so nothing is collected.
+      is_cod: isCodOrder(orderMeta),
       // What the rider collects is the rounded payable amount, the same figure as the bill's grand total.
       grand_total: cartPayable,
       item_count: cart.filter((l) => !l.isFeeLine).length,
@@ -1892,15 +1893,17 @@ export default function RestaurantCafePOS() {
 
       <ConfirmDialog
         open={notReadyPrompt !== null}
-        title="Kitchen not ready"
-        message={`${notReadyPrompt?.message ?? ""}. Bill anyway?`}
-        confirmLabel="Bill anyway"
-        cancelLabel="Wait"
+        title={notReadyPrompt?.kind === "cod" ? "Cash on delivery" : "Kitchen not ready"}
+        message={notReadyPrompt?.kind === "cod" ? notReadyPrompt.message : `${notReadyPrompt?.message ?? ""}. Bill anyway?`}
+        confirmLabel={notReadyPrompt?.kind === "cod" ? "Cash received" : "Bill anyway"}
+        cancelLabel={notReadyPrompt?.kind === "cod" ? "Not yet" : "Wait"}
         onCancel={() => setNotReadyPrompt(null)}
         onConfirm={() => {
           const printAfter = notReadyPrompt?.printAfter ?? false;
+          const cashReceived = notReadyPrompt?.kind === "cod";
           setNotReadyPrompt(null);
-          void handleSettleBill(printAfter, true);
+          // The cash question comes after the kitchen one, so the kitchen is already settled by then.
+          void handleSettleBill(printAfter, true, cashReceived);
         }}
       />
 

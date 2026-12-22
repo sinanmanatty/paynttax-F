@@ -60,6 +60,20 @@ describe("checkSettlePreconditions", () => {
     expect(r).toEqual({ ok: true, hasCashLeg: false, splitPayments: [] });
   });
 
+  it("asks whether the rider brought the cash before a COD order is saved as cash", () => {
+    expect(checkSettlePreconditions({ ...base, codCashPending: true })).toEqual({
+      ok: false, needsConfirm: true, confirm: "cod", message: "Has the rider brought the cash?",
+    });
+    const split = { splitMode: true, splitAmounts: { CASH: "40", BANK: "60", CREDIT: "" } as any, bankId: 3 };
+    expect(checkSettlePreconditions({ ...base, ...split, codCashPending: true })).toMatchObject({ confirm: "cod" });
+  });
+
+  it("does not ask when no cash is recorded, and asks about the kitchen first", () => {
+    expect(checkSettlePreconditions({ ...base, codCashPending: true, paymentMode: "BANK" as any, bankId: 3 }).ok).toBe(true);
+    const r = checkSettlePreconditions({ ...base, ...unfinished, codCashPending: true });
+    expect(r).toEqual({ ok: false, needsConfirm: true, message: "1 item(s) not marked ready by the kitchen" });
+  });
+
   it("needs a customer for credit", () => {
     const r = checkSettlePreconditions({ ...base, paymentMode: "CREDIT" as any });
     expect(r).toEqual({ ok: false, message: "Select a customer (New Order) before billing on Due/Credit" });

@@ -6,6 +6,7 @@ import {
   buildOrderMetaJson,
   buildOrderMetaJsonWithNarration,
   buildPackagingNote,
+  isCodOrder,
   kotSendFailureMessage,
   orderModeForMode,
 } from "./restaurantOrderMeta";
@@ -16,6 +17,18 @@ const meta = (mode: string | null, over: any = {}): any => ({
   driverId: null, driverName: null, aggregatorPlatform: null, platformOrderId: "", riderPickupPin: "",
   tableName: null, narration: "",
   ...over,
+});
+
+describe("cash on delivery", () => {
+  it("a delivery is cash on delivery unless it was marked already paid", () => {
+    expect(isCodOrder(meta("Delivery", { isCod: true }))).toBe(true);
+    expect(isCodOrder(meta("Delivery", { isCod: null }))).toBe(true);
+    expect(isCodOrder(meta("Delivery", { isCod: false }))).toBe(false);
+    expect(buildOrderMetaJson(meta("Delivery", { isCod: null }))).toMatchObject({ is_cod: true });
+  });
+  it("never applies to the other order modes", () => {
+    for (const mode of ["Dine In", "Takeaway", "Online"]) expect(isCodOrder(meta(mode, { isCod: true }))).toBe(false);
+  });
 });
 
 describe("kotSendFailureMessage", () => {

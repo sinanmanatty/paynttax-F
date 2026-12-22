@@ -34,6 +34,11 @@ export function buildKotItems(lines: CartLine[]) {
     }));
 }
 
+/** A delivery whose cash the rider still has to bring. Only an explicit "Already paid" switches it off. */
+export function isCodOrder(orderMeta: Pick<OrderMeta, "orderType" | "isCod">): boolean {
+  return orderMeta.orderType?.order_mode === "Delivery" && orderMeta.isCod !== false;
+}
+
 // Order-mode metadata (cover_count/token_number/delivery_address/aggregator info) travels with the
 // KOT/Invoice payload as one JSON blob (order_meta_json), see models/billing/KotModel.py. Only the
 // fields of the *current* order_mode are included, so a stale cover_count from an earlier Dine In
@@ -53,7 +58,7 @@ export function buildOrderMetaJson(orderMeta: OrderMeta): Record<string, unknown
     return {
       customer_phone: orderMeta.customerPhone || undefined,
       delivery_address: orderMeta.deliveryAddress || undefined,
-      is_cod: orderMeta.isCod,
+      is_cod: isCodOrder(orderMeta),
       driver_id: orderMeta.driverId ?? undefined,
       driver_name: orderMeta.driverName || undefined,
     };

@@ -17,6 +17,9 @@ export type ActiveOrderRow = {
   order_type_name: string | null;
   customer_name: string | null;
   token_number: string | null;
+  /** Delivery whose cash the rider still has to bring. */
+  is_cod?: boolean;
+  driver_name?: string | null;
   grand_total: number;
   billing_state: "not_billed" | "partially_billed" | "fully_billed";
 };
@@ -325,11 +328,17 @@ export default function TopNav({
                           Partly billed
                         </span>
                       )}
+                      {order.is_cod && (
+                        <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-700">COD</span>
+                      )}
                     </span>
                     <span className="mt-0.5 block truncate text-sm font-semibold">
                       {order.token_number ? `Token ${order.token_number}` : order.kot_no}
                       {order.customer_name ? ` · ${order.customer_name}` : ""}
                     </span>
+                    {order.driver_name && (
+                      <span className="block truncate text-xs text-slate-500">{order.driver_name}</span>
+                    )}
                   </span>
                   <span className="shrink-0 text-sm font-bold text-[#0D47A1]">{currencySign()}{order.grand_total.toFixed(0)}</span>
                 </button>

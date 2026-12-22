@@ -7,7 +7,7 @@ import { updateKotStatus } from "../../services/creations/kotMasterService";
 import { isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 import { hasSendableUnsentLines } from "../../utils/kotEligibility";
 import type { RestaurantInvoice } from "../../utils/restaurantBillPrint";
-import { kotSendFailureMessage } from "./restaurantOrderMeta";
+import { isCodOrder, kotSendFailureMessage } from "./restaurantOrderMeta";
 import {
   buildBilledKotItems,
   buildLegacyInvoiceItems,
@@ -109,7 +109,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     cartGrandTotal,
   } = deps;
 
-  const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false) => {
+  const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false, codCashReceived = false) => {
     if (!canSettleBill || settling || settleLockRef.current) return;
     if (v2SettlementBlockedRef.current) {
       toast.error(v2SettlementBlockedRef.current);
@@ -121,6 +121,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     const check = checkSettlePreconditions({
       kitchenMode,
       ignoreNotReady,
+      codCashPending: !codCashReceived && isCodOrder(orderMeta),
       cart,
       itemStatusById,
       splitMode,
@@ -133,7 +134,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     });
     if (!check.ok) {
       if (check.needsConfirm) {
-        setNotReadyPrompt({ message: check.message, printAfter });
+        setNotReadyPrompt({ message: check.message, printAfter, kind: check.confirm ?? "kitchen" });
         return;
       }
       toast.error(check.message);
@@ -296,7 +297,7 @@ export function useSettleBill(deps: SettleBillDeps) {
             aggregatorPlatform: orderMeta.aggregatorPlatform || null,
             platformOrderId: orderMeta.platformOrderId || null,
             driverName: orderMeta.driverName || null,
-            isCod: orderMeta.isCod ?? null,
+            isCod: isCodOrder(orderMeta),
           },
         });
       }

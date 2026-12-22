@@ -41,6 +41,17 @@ describe("TopNav Active Orders popover", () => {
   });
 });
 
+describe("TopNav COD orders", () => {
+  const row = { id: 1, kot_no: "KOT-1", order_type_name: "Delivery", customer_name: "Asha", token_number: null,
+    grand_total: 100, billing_state: "not_billed" as const };
+  it("tags a cash-on-delivery order and names its rider, and not a paid one", () => {
+    mount({ activeOrders: [{ ...row, is_cod: true, driver_name: "Ravi" }, { ...row, id: 2, is_cod: false }] });
+    fireEvent.click(screen.getByRole("button", { name: /Active Orders/ }));
+    expect(screen.getAllByText("COD")).toHaveLength(1);
+    expect(screen.getByText("Ravi")).toBeTruthy();
+  });
+});
+
 describe("TopNav held orders", () => {
   const held = [{ id: 3, label: "T4 · Ravi", item_count: 2, created_at: "2026-12-16T10:00:00" }];
   it("lists held orders under a Held heading, counts them on the badge, and resumes or deletes one", () => {

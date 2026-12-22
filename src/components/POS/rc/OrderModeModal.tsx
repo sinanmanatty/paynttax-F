@@ -36,7 +36,8 @@ export type OrderModePayload = {
   customerPhone: string;
   tokenNumber: string;
   deliveryAddress: string;
-  isCod: boolean;
+  /** Delivery only; null = not asked yet, shown as cash on delivery. */
+  isCod: boolean | null;
   // Optional -- see the DriverOption/drivers prop below. Never gates
   // canConfirm; a Delivery order can be confirmed/KOT'd with this null and
   // assigned later.
@@ -373,7 +374,8 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
 
   const handleConfirm = () => {
     if (!canConfirm) return;
-    onConfirm(form, showDeliveryFee ? { deliveryFee: deliveryFeeValue } : undefined);
+    const payload = mode === "DELIVERY" ? { ...form, isCod: form.isCod !== false } : form;
+    onConfirm(payload, showDeliveryFee ? { deliveryFee: deliveryFeeValue } : undefined);
   };
 
   return (
@@ -553,15 +555,23 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                   {!deliveryFeeValid && <p className="mt-1 text-[11px] text-red-600">Enter 0 or a positive amount.</p>}
                 </div>
               )}
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.isCod}
-                  onChange={(e) => setForm((prev) => ({ ...prev, isCod: e.target.checked }))}
-                  className="h-4 w-4"
-                />
-                Cash on Delivery (COD)
-              </label>
+              <fieldset>
+                <legend className={labelCls}>Payment</legend>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {([[true, "Cash on delivery"], [false, "Already paid"]] as const).map(([cod, label]) => (
+                    <label key={label} className="flex min-h-[32px] items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="radio"
+                        name="delivery-payment"
+                        checked={(form.isCod !== false) === cod}
+                        onChange={() => setForm((prev) => ({ ...prev, isCod: cod }))}
+                        className="h-4 w-4"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </>
           )}
 
