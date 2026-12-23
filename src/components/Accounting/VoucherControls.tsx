@@ -170,13 +170,13 @@ export function LedgerSelect({ value, ledgers, currency = currencyCode(), onChan
 
     if (!hasTypedSearch || !search) return activeLedgers;
 
+    const terms = search.split(/[\s\-_/]+/).filter(Boolean);
     const matchesSearch = (text?: string) => {
       if (!text) return false;
 
-      const normalized = text.toLowerCase();
-      return normalized
-        .split(/[\s\-_/]+/)
-        .some((word) => word.startsWith(search));
+      const words = text.toLowerCase().split(/[\s\-_/]+/);
+      // Every typed word must start a word of the name, so a name typed as it is written matches too.
+      return terms.every((term) => words.some((word) => word.startsWith(term)));
     };
 
     return activeLedgers.filter((ledger) =>

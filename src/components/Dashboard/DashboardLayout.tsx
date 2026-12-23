@@ -108,7 +108,7 @@ function money(value: number | undefined) {
 function compactMoney(value: number | undefined) {
   const amount = value ?? 0;
   if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)}M`;
-  if (amount >= 1000) return `${(amount / 1000).toFixed(0)}K`;
+  if (amount >= 1000) return `${Number((amount / 1000).toFixed(1))}K`;
   return String(amount);
 }
 
@@ -908,7 +908,7 @@ function AdminOperationsDashboard({
         {
           label: "Collection",
           value: money(data.kpis.todayCollection),
-          helper: "Cash + Bank today",
+          helper: "Receipts today, not cash sales",
           icon: Banknote,
           tone: "green",
         },
@@ -1333,7 +1333,7 @@ function AdminOperationsDashboard({
 
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("Collection Mix")}</h2>
-          <p className="mt-1 text-xs text-slate-500">How today&apos;s collection is split.</p>
+          <p className="mt-1 text-xs text-slate-500">How today&apos;s receipts are split.</p>
 
           {loading ? (
             <div className="mt-4 h-28 animate-pulse rounded-md bg-slate-50" />
@@ -1354,7 +1354,7 @@ function AdminOperationsDashboard({
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                 <p className="text-xl font-bold text-slate-950">{collectionRatePct}%</p>
-                <p className="text-[11px] font-medium text-slate-400">Collected vs Billed</p>
+                <p className="text-[11px] font-medium text-slate-400">Receipts vs Billed</p>
               </div>
             </div>
           )}

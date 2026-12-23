@@ -4,8 +4,6 @@ import { ArrowDownLeft, ArrowUpRight, Landmark, Wallet } from "lucide-react";
 
 import { getBanks } from "../../services/creations/bankService";
 import { getAllLedgers } from "../../services/creations/ledgerService";
-import { getAllCustomers } from "../../services/creations/customerService";
-import { getAllSuppliers } from "../../services/creations/supplierService";
 import { getResponseList } from "../../utils/apiResponse";
 import { numberLocale } from "../../utils/currency";
 import { moneyDigits, moneyTolerance } from "../../utils/money";
@@ -43,10 +41,8 @@ export default function AdminFinancialPosition() {
     Promise.all([
       Promise.resolve(getBanks()).catch(() => null),
       Promise.resolve(getAllLedgers()).catch(() => null),
-      Promise.resolve(getAllCustomers({ direct_only: true })).catch(() => null),
-      Promise.resolve(getAllSuppliers({ direct_only: true })).catch(() => null),
     ])
-      .then(([bankRes, ledgerRes, custRes, supRes]) => {
+      .then(([bankRes, ledgerRes]) => {
         if (!active) return;
 
         const bankRows: CashBankRow[] = getResponseList<any>(bankRes).map((b) => ({
@@ -73,23 +69,18 @@ export default function AdminFinancialPosition() {
 
         setAccounts([...cashLedgers, ...bankRows]);
 
-        const customers = getResponseList<any>(custRes);
+        // A party's balance is its ledger's: the customer and supplier lists carry none.
         let receivables = 0;
         let receivableCount = 0;
-        for (const c of customers) {
-          const bal = Number(c.current_ledger_balance ?? 0);
-          if (bal > moneyTolerance()) {
-            receivables += bal;
-            receivableCount += 1;
-          }
-        }
-
-        const suppliers = getResponseList<any>(supRes);
         let payables = 0;
         let payableCount = 0;
-        for (const s of suppliers) {
-          const bal = Number(s.current_ledger_balance ?? 0);
-          if (bal < -moneyTolerance()) {
+        for (const l of ledgers) {
+          const bal = Number(l.current_ledger_balance ?? 0);
+          const group = String(l.account_group || "").toUpperCase();
+          if ((l.customer_id || group === "SUNDRY DEBTORS") && bal > moneyTolerance()) {
+            receivables += bal;
+            receivableCount += 1;
+          } else if ((l.supplier_id || group === "SUNDRY CREDITORS") && bal < -moneyTolerance()) {
             payables += Math.abs(bal);
             payableCount += 1;
           }

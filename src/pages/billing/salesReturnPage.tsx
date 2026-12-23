@@ -900,6 +900,7 @@ export default function SalesReturnPage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
+              if (action === "create_from") setShowFromSource(true);
               if (action === "no_bill_return") setShowNoBillReturn(true);
             }}
           />
