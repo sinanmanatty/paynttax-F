@@ -14,6 +14,7 @@ import { useKotReadyAlerts } from "../../hooks/useKotReadyAlerts";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
 import { toKitchenMode } from "../../utils/kitchenMode";
+import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import TableGridPicker, {
   kotsForTable,
   type TableGridRow as TableRow,
@@ -151,6 +152,7 @@ export default function WaiterTableGrid() {
           >
             <RefreshCw size={16} />
           </button>
+          <StaffLogoutButton className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25" />
         </div>
       </header>
 

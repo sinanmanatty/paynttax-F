@@ -4,6 +4,7 @@ import {
   createResponseGate,
   v2ChargeLines,
   holdBlockedReason,
+  sentOrderLink,
   settlementBlockedReason,
   StaleOrderError,
   V2_OWNERSHIP_UNRESOLVED,
@@ -182,5 +183,16 @@ describe("withKnownKot (no transient ownership block right after Send to KOT)", 
     expect(
       settlementBlockedReason({ ...base, v2SettlementSupported: true, activeKotIds: [1, 7], kots: withKnownKot(polled, { id: 3 }) }),
     ).toBe(V2_OWNERSHIP_UNRESOLVED);
+  });
+});
+
+describe("sentOrderLink", () => {
+  it("uses the order the sent KOTs already have", () => {
+    expect(sentOrderLink([1, 2], [{ id: 1, pos_order_id: null }, { id: 2, pos_order_id: 7 }])).toEqual({ kind: "linked", orderId: 7 });
+  });
+  it("tells an unsent order, an old ticket and a list still loading apart", () => {
+    expect(sentOrderLink([], []).kind).toBe("none");
+    expect(sentOrderLink([1], [{ id: 1, pos_order_id: null }]).kind).toBe("unlinked");
+    expect(sentOrderLink([1, 2], [{ id: 1 }]).kind).toBe("unknown");
   });
 });

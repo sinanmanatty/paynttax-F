@@ -61,6 +61,19 @@ export function settlementBlockedReason(args: {
   return undefined;
 }
 
+/** Which order-level charges order the sent KOTs on screen belong to. "none": nothing sent yet. "unlinked": tickets from
+ *  before order-level charges, billed without one. "unknown": the KOT list has not caught up. */
+export function sentOrderLink(
+  activeKotIds: number[],
+  kots: KotLink[],
+): { kind: "none" | "unlinked" | "unknown" } | { kind: "linked"; orderId: number } {
+  if (activeKotIds.length === 0) return { kind: "none" };
+  const sent = activeKotIds.map((id) => kots.find((k) => k.id === id));
+  const linked = sent.find((k) => k?.pos_order_id);
+  if (linked?.pos_order_id) return { kind: "linked", orderId: linked.pos_order_id };
+  return { kind: sent.every(Boolean) ? "unlinked" : "unknown" };
+}
+
 // A KOT this screen has just created is known to belong to the open order
 // (the create response carries its pos_order_id), so it can join the loaded
 // KOT list immediately instead of leaving Save/Print blocked as "ownership

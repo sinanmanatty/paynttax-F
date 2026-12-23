@@ -52,6 +52,8 @@ import {
   holdBlockedReason,
   createResponseGate,
   v2ChargeLines,
+  sentOrderLink,
+  type KotLink,
   settlementBlockedReason,
   StaleOrderError,
   withKnownKot,
@@ -887,6 +889,15 @@ export default function RestaurantCafePOS() {
       const mode = ((kind ?? "DINE_IN").toLowerCase()) as PosOrderMode;
       try {
         if (!posOrder) {
+          // KOTs already sent keep their own order. A second one would hold the charges and could never be settled.
+          const link = sentOrderLink(orderMeta.activeKotIds ?? [], todayKots as KotLink[]);
+          if (link.kind === "linked") {
+            const existing = await getPosOrder(link.orderId);
+            setPosOrder(existing);
+            return existing;
+          }
+          if (link.kind === "unlinked") return null;
+          if (link.kind === "unknown") throw new Error("This order is still loading. Try again in a moment");
           // Single-flight: a double click / KOT send racing "+ Add Charge"
           // must not create two draft orders.
           if (!posOrderInFlight.current) {
@@ -921,11 +932,15 @@ export default function RestaurantCafePOS() {
       } catch (e: unknown) {
         if (e instanceof StaleOrderError) throw e; // screen was cleared meanwhile; nothing to tell the cashier
         const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-        toast.error(typeof detail === "string" ? detail : "Could not update order charges");
+        toast.error(
+          typeof detail === "string" ? detail
+            : e instanceof Error && !("response" in e) && !("isAxiosError" in e) ? e.message
+              : "Could not update order charges",
+        );
         throw e;
       }
     },
-    [chargesV2, posOrder, orderMeta.tableId, orderMeta.tableName, orderMeta.tokenNumber],
+    [chargesV2, posOrder, orderMeta.tableId, orderMeta.tableName, orderMeta.tokenNumber, orderMeta.activeKotIds, todayKots],
   );
 
   // POS-CHARGES-01: after a resume / recall / reload, reattach the V2 order

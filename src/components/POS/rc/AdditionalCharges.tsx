@@ -187,7 +187,10 @@ export default function AdditionalCharges({
     let target: PosOrder | null = order;
     try {
       target = target ?? (await ensureOrder());
-      if (!target) return;
+      if (!target) {
+        toast.error("This order was started without order charges. Bill it as it is; charges work on the next order");
+        return;
+      }
       onChange(await fn(target));
       done?.();
     } catch (e: unknown) {

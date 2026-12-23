@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
+import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import {
   getKitchenQueue,
   getKitchens,
@@ -587,6 +588,9 @@ export default function KDSPage() {
           >
             Refresh
           </button>
+          {role === "user" && (
+            <StaffLogoutButton label="Log out" className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600" />
+          )}
         </div>
       </nav>
 
