@@ -123,6 +123,8 @@ const kotClassicCss = (cfg: KotPrintConfig) => `
 // then the items with the quantity first and the item name large so it can be read across the pass.
 function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | null, cfg: KotPrintConfig): string {
   const table = [kot.floor_name, kot.section_name, kot.table_name || kot.table_no].filter(Boolean).join(" / ");
+  // Without a table name, table_no carries the takeaway token: it is not a table.
+  const tableLabel = kot.table_name || !kot.table_no ? "Table" : "Token";
   const waiter = kot.employee_name || kot.waiter_name || "";
   const note = [kot.packaging_note, kot.preparation_note || kot.narration].filter(Boolean).join(" | ");
   const line = (label: string, value: string) => `<div class="meta"><span class="k">${escapeHtml(label)}:</span> <b>${escapeHtml(value)}</b></div>`;
@@ -145,7 +147,7 @@ function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | 
     <div class="kotno">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
     ${station ? `<div class="b big">Station: ${escapeHtml(station)}</div>` : ""}
     ${kot.mode_tag ? `<div class="tag">${escapeHtml(kot.mode_tag)}</div>` : ""}
-    ${table ? `<div class="b big">Table: ${escapeHtml(table)}</div>` : ""}
+    ${table ? `<div class="b big">${tableLabel}: ${escapeHtml(table)}</div>` : ""}
     ${details}<hr class="solid"/>
     ${rows || `<div class="meta">No items</div>`}
     ${cfg.show_notes && note ? `<hr/><div class="meta">Note: <b>${escapeHtml(note)}</b></div>` : ""}<hr class="solid"/>

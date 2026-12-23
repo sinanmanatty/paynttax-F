@@ -15,6 +15,12 @@ const stations = { 1: "Grill", 2: "Bar" };
 const pages = (html: string) => html.split('<div class="kot-page">').length - 1;
 
 describe("buildKotTicketsHtml", () => {
+  it("calls a takeaway token a token, not a table", () => {
+    const html = buildKotTicketsHtml({ ...kot, table_name: null, table_no: "TA-1" }, DEFAULT_KOT_PRINT, stations);
+    expect(html).toContain("Token: TA-1");
+    expect(html).not.toContain("Table:");
+  });
+
   it("prints one ticket per kitchen station, each with only its own items", () => {
     const html = buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, stations);
     expect(pages(html)).toBe(2);

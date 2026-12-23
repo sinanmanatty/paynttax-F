@@ -152,7 +152,7 @@ function fallbackLocalToken(): string {
     // localStorage unavailable (private mode, quota) -- token still works
     // for this one order, just won't persist the running count.
   }
-  return `T-${state.seq} (offline)`;
+  return `TA-${state.seq} (offline)`;
 }
 
 const fieldCls =
