@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm } from "./chargeTypeForm";
+import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm, activationErrorText, unreadyChargeNames } from "./chargeTypeForm";
 import type { PosChargeType } from "../../../services/billing/posOrderService";
 
 const ct = (over: Partial<PosChargeType> = {}): PosChargeType => ({
@@ -59,5 +59,23 @@ describe("validateChargeTypeForm", () => {
     expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "" }, true)).toMatch(/above 0/);
     expect(validateChargeTypeForm({ ...base, kind: "delivery", default_amount: "0" }, true)).toMatch(/above 0/);
     expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "10" }, true)).toBe("");
+  });
+});
+
+describe("turning charges on", () => {
+  it("names only active charges that are not ready", () => {
+    expect(unreadyChargeNames([ct(), ct({ name: "Delivery", configured: false }),
+      ct({ name: "Old", configured: false, is_active: false })])).toEqual(["Delivery"]);
+  });
+  it("needs an amount for packaging and delivery, not for other charges", () => {
+    expect(unreadyChargeNames([ct({ default_amount: "0.00" }),
+      ct({ name: "Service", kind: "other", default_amount: "0.00" })])).toEqual(["Packaging"]);
+  });
+  it("explains a refusal", () => {
+    const refusal = (detail: unknown) => ({ response: { status: 409, data: { detail } } });
+    expect(activationErrorText(refusal({ code: "V2_ACTIVATION_NOT_AVAILABLE", message: "x" }))).toMatch(/support/);
+    expect(activationErrorText(refusal({ code: "CHARGE_CONFIG_INCOMPLETE", message: "Configure tax" }))).toBe("Configure tax");
+    expect(activationErrorText(refusal("Only the administrator"))).toBe("Only the administrator");
+    expect(activationErrorText(new Error("network"))).toMatch(/Try again/);
   });
 });

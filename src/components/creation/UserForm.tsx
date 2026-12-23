@@ -12,6 +12,8 @@ import { normalizePermissions } from "../../utils/permissionAliases";
 import {
   FIXED_USER_ROLE_PRESETS,
   FIXED_USER_ROLE_PRESET_ORDER,
+  PRESET_FOR_STAFF_ROLE,
+  RESTAURANT_ROLE_PRESET_ORDER,
   USER_ROLE_PRESET_LABELS,
   type FixedUserRolePreset,
   type UserRolePreset,
@@ -58,7 +60,8 @@ function detectPreset(
       liveAdminPermissions.includes(perm),
     );
 
-    if (setsEqual(candidate, selected)) {
+    // A preset this company has no permission for matches nothing (not even "nothing ticked").
+    if (candidate.length > 0 && setsEqual(candidate, selected)) {
       return preset;
     }
   }
@@ -194,7 +197,7 @@ export default function UserForm({
   const isKotTenant = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
   // The fixed job presets are retail ones; none of them describes laundry staff.
   const isLaundryTenant = businessCategory === "LAUNDRY";
-  const fixedPresets = isLaundryTenant ? [] : FIXED_USER_ROLE_PRESET_ORDER;
+  const fixedPresets = isLaundryTenant ? [] : isKotTenant ? RESTAURANT_ROLE_PRESET_ORDER : FIXED_USER_ROLE_PRESET_ORDER;
   const presetTabs: UserRolePreset[] = ["FULL_ACCESS", ...fixedPresets, "CUSTOM"];
 
   // ── ROLE DRAWER (separate nested form, same pattern as AdminForm) ──
@@ -389,6 +392,16 @@ export default function UserForm({
       ...form,
       [e.target.name]: e.target.value,
     });
+    // A new waiter / kitchen account starts with the permissions its screen needs. Roles the admin ticked by hand stay.
+    if (mode !== "edit" && e.target.name === "staffRole") {
+      const current = detectPreset(selectedPermissions, liveAdminPermissions, fixedPresets);
+      if (selectedPermissions.length === 0 || current === "WAITER" || current === "KITCHEN") {
+        const preset = PRESET_FOR_STAFF_ROLE[e.target.value];
+        setSelectedPermissions(
+          preset ? FIXED_USER_ROLE_PRESETS[preset].filter((p) => liveAdminPermissions.includes(p)) : [],
+        );
+      }
+    }
   };
 
   // ── Permissions on record for this User that the Admin no longer

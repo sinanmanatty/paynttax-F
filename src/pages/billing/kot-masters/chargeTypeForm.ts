@@ -68,3 +68,21 @@ export const validateChargeTypeForm = (f: ChargeTypeForm, isNew: boolean): strin
   if (f.kind !== "other" && !(amt > 0)) return "Packaging and Delivery need an amount above 0.";
   return "";
 };
+
+/** Active charges the server would refuse to switch on (amount, tax or income ledger missing). */
+export const unreadyChargeNames = (
+  types: Pick<PosChargeType, "name" | "kind" | "default_amount" | "is_active" | "configured">[],
+): string[] =>
+  types
+    // `configured` covers tax and ledger only; Packaging and Delivery also need an amount above 0.
+    .filter((t) => t.is_active && (!t.configured || (t.kind !== "other" && !(Number(t.default_amount) > 0))))
+    .map((t) => t.name);
+
+/** Why the server refused to turn the charges on, in words an owner can act on. */
+export const activationErrorText = (e: unknown): string => {
+  const res = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  const detail = res?.data?.detail as { code?: string; message?: string } | string | undefined;
+  if (typeof detail === "string") return detail;
+  if (detail?.code === "V2_ACTIVATION_NOT_AVAILABLE") return "Not available on this server yet. Contact PAYNTTAX support.";
+  return detail?.message ?? "Could not turn the charges on. Try again.";
+};

@@ -12,6 +12,7 @@ import {
 } from "../../../services/billing/posOrderService";
 import { getAllTaxes } from "../../../services/creations/taxService";
 import { getAllLedgers } from "../../../services/creations/ledgerService";
+import ChargesActivation from "./ChargesActivation";
 import {
   buildChargeTypePayload,
   emptyChargeTypeForm,
@@ -164,6 +165,8 @@ export default function ChargeTypesPage() {
         </div>
 
         {!isAdmin && <p className="mb-2 text-xs text-amber-700">View only. Ask the administrator to change charge types.</p>}
+
+        {isAdmin && !loading && <ChargesActivation types={types} />}
 
         {loading ? (
           <p className="text-sm text-gray-500">Loading...</p>

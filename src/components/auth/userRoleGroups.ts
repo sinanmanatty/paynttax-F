@@ -25,6 +25,8 @@ export type UserRolePreset =
   | "SALES"
   | "PURCHASE"
   | "VIEWER"
+  | "WAITER"
+  | "KITCHEN"
   | "CUSTOM";
 
 export type FixedUserRolePreset = Exclude<
@@ -40,6 +42,8 @@ export const USER_ROLE_PRESET_LABELS: Record<UserRolePreset, string> = {
   SALES: "Sales",
   PURCHASE: "Purchase",
   VIEWER: "Viewer",
+  WAITER: "Waiter",
+  KITCHEN: "Kitchen",
   CUSTOM: "Custom",
 };
 
@@ -172,6 +176,17 @@ export const FIXED_USER_ROLE_PRESETS: Record<FixedUserRolePreset, string[]> = {
     PERMISSIONS.CHEQUE_REGISTER_REPORT,
     PERMISSIONS.PDC_REPORT,
   ],
+
+  // Restaurant / Cafe only (RESTAURANT_ROLE_PRESET_ORDER). The waiter sends KOTs from the waiter screen; the
+  // kitchen login only works the kitchen display.
+  WAITER: [PERMISSIONS.KOT, PERMISSIONS.WAITER_SCREEN],
+  KITCHEN: [PERMISSIONS.KDS_SCREEN],
+};
+
+/** Preset a new Waiter / Kitchen Staff account starts with. */
+export const PRESET_FOR_STAFF_ROLE: Record<string, FixedUserRolePreset | undefined> = {
+  waiter: "WAITER",
+  kitchen_staff: "KITCHEN",
 };
 
 // Fixed detection/iteration order (audit report EDIT-phase, point 7 Step
@@ -186,3 +201,6 @@ export const FIXED_USER_ROLE_PRESET_ORDER: FixedUserRolePreset[] = [
   "PURCHASE",
   "VIEWER",
 ];
+
+/** Restaurants and cafes also get their two floor roles, first because they are the most used there. */
+export const RESTAURANT_ROLE_PRESET_ORDER: FixedUserRolePreset[] = ["WAITER", "KITCHEN", ...FIXED_USER_ROLE_PRESET_ORDER];
