@@ -46,6 +46,10 @@ export default function CartItemEditModal({
   const safeQtyNum = Math.max(Number(form.qty || 0) || 0, 0);
   const amount = safePriceNum * safeQtyNum;
   const itemName = item?.name || item?.product_name || "Item";
+  // While an offer is on the line its price and discount come from the offer: what is typed here would not be used.
+  const offerOn = Boolean(offerPreview?.applies);
+  const priceLocked = offerOn || Boolean(offerPreview?.price_fixed);
+  const lockedCls = "disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500";
 
   const recalcDiscountAmount = (priceVal: string, qtyVal: string, pctVal: string) => {
     const lineAmt = Math.max(Number(priceVal || 0) || 0, 0) * Math.max(Number(qtyVal || 0) || 0, 0);
@@ -133,7 +137,7 @@ export default function CartItemEditModal({
         {offerPreview?.applies ? (
           <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             <p className="font-semibold">
-              Offer: {offerPreview.campaign_name || "Campaign"} — Normal {formatMoney(offerPreview.normal_rate)} to Rate {offerPreview.offer_rate ?? "-"}
+              Offer: {offerPreview.campaign_name || item?.bundle_name || "Campaign"} — Normal {formatMoney(offerPreview.normal_rate)} to Rate {offerPreview.offer_rate ?? "-"}
               {offerPreview.offer_percent != null ? ` (${offerPreview.offer_percent}% off)` : ""}
             </p>
             {offerPreview.offer_rate != null && (
@@ -156,13 +160,26 @@ export default function CartItemEditModal({
           </div>
         ) : null}
 
+        {offerOn ? (
+          <p className="text-xs text-slate-600">
+            The price and discount come from the offer. Remove the offer to change them.
+            {Number(form.discountPct || 0) > 0
+              ? ` Your ${Number(form.discountPct)}% discount is not used while the offer is on.` : ""}
+          </p>
+        ) : offerPreview?.price_fixed ? (
+          <p className="text-xs text-slate-600">
+            This product has an offer, so it is sold at its normal price. Remove the offer to change the price.
+          </p>
+        ) : null}
+
         <label className="block space-y-2">
           <span className={labelCls}>Rate (Exc Rate)</span>
           <input
             type="number"
             min="0"
             step={moneyStep()}
-            value={form.price}
+            value={priceLocked && offerPreview?.normal_rate != null ? String(offerPreview.normal_rate) : form.price}
+            disabled={priceLocked}
             onChange={(event) => {
               const raw = event.target.value;
               const nextPrice = raw !== "" && Number(raw) < 0 ? "0" : raw;
@@ -172,7 +189,7 @@ export default function CartItemEditModal({
                 discountAmount: recalcDiscountAmount(nextPrice, prev.qty, prev.discountPct),
               }));
             }}
-            className={fieldCls}
+            className={`${fieldCls} ${lockedCls}`}
           />
         </label>
 
@@ -225,14 +242,10 @@ export default function CartItemEditModal({
             min="0"
             step="0.01"
             value={form.discountPct}
+            disabled={offerOn}
             onChange={(event) => updateDiscountPct(event.target.value)}
-            className={fieldCls}
+            className={`${fieldCls} ${lockedCls}`}
           />
-          {offerPreview?.applies && Number(form.discountPct || 0) > 0 ? (
-            <span className="block text-xs font-medium text-red-600">
-              Manual discount + campaign offer cannot combine on same line. Server will reject this.
-            </span>
-          ) : null}
         </label>
 
         <label className="block space-y-2">
@@ -242,8 +255,9 @@ export default function CartItemEditModal({
             min="0"
             step={moneyStep()}
             value={form.discountAmount}
+            disabled={offerOn}
             onChange={(event) => updateDiscountAmount(event.target.value)}
-            className={fieldCls}
+            className={`${fieldCls} ${lockedCls}`}
           />
         </label>
 

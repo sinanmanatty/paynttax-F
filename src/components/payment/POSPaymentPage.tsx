@@ -81,6 +81,11 @@ type Props = {
   onCartAdjusted?: (nextCart: any[]) => void;
   onBack: () => void;
   onSaved?: () => void;
+  // Minimum selling price: the sale is in the Hold list with a request (show its state on opening), a request was
+  // just sent (pos.tsx holds the sale), and the cashier gives up on a refused price.
+  priceHeld?: boolean;
+  onPriceRequested?: (linesLeft: number) => void;
+  onCancelBill?: () => void;
 };
 
 // Single-mode payment is no longer just Cash/Credit — reuses the same
@@ -163,6 +168,9 @@ export default function POSPaymentPage({
   onCartAdjusted,
   onBack,
   onSaved,
+  priceHeld,
+  onPriceRequested,
+  onCancelBill,
 }: Props) {
   const discount = { percent: 0, amount: 0 };
   const charges: any[] = [];
@@ -184,6 +192,8 @@ export default function POSPaymentPage({
   // Frozen key + request for an unconfirmed save (see checkoutIdempotency.ts).
   const checkoutStore = posCheckoutStore;
   const [saveError, setSaveError] = useState("");
+  // Each save refused for a below-minimum price raises this, which opens the approval box.
+  const [priceRefusals, setPriceRefusals] = useState(0);
 
   const [showPaymentMode, setShowPaymentMode] = useState(false);
 
@@ -837,6 +847,7 @@ export default function POSPaymentPage({
         error?.response?.data?.detail ||
         error?.message ||
         "Could not save the POS invoice.";
+      if (String(message).includes("below the minimum")) setPriceRefusals((count) => count + 1);
       setSaveError(
         uncertain
           ? `${message} The save could not be confirmed. Press Save again to retry safely -- the same sale will not be duplicated.`
@@ -1004,6 +1015,11 @@ export default function POSPaymentPage({
                 getHeaderDiscount={() => Number(discount.amount || 0)}
                 customerId={customer?.id && Number(customer.id) > 0 ? Number(customer.id) : null}
                 getDocumentKey={() => checkoutStore.reserveKey()}
+                openSignal={priceRefusals}
+                loadedItems={cart}
+                held={priceHeld}
+                onRequested={onPriceRequested}
+                onCancelBill={onCancelBill}
               />
             </div>
           </div>

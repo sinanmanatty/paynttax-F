@@ -39,6 +39,19 @@ describe("CartItemEditModal", () => {
     expect([out.price, out.rate, out.qty]).toEqual([0, 0, 0]);
   });
 
+  it("locks the price and discount while an offer is on, and keeps what was typed for later", () => {
+    const onDone = vi.fn();
+    const offer = { applies: true, campaign_name: "Bill 25", normal_rate: 100, offer_rate: 75, offer_percent: 25,
+      eligible_qty: 2, normal_qty: 0, price_fixed: false } as any;
+    render(<CartItemEditModal item={item} offerPreview={offer} onClose={vi.fn()} onDone={onDone} />);
+    expect((screen.getByDisplayValue("100") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByDisplayValue("10") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByDisplayValue("2") as HTMLInputElement).disabled).toBe(false);
+    expect(screen.getByText(/Your 10% discount is not used while the offer is on/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Done"));
+    expect(onDone.mock.calls[0][0]).toMatchObject({ price: 100, discount_pct: 10 });
+  });
+
   it("closes on Cancel without saving", () => {
     const onClose = vi.fn();
     const onDone = vi.fn();

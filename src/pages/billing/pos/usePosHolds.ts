@@ -4,7 +4,8 @@ import { POS_HOLDS_STORAGE_KEY } from "./posHelpers";
 
 /**
  * Held (parked) invoices, kept in localStorage so they survive a reload.
- * addHold returns false when the browser refuses to store it.
+ * addHold adds the hold, or replaces the one with the same id (a sale with a price request stays in the list).
+ * It returns false when the browser refuses to store it.
  */
 export function usePosHolds() {
   const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
@@ -31,7 +32,11 @@ export function usePosHolds() {
     }
   };
 
-  const addHold = (hold: HoldItem) => persistHeldInvoices([hold, ...heldInvoices]);
+  const addHold = (hold: HoldItem) => persistHeldInvoices(
+    heldInvoices.some((item) => item.id === hold.id)
+      ? heldInvoices.map((item) => (item.id === hold.id ? hold : item))
+      : [hold, ...heldInvoices],
+  );
 
   const removeHold = (id: string) =>
     persistHeldInvoices(heldInvoices.filter((item) => item.id !== id));

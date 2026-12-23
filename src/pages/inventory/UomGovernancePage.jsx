@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import ItemPricesTab from "../../components/inventory/ItemPricesTab";
 import { currencyDecimals, roundMoney } from "../../utils/money";
@@ -6,6 +6,8 @@ import { canWrite } from "../../utils/permissionAliases";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import CountBadge from "../../components/common/CountBadge";
+import { usePriceApprovalStore } from "../../store/priceApprovalStore";
 import { useAuthStore } from "../../store/authStore";
 import {
   getPriceApprovals,
@@ -93,7 +95,7 @@ function OffNotice({ features, feature }) {
 }
 
 function Settings({ features }) {
-  const rows = features.rows.filter((row) => row.released !== false && row.feature !== "RETURN_RECEIPTS");
+  const rows = features.rows.filter((row) => row.released !== false);
   return <section className={box} aria-label="Inventory feature settings">
     <h2 className={heading}>Settings</h2>
     <p className={help}>Turn on only what your shop needs.</p>
@@ -125,6 +127,9 @@ const documentLabel = (ref) => {
   return ref || "-";
 };
 const STATUS_VIEWS = { PENDING: "PENDING", DECIDED: "APPROVED,REJECTED,CONSUMED" };
+// CONSUMED is an approval that a posted invoice has used.
+const STATUS_COLOURS = { PENDING: "bg-yellow-100 text-yellow-800", APPROVED: "bg-green-100 text-green-800",
+  CONSUMED: "bg-green-100 text-green-800", REJECTED: "bg-red-100 text-red-700" };
 const FORBIDDEN_TEXT = "You do not have permission to review price approvals. Ask a company admin to assign "
   + "PRICE_OVERRIDE_APPROVE.";
 
@@ -142,8 +147,10 @@ export function Approvals() {
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState("PENDING");
   const [reasons, setReasons] = useState({});
+  const [openId, setOpenId] = useState(null);      // the one request whose details are showing
   const load = useCallback(() => {
     setError("");
+    void usePriceApprovalStore.getState().refresh();   // the red counts follow each decision and Refresh
     return getPriceApprovals(STATUS_VIEWS[view])
       .then((r) => { setForbidden(false); setRows(r.data?.data || []); })
       .catch((e) => {
@@ -182,29 +189,49 @@ export function Approvals() {
     {error && <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
     {!forbidden && (rows.length === 0
       ? <p className="text-sm text-slate-500">{view === "PENDING" ? "No pending requests." : "No decided requests."}</p>
-      : rows.map((row) => <div key={row.id} className="space-y-1 border-t pt-2 text-sm"
-        data-testid={`approval-${row.id}`}>
-        <p className="font-medium">{row.product_name || `Product #${row.product_id}`}
-          {row.unit_name && <span> · {row.unit_name}</span>}
-          {row.batch_no && <span> · Batch {row.batch_no}</span>}</p>
-        <p>Requested {Number(row.requested_price)} (minimum {Number(row.min_price)}), without tax
-          {row.approved_qty != null && <span> · Quantity {Number(row.approved_qty)}</span>} · Customer: {row.customer_name
-          || (row.customer_id ? `#${row.customer_id}` : "none")} · {documentLabel(row.document_ref)}</p>
-        <p className="text-slate-600">Reason: {row.reason} · requested by {row.requested_by_name || row.requested_by_role}
-          {row.created_at && <span> on {localTime(row.created_at)}</span>}</p>
-        {row.status === "PENDING" ? <div className="flex flex-wrap items-center gap-2">
-          <input className={input} aria-label={`Decision reason for request ${row.id}`} placeholder="Reason (optional)"
-            value={reasons[row.id] || ""} onChange={(e) => setReasons({ ...reasons, [row.id]: e.target.value })} />
-          <button type="button" className={button} disabled={busy} onClick={() => decide(row, true)}>Approve</button>
-          <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={busy}
-            onClick={() => decide(row, false)}>Reject</button>
-        </div> : <p className="text-slate-600">{row.status}
-          {row.expired && <span className="text-red-600"> (expired: valid on the day it was approved only)</span>}
-          {row.decided_by_name && <span> by {row.decided_by_name}</span>}
-          {row.decision_reason && <span> · {row.decision_reason}</span>}
-          {row.status === "CONSUMED" && row.consumed_document_id
-            && <span> · used by invoice #{row.consumed_document_id}</span>}</p>}
-      </div>))}
+      : <div className="overflow-x-auto rounded border border-gray-200">
+        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-xs" aria-label="Price requests">
+          <thead><tr><th className={`${thc} w-16`}>ID</th><th className={thc}>Request</th>
+            <th className={`${thc} w-28`}>Status</th><th className={`${thc} w-16 text-center`}>Action</th></tr></thead>
+          <tbody>{rows.map((row) => {
+            const open = openId === row.id;
+            const title = <>{row.product_name || `Product #${row.product_id}`}
+              {row.unit_name && <span> · {row.unit_name}</span>}
+              {row.batch_no && <span> · Batch {row.batch_no}</span>}</>;
+            return <Fragment key={row.id}>
+              <tr data-testid={`approval-${row.id}`} className="hover:bg-blue-50">
+                <td className={`${tdc} tabular-nums`}>#{row.id}</td>
+                <td className={`${tdc} font-medium`}>{title}</td>
+                <td className={tdc}><span className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                  STATUS_COLOURS[row.status] || "bg-gray-100 text-gray-700"}`}>{row.status}</span></td>
+                <td className={`${tdc} text-center`}>
+                  <button type="button" className="h-6 w-8 rounded border border-gray-300 hover:bg-gray-100"
+                    aria-expanded={open} aria-label={`Details of request ${row.id}`}
+                    onClick={() => setOpenId(open ? null : row.id)}>{open ? "▲" : "▼"}</button></td>
+              </tr>
+              {open && <tr><td colSpan={4} className="space-y-1 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs">
+                <p>Requested {Number(row.requested_price)} (minimum {Number(row.min_price)}), without tax
+                  {row.approved_qty != null && <span> · Quantity {Number(row.approved_qty)}</span>} · Customer: {row.customer_name
+                  || (row.customer_id ? `#${row.customer_id}` : "none")} · {documentLabel(row.document_ref)}</p>
+                <p className="text-slate-600">Reason: {row.reason} · requested by {row.requested_by_name || row.requested_by_role}
+                  {row.created_at && <span> on {localTime(row.created_at)}</span>}</p>
+                {row.status === "PENDING" ? <div className="flex flex-wrap items-center gap-2">
+                  <input className={input} aria-label={`Decision reason for request ${row.id}`} placeholder="Reason (optional)"
+                    value={reasons[row.id] || ""} onChange={(e) => setReasons({ ...reasons, [row.id]: e.target.value })} />
+                  <button type="button" className={button} disabled={busy} onClick={() => decide(row, true)}>Approve</button>
+                  <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={busy}
+                    onClick={() => decide(row, false)}>Reject</button>
+                </div> : <p className="text-slate-600">{row.status}
+                  {row.expired && <span className="text-red-600"> (expired: valid on the day it was approved only)</span>}
+                  {row.decided_by_name && <span> by {row.decided_by_name}</span>}
+                  {row.decision_reason && <span> · {row.decision_reason}</span>}
+                  {row.status === "CONSUMED" && row.consumed_document_id
+                    && <span> · used by invoice #{row.consumed_document_id}</span>}</p>}
+              </td></tr>}
+            </Fragment>;
+          })}</tbody>
+        </table>
+      </div>)}
   </section>;
 }
 
@@ -1283,16 +1310,19 @@ export function ReturnReceipts({ initialReturnId = "" }) {
 }
 
 const TABS = [
-  ["items", "Item prices"], ["lists", "Price lists"], ["approvals", "Price approvals", "MIN_PRICE_ENFORCEMENT"], ["settings", "Settings"],
+  ["items", "Item prices"], ["lists", "Price lists"], ["approvals", "Price approvals", "MIN_PRICE_ENFORCEMENT"],
+  ["returns", "Returned goods", "RETURN_RECEIPTS"], ["settings", "Settings"],
 ];
 
 export default function UomGovernancePage() {
   const role = useAuthStore((state) => state.role);
   const permissions = useAuthStore((state) => state.permissions);
   const mayPrice = canWrite(role, permissions, "ITEM");       // same rule as editing one item
-  const [tab, setTab] = useState(mayPrice ? "items" : "lists");
+  const returnId = new URLSearchParams(window.location.search).get("return") || "";
+  const [tab, setTab] = useState(returnId ? "returns" : mayPrice ? "items" : "lists");
   const [pricesOpened, setPricesOpened] = useState(false);
   const features = useFeatures();
+  const pendingPrices = usePriceApprovalStore((state) => state.pending);
   // A feature the server has not released has no tab at all.
   const tabs = TABS.filter(([key, , feature]) => (key !== "items" || mayPrice) && (!feature || features.released(feature)));
   const active = tabs.some(([key]) => key === tab) ? tab : "lists";
@@ -1307,7 +1337,8 @@ export default function UomGovernancePage() {
         {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={active === key}
           className={`whitespace-nowrap border-b-2 px-2 py-2 text-sm sm:px-4 ${active === key
             ? "border-[#0146AD] font-semibold text-[#0146AD]" : "border-transparent text-slate-600"}`}
-          onClick={() => setTab(key)}>{label}</button>)}
+          onClick={() => setTab(key)}>{label}{key === "approvals" && (
+            <CountBadge count={pendingPrices} className="ms-1 inline-flex align-middle" />)}</button>)}
       </div>
       {pricesOpened && mayPrice && <div hidden={active !== "items"}><ItemPricesTab /></div>}
       {active === "lists" && <>
@@ -1317,6 +1348,10 @@ export default function UomGovernancePage() {
       {active === "approvals" && <>
         <OffNotice features={features} feature="MIN_PRICE_ENFORCEMENT" />
         <Approvals />
+      </>}
+      {active === "returns" && <>
+        <OffNotice features={features} feature="RETURN_RECEIPTS" />
+        <ReturnReceipts initialReturnId={returnId} />
       </>}
       {active === "settings" && <Settings features={features} />}
     </>}

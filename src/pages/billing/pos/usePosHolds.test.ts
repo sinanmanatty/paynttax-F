@@ -35,6 +35,13 @@ describe("usePosHolds", () => {
     expect(JSON.parse(window.localStorage.getItem(POS_HOLDS_STORAGE_KEY)!).map((h: any) => h.id)).toEqual(["b", "a"]);
   });
 
+  it("replaces the hold with the same id instead of adding it twice", () => {
+    window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify([hold("a"), hold("b")]));
+    const { result } = renderHook(() => usePosHolds());
+    act(() => { result.current.addHold({ ...hold("b"), total: 20 }); });
+    expect(result.current.heldInvoices.map((h) => [h.id, h.total])).toEqual([["a", 10], ["b", 20]]);
+  });
+
   it("removes a hold by id and saves", () => {
     window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify([hold("a"), hold("b")]));
     const { result } = renderHook(() => usePosHolds());

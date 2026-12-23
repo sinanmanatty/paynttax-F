@@ -569,6 +569,8 @@ export default function BillingPage() {
   // Submit still reads paid rows through getItemsRef.current().
   const [billingItems, setBillingItems] = useState<PurchaseOrderItemCreate[]>([]);
   const [stockError, setStockError] = useState<string | null>(null);
+  // Raised each time the server refuses a save for a below-minimum price; opens the approval panel.
+  const [priceRefusals, setPriceRefusals] = useState(0);
   const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
   // Stable identity across renders (empty deps -- getItemsRef is a ref and
@@ -1177,6 +1179,7 @@ export default function BillingPage() {
     } catch (err: any) {
       printAfterSaveRef.current = false;
       const detail = err?.response?.data?.detail;
+      if (typeof detail === "string" && detail.includes("below the minimum")) setPriceRefusals((n) => n + 1);
       // 409 = invoice has linked sales returns: the backend explains which
       // edits are blocked and what to do -- show it verbatim, long enough
       // to read. Non-string details (e.g. 422 validation arrays) fall back.
@@ -1321,6 +1324,20 @@ export default function BillingPage() {
     loadNextNo();
   };
 
+  // Throws away a saved draft whose price request was refused.
+  const handleCancelRefusedDraft = async () => {
+    if (!editingInvoiceId || !window.confirm("Cancel this bill? The draft is deleted.")) return;
+    try {
+      await deleteDraftInvoice(editingInvoiceId);
+      submissionKey.current = crypto.randomUUID();
+      handleReset();
+      toast.success("Bill cancelled");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" && detail ? detail : "Could not cancel the bill");
+    }
+  };
+
   return (
     <Layout>
       <div className="space-y-2">
@@ -1400,6 +1417,11 @@ export default function BillingPage() {
                 taxMode={formState.tax_mode || "exclusive"}
                 documentKey={submissionKey.current}
                 invoiceId={editingInvoiceId}
+                openSignal={priceRefusals}
+                loadedItems={prefillItems}
+                // A bill waiting for a price decision is kept as a draft, so a refresh or reset cannot lose it.
+                onRequested={handleSaveDraftClick}
+                onCancelBill={handleCancelRefusedDraft}
               />
             )}
 

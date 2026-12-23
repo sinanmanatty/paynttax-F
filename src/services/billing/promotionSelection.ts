@@ -43,11 +43,21 @@ export function selectedPreviewRewardLines(previews: CartPromotionPreview[], dec
     });
 }
 
+/** The price a row starts from. While an offer on the product is on, the normal price (a typed price stays only
+ * once the cashier removes the offer). When its combo was removed, the combo's price goes back to the normal price;
+ * a price typed after that stays. The server decides the same way when the bill is saved. */
+export function enteredRate(rate: number,
+  preview?: { normal_rate?: number; removed_combo_rate?: number | null; price_fixed?: boolean }): number {
+  if (preview?.price_fixed && preview.normal_rate != null) return Number(preview.normal_rate);
+  const comboRate = preview?.removed_combo_rate;
+  return comboRate != null && Math.abs(rate - comboRate) <= 0.0001 ? Number(preview?.normal_rate ?? rate) : rate;
+}
+
 /** Display estimates only. Submission is always priced again by the backend. */
 export function previewPrice(rate: number, discountPct: number, preview?: OfferPreview) {
   return preview?.applies
     ? { rate: preview.normal_rate, discount_pct: preview.offer_percent || 0, server_offer_preview: true }
-    : { rate, discount_pct: discountPct, server_offer_preview: false };
+    : { rate: enteredRate(rate, preview), discount_pct: discountPct, server_offer_preview: false };
 }
 
 /** Combo parent/component lines: priced by the configured combo selling price,

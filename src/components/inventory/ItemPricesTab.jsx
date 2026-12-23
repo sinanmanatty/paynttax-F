@@ -140,9 +140,10 @@ export default function ItemPricesTab() {
   }, [taxes]);
 
   // Every changed cell across all pages and filters, plus any cell that is not a usable number.
-  const { changes, invalid } = useMemo(() => {
+  const { changes, invalid, crossed } = useMemo(() => {
     const list = [];
     const bad = [];
+    const over = [];
     for (const row of rows || []) {
       const edit = edits[row.product_id];
       if (!edit) continue;
@@ -172,10 +173,11 @@ export default function ItemPricesTab() {
         ? (fields.min_selling_rate === null ? null : Number(fields.min_selling_rate)) : row.min_selling_rate;
       const effMax = fields.max_selling_rate !== undefined
         ? (fields.max_selling_rate === null ? null : Number(fields.max_selling_rate)) : row.max_selling_rate;
-      if (effMin != null && effMax != null && Number(effMin) > Number(effMax)) bad.push(row.name);
+      // A maximum of 0 (the column default) means no maximum.
+      if (effMin != null && Number(effMax) > 0 && Number(effMin) > Number(effMax)) over.push(row.name);
       if (Object.keys(fields).length) list.push({ row, fields });
     }
-    return { changes: list, invalid: bad };
+    return { changes: list, invalid: bad, crossed: over };
   }, [rows, edits, places]);
 
   useEffect(() => {
@@ -357,7 +359,7 @@ export default function ItemPricesTab() {
             {saving ? "Saving…" : `Yes, update ${changes.length}`}</button>
           : <button type="button" className={button} onClick={() => setConfirming(true)}
             title={canPrice ? undefined : PRICE_LOCKED_TITLE}
-            disabled={!canPrice || !changes.length || invalid.length > 0 || changes.length > MAX_SAVE}>Update</button>}
+            disabled={!canPrice || !changes.length || invalid.length > 0 || crossed.length > 0 || changes.length > MAX_SAVE}>Update</button>}
       </div>
     </div>
 
@@ -431,6 +433,7 @@ export default function ItemPricesTab() {
         {changes.length ? `${changes.length} item(s) changed, not saved` : "No changes yet"}</span>
       {invalid.length > 0 && <span className="text-red-700">Fix the red boxes: digits only, at most {places} decimals
         ({invalid[0]})</span>}
+      {crossed.length > 0 && <span className="text-red-700">Min Rate is higher than Max Rate ({crossed[0]})</span>}
       {changes.length > MAX_SAVE && <span className="text-red-700">Save at most {MAX_SAVE} items at a time</span>}
 
       <span className="ml-auto flex flex-wrap items-center gap-1">

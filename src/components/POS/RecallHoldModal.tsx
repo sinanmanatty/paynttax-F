@@ -14,6 +14,11 @@ export type HoldItem = {
   // drop the KOT linkage and Pay would produce an orphan walk-in invoice
   // even though the cart still visually shows the same items.
   kotIds?: number[];
+  // Set on a sale with a minimum-price request: the checkout key the request is bound to, and the offer choices
+  // its prices were requested with.
+  approvalKey?: string;
+  declinedOfferCampaignIds?: number[];
+  selectedBundleIds?: number[];
 };
 
 type Props = {

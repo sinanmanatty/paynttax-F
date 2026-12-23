@@ -6,6 +6,8 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { inventorySubmenuItems, purchaseSubmenuItems } from "../../config/sidebar";
 import { LAUNDRY_ORDER_VIEW, laundrySidebarConfig } from "../../config/laundrySidebar";
+import CountBadge from "./CountBadge";
+import { usePriceApprovalStore } from "../../store/priceApprovalStore";
 
 type ModuleTab = {
   name: string;
@@ -128,6 +130,7 @@ export default function ModuleTabs({
   const permissions = useAuthStore((state) => state.permissions);
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const role = useAuthStore((state) => state.role);
+  const pendingPrices = usePriceApprovalStore((state) => state.pending);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLAnchorElement>(null);
@@ -284,6 +287,9 @@ export default function ModuleTabs({
                 }`}
               >
                 {tab.name}
+                {tab.path === "/inventory/units-pricing" && (
+                  <CountBadge count={pendingPrices} className="ms-1 inline-flex align-middle" />
+                )}
               </Link>
             );
           })}
