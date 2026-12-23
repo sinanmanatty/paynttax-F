@@ -12,7 +12,7 @@ interface Ledger {
   [key: string]: any;
 }
 
-interface ChargeEntry {
+export interface ChargeEntry {
   id: number;
   ledger: string;
   ledger_id?: number;
@@ -25,6 +25,12 @@ interface AdditionalChargeModalProps {
   onClose: () => void;
   onDone: (charges: ChargeEntry[]) => void;
   typeOptions?: string[];
+  // Purchase Adjustment Entry (all optional; omitted = unchanged behaviour): the saved lines shown when the box
+  // opens, a ledger required on every line (with a way to remove a line), and the ledger search limited by
+  // `ledgerPurpose` (server side) to the ledgers a line may post to.
+  initialCharges?: ChargeEntry[];
+  requireLedger?: boolean;
+  ledgerPurpose?: string;
 }
 
 const defaultTypes = ["Debit", "Credit"];
@@ -34,6 +40,9 @@ export function AdditionalChargeModal({
   onClose,
   onDone,
   typeOptions = defaultTypes,
+  initialCharges,
+  requireLedger = false,
+  ledgerPurpose,
 }: AdditionalChargeModalProps) {
   const [charges, setCharges] = useState<ChargeEntry[]>([]);
   const [ledgerResults, setLedgerResults] = useState<Ledger[]>([]);
@@ -43,6 +52,15 @@ export function AdditionalChargeModal({
   const [selectedLedger, setSelectedLedger] = useState<Ledger | null>(null);
   const [type, setType] = useState("");
   const [amount, setAmount] = useState("");
+  const [entryError, setEntryError] = useState("");
+
+  // The saved lines are read only when the box opens, so typing in it is never overwritten.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && initialCharges) setCharges(initialCharges);
+    if (!open) setEntryError("");
+  }
 
   useEffect(() => {
     if (!open) {
@@ -61,17 +79,28 @@ export function AdditionalChargeModal({
 
     setLoadingLedgers(true);
     const timer = window.setTimeout(() => {
-      searchLedgers(query)
+      searchLedgers(query, ledgerPurpose)
         .then((res) => setLedgerResults(getResponseList<Ledger>(res)))
         .catch(() => setLedgerResults([]))
         .finally(() => setLoadingLedgers(false));
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [open, ledgerQuery, selectedLedger]);
+  }, [open, ledgerQuery, selectedLedger, ledgerPurpose]);
 
   const handleAdd = () => {
     const parsedAmount = parseFloat(amount) || 0;
+    if (requireLedger) {
+      if (!selectedLedger?.id) {
+        setEntryError("Choose a ledger from the list.");
+        return;
+      }
+      if (!(parsedAmount > 0)) {
+        setEntryError("Enter an amount greater than zero.");
+        return;
+      }
+      setEntryError("");
+    }
     if (!parsedAmount) return;
 
     const entry: ChargeEntry = {
@@ -174,6 +203,11 @@ export function AdditionalChargeModal({
           Add Entry
         </button>
       </div>
+      {entryError && (
+        <p role="alert" className="-mt-2 mb-3 text-xs text-red-600">
+          {entryError}
+        </p>
+      )}
 
       {/* Charge list */}
       <div className="min-h-[120px] max-h-[200px] overflow-y-auto space-y-1">
@@ -185,7 +219,19 @@ export function AdditionalChargeModal({
             <span className="text-gray-600">
               {c.ledger} {c.type ? `(${c.type})` : ""}
             </span>
-            <span className="font-medium">{formatMoney(c.amount)}</span>
+            <span className="flex items-center gap-3">
+              <span className="font-medium">{formatMoney(c.amount)}</span>
+              {requireLedger && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${c.ledger}`}
+                  onClick={() => setCharges(charges.filter((x) => x.id !== c.id))}
+                  className="text-red-500 hover:text-red-700"
+                >
+                  ×
+                </button>
+              )}
+            </span>
           </div>
         ))}
       </div>

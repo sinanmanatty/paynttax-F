@@ -57,6 +57,8 @@ export interface PurchaseCreate {
   source_type?:       string;
   // UOM v3 S11: same-bill landed cost charges (net of tax). Sent only while the LANDED_COST feature is on.
   landed_costs?: { charge_type: string; basis: string; amount: string; description?: string | null }[];
+  // Adjustment Entry ledger lines: each posts to its own ledger. adjustment_amount is their signed total.
+  adjustment_lines?: { ledger_id: number; side: "DEBIT" | "CREDIT"; amount: string }[];
   source_id?:         number;
   source_no?:         string;
   payments?: {

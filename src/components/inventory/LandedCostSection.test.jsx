@@ -97,3 +97,19 @@ describe("LandedCostSection hidden until opened", () => {
     expect(await screen.findByText("Landed cost (same supplier bill)")).toBeTruthy();
   });
 });
+
+describe("LandedCostSection preview", () => {
+  it("goes away when the page resets the charges", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(feature(true));
+    mocks.previewLandedCost.mockResolvedValue({ data: { data: { total_charges: "60.0000", lines: [
+      { index: 0, allocated_landed_cost: "40.0000", net_acquisition_cost: "440.0000" },
+      { index: 1, allocated_landed_cost: "20.0000", net_acquisition_cost: "470.0000" }] } } });
+    const charges = [{ charge_type: "FREIGHT", basis: "QUANTITY", amount: "60", description: "" }];
+    const props = { onChange: () => {}, getItems: () => items };
+    const view = render(<LandedCostSection charges={charges} {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview allocation" }));
+    expect(await screen.findByText("440.0000")).toBeTruthy();
+    view.rerender(<LandedCostSection charges={[]} {...props} />);
+    await waitFor(() => expect(screen.queryByText("440.0000")).toBeNull());
+  });
+});

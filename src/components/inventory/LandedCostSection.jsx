@@ -64,6 +64,9 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A preview belongs to the charges it was made from: a reset or another document brings new ones.
+  useEffect(() => { setPreview(null); setError(""); }, [charges]);
+
   const errors = useMemo(() => chargeErrors(charges), [charges]);
   const total = landedChargesTotal(charges);
   const hasCharges = (charges || []).length > 0;

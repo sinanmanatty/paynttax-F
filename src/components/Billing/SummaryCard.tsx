@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PageType } from "../../types/pageTypes";
 import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
-import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
+import { AdditionalChargeModal, type ChargeEntry } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
 import { roundMoney } from "../../utils/money";
 import { roundOffFor, type RoundingMode } from "../../hooks/useTotalRoundingStep";
@@ -78,6 +78,18 @@ interface SummaryProps {
   // The charge editor, shown inside the box under the Landed cost row. It stays mounted in one place whether
   // or not the row is there, so it can report availability and keep its preview.
   landedCostPanel?: ReactNode;
+  // Purchase Adjustment Entry ledger lines. When `onAdjustmentLinesChange` is given, the Adjustment Entry box
+  // needs a ledger on every line, offers only expense / income ledgers, shows the saved lines when it opens and
+  // reports them here (the server posts each line to its own ledger). Omitted => unchanged (Sales, other pages).
+  adjustmentLines?: AdjustmentLine[];
+  onAdjustmentLinesChange?: (lines: AdjustmentLine[]) => void;
+}
+
+export interface AdjustmentLine {
+  ledger_id: number;
+  ledger_name: string;
+  side: "DEBIT" | "CREDIT";
+  amount: number;
 }
 
 const ROUNDED_PAYABLE = new Set([
@@ -107,6 +119,8 @@ export default function SummaryCard({
   landedCostAmount = 0,
   onLandedCostClick,
   landedCostPanel,
+  adjustmentLines,
+  onAdjustmentLinesChange,
 }: SummaryProps) {
   const baseData = summaryData[type];
 
@@ -231,13 +245,23 @@ export default function SummaryCard({
     onGrandTotalChange(toPayable(itemsTotal - rcmTax - amt + adjustmentAmount - offerAdjustment));
   };
 
-  const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
+  const handleAdjustmentDone = (charges: ChargeEntry[]) => {
     const total = charges.reduce(
       (sum, c) =>
         sum + (c.type === "Credit" ? -c.amount : c.amount),
       0,
     );
     manualAdjustment.current = true;
+    onAdjustmentLinesChange?.(
+      charges
+        .filter((c) => c.ledger_id)
+        .map((c) => ({
+          ledger_id: Number(c.ledger_id),
+          ledger_name: c.ledger,
+          side: c.type === "Credit" ? "CREDIT" : "DEBIT",
+          amount: c.amount,
+        })),
+    );
     onAdjustmentChange(total);
     onGrandTotalChange(toPayable(itemsTotal - rcmTax - discountAmount + total - offerAdjustment));
   };
@@ -369,6 +393,19 @@ export default function SummaryCard({
         onClose={() => setShowAdjustment(false)}
         onDone={handleAdjustmentDone}
         typeOptions={["Debit", "Credit"]}
+        {...(onAdjustmentLinesChange
+          ? {
+              initialCharges: (adjustmentLines ?? []).map((l, i) => ({
+                id: i + 1,
+                ledger: l.ledger_name,
+                ledger_id: l.ledger_id,
+                type: l.side === "CREDIT" ? "Credit" : "Debit",
+                amount: l.amount,
+              })),
+              requireLedger: true,
+              ledgerPurpose: "purchase_adjustment",
+            }
+          : {})}
       />
     </div>
   );

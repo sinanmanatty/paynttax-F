@@ -13,7 +13,7 @@ import ProductTable, { type InitialItem } from "../../components/Billing/Product
 import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import LandedCostSection, { chargeErrors, landedChargesTotal } from "../../components/inventory/LandedCostSection";
 import PaymentSection from "../../components/Billing/PaymentSection";
-import SummaryCard from "../../components/Billing/SummaryCard";
+import SummaryCard, { type AdjustmentLine } from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import BillingField from "../../components/Billing/BillingField";
@@ -384,6 +384,8 @@ export default function PurchasePage() {
   // with the live invoice totals before saving. Informational only; null when no PO is being converted.
   const [poReference, setPoReference] = useState<PurchaseOrderReference | null>(null);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
+  // Adjustment Entry ledger lines (each posts to its own ledger); adjustmentAmount is their signed total.
+  const [adjustmentLines, setAdjustmentLines] = useState<AdjustmentLine[]>([]);
   const roundingStep = useTotalRoundingStep();
   // Reverse charge: from the selected supplier on a new purchase; the saved snapshot on a loaded one.
   const [reverseCharge, setReverseCharge] = useState(false);
@@ -511,6 +513,7 @@ export default function PurchasePage() {
       // The order's header discount / adjustment convert with it, so the invoice total matches the order.
       setDiscountAmount(Number(prefill.discount_amount || 0));
       setAdjustmentAmount(Number(prefill.adjustment_amount || 0));
+      setAdjustmentLines([]);
       setPoReference(purchaseOrderReferenceFromPrefill(prefill));
       if (prefill.items?.length) {
         setPrefillItems(
@@ -613,6 +616,14 @@ export default function PurchasePage() {
         setLegacyTaxPolicy(loaded.tax_calc_version == null && loaded.status !== "draft");
         setPoReference(null);   // a loaded saved purchase is not a conversion in progress
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        const savedLines: { ledger_id: number | string; ledger_name?: string | null; side?: string;
+                            amount: number | string }[] = loaded.adjustment_lines || [];
+        setAdjustmentLines(savedLines.map((l) => ({
+          ledger_id: Number(l.ledger_id),
+          ledger_name: l.ledger_name || `Ledger #${l.ledger_id}`,
+          side: l.side === "CREDIT" ? "CREDIT" : "DEBIT",
+          amount: Number(l.amount),
+        })));
         setLoadedStatus(loaded.status || null);
         setLandedCharges((loaded.landed_costs || []).map((c: any) => ({
           charge_type: c.charge_type, basis: c.basis, amount: String(c.amount ?? ""), description: c.description || "",
@@ -849,6 +860,8 @@ export default function PurchasePage() {
           : undefined,
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
+        // Always sent: the lines on screen replace a draft's saved lines; a posted purchase re-sends its own.
+        adjustment_lines: adjustmentLines.map((l) => ({ ledger_id: l.ledger_id, side: l.side, amount: String(l.amount) })),
         narration: formState.narration || undefined,
         status,
         items: validItems,
@@ -934,9 +947,11 @@ export default function PurchasePage() {
       setLegacyTaxPolicy(false);
       setPoReference(null);
       setAdjustmentAmount(0);
+      setAdjustmentLines([]);
       setEditingPurchaseId(null);
       loadedReverseChargeRef.current = null;
       setLandedCharges([]);
+      setLandedOpen(false);
       setLoadedStatus(null);
       setPrefillItems(null);
       setProductTableResetKey((key) => key + 1);
@@ -978,9 +993,11 @@ export default function PurchasePage() {
     setLegacyTaxPolicy(false);
     setPoReference(null);
     setAdjustmentAmount(0);
+    setAdjustmentLines([]);
     setEditingPurchaseId(null);
     loadedReverseChargeRef.current = null;
     setLandedCharges([]);
+    setLandedOpen(false);
     setLoadedStatus(null);
     setPrefillItems(null);
     setProductTableResetKey((key) => key + 1);
@@ -1095,6 +1112,8 @@ export default function PurchasePage() {
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
                   onAdjustmentChange={setAdjustmentAmount}
+                  adjustmentLines={adjustmentLines}
+                  onAdjustmentLinesChange={setAdjustmentLines}
                   onGrandTotalChange={setGrandTotal}
                   roundingStep={editingPurchaseId ? 0 : roundingStep}
                   reverseCharge={reverseCharge}
