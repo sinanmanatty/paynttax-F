@@ -7,6 +7,7 @@ import {
 } from "../../services/billing/salesReturnService";
 import type { InventoryUnitDetail } from "../../services/inventory/inventoryUnitService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { parseStoredLocal } from "../../utils/localDate";
 
 interface NoBillReturnModalProps {
   open: boolean;
@@ -218,7 +219,7 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
                   <div>
                     <div className="text-xs uppercase tracking-wide text-gray-500">Sale Date</div>
                     <div className="text-gray-800">
-                      {sale.invoice_date ? new Date(sale.invoice_date).toLocaleDateString() : "—"}
+                      {parseStoredLocal(sale.invoice_date)?.toLocaleDateString() ?? "—"}
                     </div>
                   </div>
                   <div>

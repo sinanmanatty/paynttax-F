@@ -29,6 +29,23 @@ export function parseBusinessDate(value?: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// Business dates (invoice_date, return_date, voucher_date, payment_date, ...) are stored in the COMPANY's own local
+// time, but the API sends them with a "Z" as if they were UTC. Converting them to browser time adds the offset a
+// second time: an India bill made at 18:31 would read 00:01 the next day. These two helpers read such a value as
+// written. Do NOT use them for real UTC instants (created_at, updated_at, kot_date).
+
+/** Calendar day "YYYY-MM-DD" of a business date, as stored. Any other text is returned unchanged; empty -> "". */
+export function businessDay(value?: string | null): string {
+  if (!value) return "";
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}(?=$|[T ])/.exec(text)?.[0] ?? text;
+}
+
+/** A business date with its stored clock time as a local Date (the zone marker is ignored). Unparseable -> null. */
+export function parseStoredLocal(value?: string | null): Date | null {
+  return parseBusinessDate(value && String(value).replace(/(?:Z|[+-]\d{2}:?\d{2})$/i, ""));
+}
+
 // Inclusive local-day range test for report filters: from 00:00 of `from` through the end of `to`. Empty bounds are
 // open. A row whose date cannot be parsed stays visible (it is not silently dropped by a date filter).
 export function isWithinLocalDateRange(value?: string | null, from?: string | null, to?: string | null): boolean {

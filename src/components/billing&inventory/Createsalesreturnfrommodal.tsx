@@ -6,7 +6,7 @@ import {
   type SalesReturnSourceType,
 } from "../../services/billing/salesReturnService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
-import { formatDisplayDate } from "../../utils/localDate";
+import { businessDay, formatDisplayDate } from "../../utils/localDate";
 import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -298,7 +298,7 @@ export default function CreateSalesReturnFromModal({
                         />
                         <div className="text-sm text-gray-700 space-y-0.5">
                           <p>{sourceLabel} No : {d.doc_no}</p>
-                          <p>Date : {formatDisplayDate(d.date) || d.date || "—"}</p>
+                          <p>Date : {formatDisplayDate(businessDay(d.date)) || d.date || "—"}</p>
                           <p>Amount : {formatMoney(d.amount)}</p>
                         </div>
                       </label>

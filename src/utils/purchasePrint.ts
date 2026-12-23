@@ -7,6 +7,7 @@ import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
 import { getPrintablePaymentMode } from "./printBankDetails";
 import { withPartyIdentity } from "./printPartyIdentity";
+import { printableDate } from "./savedInvoicePrint";
 import type { PurchaseOut } from "../services/inventory/purchaseService";
 
 function localDate(date: Date) {
@@ -16,7 +17,7 @@ function localDate(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-// yyyy-mm-dd in local time -- never the raw ISO/UTC timestamp from the API.
+// yyyy-mm-dd in local time of a real UTC instant (created_at) -- never the raw ISO/UTC timestamp from the API.
 export function purchasePrintDate(value?: string) {
   if (!value) return "";
   const date = new Date(value);
@@ -28,7 +29,9 @@ export async function buildSavedPurchasePrintSnapshot(
   purchase: PurchaseOut,
   options: { resolveParty?: boolean } = {},
 ) {
-  const invoiceDate = purchasePrintDate(purchase.purchase_date || purchase.created_at);
+  const invoiceDate = purchase.purchase_date
+    ? printableDate(purchase.purchase_date)
+    : purchasePrintDate(purchase.created_at);
   const base = await createBasePrintSnapshot({
     documentTitle: "Purchase Invoice",
     invoiceNo: purchase.purchase_no,

@@ -5,7 +5,7 @@ import type { OfferPreview } from "../../services/billing/offerResolutionService
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
 import { POSRewardCard, type RewardPreviewDisplay } from "../Billing/PromotionRewardPreview";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
-import { formatDisplayDate } from "../../utils/localDate";
+import { businessDay, formatDisplayDate } from "../../utils/localDate";
 import { formatBalance, formatMoney } from "../../utils/currency";
 
 interface Props {
@@ -124,7 +124,7 @@ export default function POSSidebar({
   }, [invoiceSearch, invoiceOptions]);
   const customerName = selectedCustomer?.name || "Cash Sale";
   const invoiceDate =
-    (invoiceDateProp ? formatDisplayDate(invoiceDateProp) : "") ||
+    (invoiceDateProp ? formatDisplayDate(businessDay(invoiceDateProp)) : "") ||
     new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
 
   return (

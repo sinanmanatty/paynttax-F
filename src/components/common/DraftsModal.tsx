@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import DeleteConfirmPopup from "./DeleteConfirmPopup";
 import { backdropDismiss } from "../../utils/backdropDismiss";
-import { formatDisplayDate } from "../../utils/localDate";
+import { businessDay, formatDisplayDate } from "../../utils/localDate";
 import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ export default function DraftsModal({
                   {filtered.map((d) => (
                     <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="p-2.5 text-slate-700 font-medium whitespace-nowrap">{d.docNo}</td>
-                      <td className="p-2.5 text-slate-600 whitespace-nowrap">{formatDisplayDate(d.date) || "-"}</td>
+                      <td className="p-2.5 text-slate-600 whitespace-nowrap">{formatDisplayDate(businessDay(d.date)) || "-"}</td>
                       <td className="p-2.5 text-slate-600">{d.partyName || "-"}</td>
                       <td className="p-2.5 text-slate-700 text-right whitespace-nowrap">{formatMoney(d.netAmount)}</td>
                       <td className="p-2.5 text-slate-500 whitespace-nowrap">{d.createdBy || "-"}</td>

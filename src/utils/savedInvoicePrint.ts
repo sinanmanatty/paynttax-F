@@ -2,6 +2,7 @@ import type { InvoiceOut } from "../services/billing/invoiceService";
 import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
 import { PARTY_LOOKUP_TIMEOUT_MS, withPartyIdentity } from "./printPartyIdentity";
+import { businessDay } from "./localDate";
 import { getEmployees } from "../services/creations/employeeService";
 import {
   getPrintablePaymentMode,
@@ -34,15 +35,10 @@ export async function savedEmployeeName(employeeId: unknown): Promise<string> {
   }
 }
 
-/** Local yyyy-mm-dd for a saved API timestamp -- never the raw ISO/UTC string. */
+/** yyyy-mm-dd of a saved BUSINESS date (invoice, return, voucher, payment date): the day as stored, never shifted
+ *  to browser time -- a bill made at 18:31 in India must not print the next day. Not for created_at. */
 export function printableDate(value?: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return businessDay(value).slice(0, 10);
 }
 
 /** Local clock time of a saved API timestamp, "" when unknown. */

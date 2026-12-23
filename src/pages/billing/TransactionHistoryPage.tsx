@@ -23,6 +23,7 @@ import {
 } from "../../services/billing/TransactionHistoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { formatMoney } from "../../utils/currency";
+import { parseStoredLocal } from "../../utils/localDate";
 
 const INVOICE_DOC_TYPE = "invoice";
 
@@ -63,7 +64,8 @@ function fmtDate(iso?: string, createdAt?: string): string {
   }
   if (!source) return "—";
 
-  const date = new Date(source);
+  // The document date is company-local time; only created_at is a real UTC instant.
+  const date = (source === createdAt ? new Date(source) : parseStoredLocal(source)) ?? new Date(NaN);
 
   if (Number.isNaN(date.getTime())) return source;
 

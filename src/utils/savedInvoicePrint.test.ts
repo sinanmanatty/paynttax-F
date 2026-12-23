@@ -29,6 +29,8 @@ describe("printableDate", () => {
   it("never leaks the raw ISO/UTC timestamp", () => {
     // midday UTC keeps the local calendar day stable across time zones
     expect(printableDate("2026-09-30T12:00:00.958191Z")).toBe("2026-09-30");
+    // Evening bill in India: the stored company day, not the browser's next day.
+    expect(printableDate("2026-09-30T18:31:00Z")).toBe("2026-09-30");
     expect(printableDate(undefined)).toBe("");
     expect(printableDate("not-a-date")).toBe("not-a-date");
   });

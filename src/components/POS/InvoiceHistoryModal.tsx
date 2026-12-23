@@ -9,7 +9,7 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { usePrintableBanks } from "../../utils/printBankDetails";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 import { backdropDismiss } from "../../utils/backdropDismiss";
-import { formatDisplayDate } from "../../utils/localDate";
+import { businessDay, formatDisplayDate } from "../../utils/localDate";
 import { formatMoney } from "../../utils/currency";
 
 interface InvoiceHistoryModalProps {
@@ -162,7 +162,7 @@ export default function InvoiceHistoryModal({
                 {filtered.map((invoice) => (
                   <tr key={invoice.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="p-2.5 text-slate-700 font-medium">{invoice.invoice_no || "Draft"}</td>
-                    <td className="p-2.5 text-slate-600">{formatDisplayDate(invoice.invoice_date)}</td>
+                    <td className="p-2.5 text-slate-600">{formatDisplayDate(businessDay(invoice.invoice_date))}</td>
                     <td className="p-2.5 text-slate-600">{invoice.customer_name || "Cash Sale"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.payment_method}</td>
                     <td className="p-2.5 text-slate-700 text-right">
