@@ -38,23 +38,12 @@ import { addonCartProduct, offeredAddons, type AddonOffer } from "../../utils/ad
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
+import { addToCart, changeLineQty, productQty, setLineNote, type CartLine } from "./waiterCart";
 
 type LocationState = {
   tableId: number;
   tableName: string;
   activeKotIds: number[];
-};
-
-type CartLine = {
-  key: string;
-  product_id: number;
-  product_name: string;
-  product_code: string;
-  qty: number;
-  unit: string;
-  rate: number;
-  tax_pct: number;
-  specification: string;
 };
 
 // A combo (bundle) added from the Combos tab. Priced by the combo price only; the server expands it into
@@ -397,34 +386,9 @@ export default function WaiterOrderScreen() {
   // straight to cart. See utils/productVariants.ts.
   const catalogItems = useMemo(() => groupProductsByVariant(filteredProducts), [filteredProducts]);
 
-  const qtyInCart = (productId: number) => cart.find((l) => l.product_id === productId)?.qty ?? 0;
+  const qtyInCart = (productId: number) => productQty(cart, productId);
 
-  const addOne = (p: any, note?: string) => {
-    setCart((prev) => {
-      const existing = prev.find((l) => l.product_id === p.id);
-      if (existing) {
-        return prev.map((l) =>
-          l.product_id === p.id
-            ? { ...l, qty: l.qty + 1, specification: note !== undefined ? note : l.specification }
-            : l,
-        );
-      }
-      return [
-        ...prev,
-        {
-          key: `${p.id}-${Date.now()}`,
-          product_id: p.id,
-          product_name: p.name || p.product_name || "Item",
-          product_code: p.code || p.product_code || "",
-          qty: 1,
-          unit: p.unit || "Nos",
-          rate: Number(p.price) || 0,
-          tax_pct: Number(p.tax_pct) || 0,
-          specification: note || "",
-        },
-      ];
-    });
-  };
+  const addOne = (p: any, note?: string) => setCart((prev) => addToCart(prev, p, note));
 
   // Paid add-ons: a dish that offers them opens the picker first; each ticked add-on goes in as its own line
   // of a normal product (own price, tax, stock, kitchen), same as the cashier POS.
@@ -445,12 +409,10 @@ export default function WaiterOrderScreen() {
     chosen.forEach((a) => addOne(addonCartProduct(a, products)));
   };
 
-  // Note icon on a product tile -- opens the same note editor whether or
-  // not this product is already in the cart. Prefills from the existing
-  // line's specification so re-tapping the icon edits, not overwrites.
+  // Note icon on a product tile: adds one more of the dish with its own note. It starts empty and never touches a
+  // line already in the cart; an existing note is edited from the cart.
   const openNoteForProduct = (p: any) => {
-    const existingLine = cart.find((l) => l.product_id === p.id);
-    setNoteDraft(existingLine?.specification ?? "");
+    setNoteDraft("");
     setNoteTarget({ product: p });
   };
 
@@ -464,11 +426,7 @@ export default function WaiterOrderScreen() {
     }
   };
 
-  const changeQty = (productId: number, delta: number) => {
-    setCart((prev) =>
-      prev.map((l) => (l.product_id === productId ? { ...l, qty: l.qty + delta } : l)).filter((l) => l.qty > 0),
-    );
-  };
+  const changeQty = (key: string, delta: number) => setCart((prev) => changeLineQty(prev, key, delta));
 
   const removeLine = (key: string) => setCart((prev) => prev.filter((l) => l.key !== key));
 
@@ -503,12 +461,13 @@ export default function WaiterOrderScreen() {
   const openNote = (key: string) => {
     const line = cart.find((l) => l.key === key);
     setNoteDraft(line?.specification ?? "");
-    setNoteTarget({ key, name: line?.product_name ?? "Item" });
+    const name = line?.product_name ?? "Item";
+    setNoteTarget({ key, name: line && line.qty > 1 ? `${name} (all ${line.qty})` : name });
   };
   const saveNote = () => {
     if (!noteTarget) return;
     if ("key" in noteTarget) {
-      setCart((prev) => prev.map((l) => (l.key === noteTarget.key ? { ...l, specification: noteDraft } : l)));
+      setCart((prev) => setLineNote(prev, noteTarget.key, noteDraft));
     } else {
       addOne(noteTarget.product, noteDraft);
     }
@@ -667,7 +626,7 @@ export default function WaiterOrderScreen() {
 
               // A plain <div role="button"> (not a <button>): the note icon is its own real button nested inside,
               // and a <button> cannot contain another <button>.
-              const hasNote = !group && Boolean(cart.find((l) => l.product_id === item.id)?.specification);
+              const hasNote = !group && cart.some((l) => l.product_id === item.id && l.specification);
 
               return (
                 <div
@@ -691,14 +650,15 @@ export default function WaiterOrderScreen() {
                   {/* Narration: attach a note ("no onions") right when picking the item. Own tap target, stops
                       propagation so it never also adds the item. Variant groups skip it (pick a size first; the
                       note is still reachable from the cart afterwards). */}
-                  {!group && (
+                  {!group && !outOfStock && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         openNoteForProduct(item);
                       }}
-                      title={hasNote ? "Edit note" : "Add note"}
+                      title="Add one with a note"
+                      aria-label={`Add one ${name} with a note`}
                       className={`absolute start-1.5 top-1.5 z-10 flex h-7 w-7 lg:h-[34px] lg:w-[34px] items-center justify-center rounded-full shadow transition active:scale-95 ${
                         hasNote ? "bg-amber-400 text-amber-900" : "bg-white/90 text-slate-500 hover:bg-white"
                       }`}
@@ -836,7 +796,9 @@ export default function WaiterOrderScreen() {
         <div {...backdropDismiss(() => setNoteTarget(null))} className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
           <div className="w-full max-w-sm rounded-t-xl bg-white p-4 sm:rounded-xl">
             <p className="mb-2 text-sm font-bold">
-              Note {"key" in noteTarget ? `— ${noteTarget.name}` : `— ${noteTarget.product.name || noteTarget.product.product_name || "Item"}`}
+              {"key" in noteTarget
+                ? `Note — ${noteTarget.name}`
+                : `Add 1 ${noteTarget.product.name || noteTarget.product.product_name || "Item"} with a note`}
             </p>
             <textarea
               value={noteDraft}
@@ -858,7 +820,7 @@ export default function WaiterOrderScreen() {
                 onClick={saveNote}
                 className="h-11 flex-1 rounded-md bg-[#0D47A1] text-sm font-bold text-white"
               >
-                Save
+                {"key" in noteTarget ? "Save" : "Add"}
               </button>
             </div>
           </div>
@@ -912,7 +874,7 @@ function CartSheetContent({
   cartTotal: number;
   sending: boolean;
   onClose: () => void;
-  onChangeQty: (productId: number, delta: number) => void;
+  onChangeQty: (key: string, delta: number) => void;
   onRemoveLine: (key: string) => void;
   onOpenNote: (key: string) => void;
   onSend: () => void;
@@ -1018,7 +980,7 @@ function CartSheetContent({
                   was 36x36. */}
               <button
                 type="button"
-                onClick={() => onChangeQty(line.product_id, -1)}
+                onClick={() => onChangeQty(line.key, -1)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-slate-100 active:bg-slate-200"
               >
                 <Minus size={16} />
@@ -1026,7 +988,7 @@ function CartSheetContent({
               <span className="w-6 shrink-0 text-center text-sm font-bold">{line.qty}</span>
               <button
                 type="button"
-                onClick={() => onChangeQty(line.product_id, 1)}
+                onClick={() => onChangeQty(line.key, 1)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#1565C0] text-white active:bg-[#0d4a8a]"
               >
                 <Plus size={16} />
