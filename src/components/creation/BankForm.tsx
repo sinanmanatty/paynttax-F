@@ -135,7 +135,7 @@ export default function BankForm({
             <div className="flex gap-2">
               <select
                 name="opening_type"
-                className="input w-28"
+                className="input !w-32 shrink-0"
                 value={form.opening_type}
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, opening_type: e.target.value === "Cr" ? "Cr" : "Dr" }))
@@ -149,7 +149,7 @@ export default function BankForm({
                 type="number"
                 min="0"
                 step="any"
-                className="input flex-1"
+                className="input min-w-0 flex-1"
                 placeholder="0"
                 value={form.opening_balance}
                 onChange={(e) =>

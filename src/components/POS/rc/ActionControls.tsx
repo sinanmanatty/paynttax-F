@@ -247,7 +247,7 @@ export default function ActionControls({
               <Select
                 value={bankId ?? ""}
                 onChange={(e) => onBankChange(e.target.value ? Number(e.target.value) : null)}
-                className="h-9 w-full rounded-md border border-[#E0E0E0] px-2 text-sm outline-none focus:border-[#0D47A1]"
+                className="h-9 w-full rounded-md border border-[#E0E0E0] bg-white px-2 text-sm text-[#081b3f] outline-none focus:border-[#0D47A1]"
               >
                 <option value="">Default bank</option>
                 {banks.map((b) => (

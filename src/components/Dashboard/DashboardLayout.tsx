@@ -908,7 +908,7 @@ function AdminOperationsDashboard({
         {
           label: "Collection",
           value: money(data.kpis.todayCollection),
-          helper: "Cash + Bank today",
+          helper: "Cash + Bank today, less refunds",
           icon: Banknote,
           tone: "green",
         },
