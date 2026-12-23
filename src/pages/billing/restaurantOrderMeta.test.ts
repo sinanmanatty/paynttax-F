@@ -8,6 +8,7 @@ import {
   buildPackagingNote,
   isCodOrder,
   kotSendFailureMessage,
+  linkedCustomerId,
   orderModeForMode,
 } from "./restaurantOrderMeta";
 
@@ -17,6 +18,19 @@ const meta = (mode: string | null, over: any = {}): any => ({
   driverId: null, driverName: null, aggregatorPlatform: null, platformOrderId: "", riderPickupPin: "",
   tableName: null, narration: "",
   ...over,
+});
+
+describe("customer account of an order", () => {
+  const linked = { customerId: 29, customerName: "QA Credit Customer" };
+  it("typing another customer's name does not keep the first customer's account", () => {
+    expect(linkedCustomerId(linked, "COD Test")).toBeNull();
+    expect(linkedCustomerId(linked, "COD Test", 31)).toBe(31);
+  });
+  it("the same name, or no name typed, keeps it", () => {
+    expect(linkedCustomerId(linked, " qa credit customer ")).toBe(29);
+    expect(linkedCustomerId(linked, "")).toBe(29);
+    expect(linkedCustomerId({ customerId: null, customerName: null }, "Ravi")).toBeNull();
+  });
 });
 
 describe("cash on delivery", () => {

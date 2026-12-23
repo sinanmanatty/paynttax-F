@@ -97,6 +97,7 @@ import {
 import { roundNearest } from "../../utils/money";
 import { extractRows } from "../../utils/catalogRows";
 import {
+  linkedCustomerId,
   buildKotItems,
   buildKotModeTag as kotModeTagFor,
   buildOrderMetaJsonWithNarration as orderMetaJsonWithNarrationFor,
@@ -1017,7 +1018,7 @@ export default function RestaurantCafePOS() {
         tableName: payload.tableName,
         coverCount: payload.coverCount,
         customerName: payload.customerName || orderMeta.customerName,
-        customerId: matchedCustomer?.id ?? orderMeta.customerId,
+        customerId: linkedCustomerId(orderMeta, payload.customerName, matchedCustomer?.id),
         customerPhone: payload.customerPhone,
         tokenNumber: payload.tokenNumber || orderMeta.tokenNumber,
         deliveryAddress: payload.deliveryAddress,

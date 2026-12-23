@@ -35,6 +35,21 @@ export function buildKotItems(lines: CartLine[]) {
 }
 
 /** A delivery whose cash the rider still has to bring. Only an explicit "Already paid" switches it off. */
+/**
+ * Customer account of an order after its mode dialog is confirmed. The phone match wins. Typing another name than
+ * the linked customer's unlinks the account: the bill, its credit and its loyalty would go to the wrong customer.
+ */
+export function linkedCustomerId(
+  current: { customerId?: number | null; customerName?: string | null },
+  typedName: string | null | undefined,
+  phoneMatchId?: number | null,
+): number | null {
+  if (phoneMatchId) return phoneMatchId;
+  const norm = (name?: string | null) => (name || "").trim().toLowerCase();
+  if (norm(typedName) && norm(typedName) !== norm(current.customerName)) return null;
+  return current.customerId ?? null;
+}
+
 export function isCodOrder(orderMeta: Pick<OrderMeta, "orderType" | "isCod">): boolean {
   return orderMeta.orderType?.order_mode === "Delivery" && orderMeta.isCod !== false;
 }
