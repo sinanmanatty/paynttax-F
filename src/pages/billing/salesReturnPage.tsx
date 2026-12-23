@@ -346,6 +346,8 @@ export default function SalesReturnPage() {
 
   // A walk-in bill has no account to credit. ORIGINAL (the default) lets the server pay it back the way it was paid.
   const walkInRefund = !editingReturnId && isWalkInBill(formState);
+  // Money leaves the shop: the server asks for a reason then.
+  const payout = Boolean(formState.source_id) && !historicalReturn.current && (formState.refund_method || "CREDIT_NOTE") !== "CREDIT_NOTE";
   const originalRefund = walkInRefund && formState.refund_method === "ORIGINAL";
   const refundPlan = planWalkInRefund(formState.refund_tenders || [], grandTotal);
   const refundText = !originalRefund ? formatMoney(grandTotal) : refundPlan.splits.map((s) => `${s.label} ${formatMoney(s.amount)}`).join(" + ");
@@ -572,7 +574,7 @@ export default function SalesReturnPage() {
       toast.error("Please add at least one item to return");
       return;
     }
-    if (walkInRefund && !String(formState.reason || "").trim()) {
+    if (payout && !String(formState.reason || "").trim()) {
       toast.error("Enter the reason for this refund");
       return;
     }
@@ -967,12 +969,12 @@ export default function SalesReturnPage() {
               onTaxComponentsChange={setTaxComponents}
             />
 
-            {walkInRefund && (
+            {payout && (
               <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm sm:grid-cols-2">
                 <div>
                   <p className="font-medium text-amber-900">Pay back now: {refundText || formatMoney(0)}</p>
                   <p className="text-xs text-amber-800">
-                    {!originalRefund ? "Walk-in bill: paid back by the refund method chosen below." : refundPlan.short > 0
+                    {!originalRefund ? "Paid back by the refund method chosen below." : refundPlan.short > 0
                       ? `${formatMoney(refundPlan.short)} is not covered by the money left on this bill.`
                       : "Walk-in bill: the money goes back the way the bill was paid."}
                   </p>
@@ -1111,7 +1113,7 @@ export default function SalesReturnPage() {
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Sales Return"
-        message={walkInRefund
+        message={payout
           ? `Save Sales Return ${returnNo || ""} and pay back ${refundText}?`
           : `Are you sure you want to save Sales Return ${returnNo || ""}?`}
         onClose={() => setConfirmOpen(false)}
