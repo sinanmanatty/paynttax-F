@@ -2,7 +2,7 @@ import { pickDefaultOrderType } from "./defaultOrderType";
 import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
 import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage } from "./restaurantMenuEligibility";
-import { orderIdentity, shouldResetPaymentSelection } from "./paymentModeReset";
+import { orderIdentity, settlementBankId, shouldResetPaymentSelection } from "./paymentModeReset";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -519,7 +519,10 @@ export default function RestaurantCafePOS() {
   const [payModes, setPayModes] = useState<{ id: number; name: string; bank_id: number }[]>([]);
   const [payModeId, setPayModeId] = useState<number | null>(null);
   const [banks, setBanks] = useState<{ id: number; name: string; is_primary: boolean; is_default: boolean }[]>([]);
-  const [bankId, setBankId] = useState<number | null>(null);
+  // The cashier's own pick, if any. Without one the bill settles to the primary bank, so the bank never depends on
+  // the order in which the resets between two bills run.
+  const [pickedBankId, setBankId] = useState<number | null>(null);
+  const bankId = settlementBankId(pickedBankId, banks);
   // Split-tender (2026-09-03): Cash + Card + Due combined on one bill.
   // Backend already supports this end-to-end via InvoiceCreate.payments
   // (see InvoicePaymentSplit / salesInvoiceRule.py) -- this just wires the
@@ -812,18 +815,6 @@ export default function RestaurantCafePOS() {
     setPopularItems, setBundles, setCategories, setKitchens, setChargesV2, setKitchenMode, setPosFeeRates,
     setEmployees, setCustomers, setBanks, setPayModes,
   });
-
-  // Card should always show a bank, not a blank "Default bank" placeholder
-  // -- pre-select the admin's primary Bank (falling back to is_default,
-  // same order as the backend's own get_default_bank()) as soon as the
-  // list loads, so the cashier sees which Bank Save will actually settle
-  // to instead of an empty dropdown. Only fires while nothing's been
-  // picked yet -- never overrides a manual choice.
-  useEffect(() => {
-    if (bankId != null || banks.length === 0) return;
-    const preferred = banks.find((b) => b.is_primary) ?? banks.find((b) => b.is_default);
-    if (preferred) setBankId(preferred.id);
-  }, [banks, bankId]);
 
   // Switching to another order starts from Cash: a Card/Due/split pick made on
   // the previous order must not carry over (stale Due is a mis-bill risk).

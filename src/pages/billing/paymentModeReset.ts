@@ -13,3 +13,15 @@ export function shouldResetPaymentSelection(prev: OrderIdentity, next: OrderIden
   if (prev.firstKotId === null && next.firstKotId !== null && prev.tableId === next.tableId) return false;
   return true;
 }
+
+/**
+ * Bank a bill settles to: the cashier's pick, else the primary bank (then the default one, same order as the server's
+ * get_default_bank). Derived, not stored: a stored preselection was wiped by the reset between two bills, and the next
+ * Cash + Bank split was refused.
+ */
+export function settlementBankId(
+  pickedBankId: number | null,
+  banks: { id: number; is_primary: boolean; is_default: boolean }[],
+): number | null {
+  return pickedBankId ?? (banks.find((b) => b.is_primary) ?? banks.find((b) => b.is_default))?.id ?? null;
+}
