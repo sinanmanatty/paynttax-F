@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
+import { Armchair, ChevronDown, ChevronUp, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
@@ -28,6 +28,8 @@ type Props = {
   onRetryOrderTypes?: () => void;
   activeOrderType: OrderType | null;
   onOrderTypeChange: (orderType: OrderType) => void;
+  /** Dine-in table of this order. name null = not chosen yet; no onPick = already in the kitchen (use Transfer). */
+  table?: { name: string | null; onPick?: () => void };
   onUpdateQty: (lineKey: string, delta: number) => void;
   onSaleUnitChange?: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
   onBatchAllocationsChange?: (lineKey: string, allocations: Array<{ batch_id: number; base_qty: string }>) => void;
@@ -111,6 +113,7 @@ export default function CartPanel({
   onRetryOrderTypes,
   activeOrderType,
   onOrderTypeChange,
+  table,
   onUpdateQty,
   onSaleUnitChange,
   onBatchAllocationsChange,
@@ -211,6 +214,30 @@ export default function CartPanel({
           )}
         </div>
       )}
+
+      {table &&
+        (table.name || !table.onPick ? (
+          <div className="flex items-center gap-2 border-b border-slate-200 bg-emerald-50 px-3 py-1.5" data-testid="order-table">
+            <Armchair size={16} className="shrink-0 text-[#00695C]" />
+            <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#00695C]">Table {table.name ?? "-"}</span>
+            {table.onPick && (
+              <button type="button" onClick={table.onPick} className="h-8 shrink-0 px-2 text-xs font-bold text-[#1565C0]">
+                Change table
+              </button>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={table.onPick}
+            data-testid="order-table"
+            className="flex h-10 items-center gap-2 border-b border-amber-300 bg-amber-100 px-3 text-left text-sm font-bold text-amber-900 hover:bg-amber-200"
+          >
+            <Armchair size={16} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">Pick a table</span>
+            <span className="shrink-0 text-[11px] font-semibold">Needed before KOT</span>
+          </button>
+        ))}
 
       {/* Customer -- avatar + name, tap to open the picker (search
           existing + "+ New Customer", CustomerModal/CustomerCreationDrawer

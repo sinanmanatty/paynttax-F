@@ -269,7 +269,8 @@ interface PosOrderState {
   // rounds); items and activeKotIds/activeKotNos are merged from every
   // kot passed in. Same caller-guards-against-clobbering contract as
   // resumeKot -- always overwrites cart+orderMeta unconditionally.
-  resumeTableKots: (kots: any[], orderType: OrderType | null) => void;
+  // `carry` = unsent lines the cashier typed before picking this occupied table; they follow the running ones.
+  resumeTableKots: (kots: any[], orderType: OrderType | null, carry?: CartLine[]) => void;
   resetOrder: () => void;
 }
 
@@ -757,7 +758,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     });
   },
 
-  resumeTableKots: (kots, orderType) => {
+  resumeTableKots: (kots, orderType, carry = []) => {
     const seenKotIds = new Set<number>();
     const activeKots = (kots || []).filter((k: any) => {
       if (k.id == null || k.is_cancelled || k.merged_into_kot_id != null || k.billing_state === "fully_billed") return false;
@@ -809,7 +810,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     );
 
     set({
-      cart: items,
+      cart: [...items, ...carry],
       orderMeta: {
         ...emptyOrderMeta,
         tableId: primary?.table_id ?? null,

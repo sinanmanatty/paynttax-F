@@ -186,7 +186,7 @@ export default function TopNav({
 
   return (
     <header className="relative flex flex-wrap items-center gap-2 border-b border-slate-200 bg-[#0D47A1] px-2 py-2 text-white sm:gap-2.5 sm:px-4 sm:py-3">
-      <span className="mr-1 hidden shrink-0 text-xl font-extrabold tracking-tight md:inline">PAYNTAX POS</span>
+      <span className="mr-1 hidden shrink-0 text-xl font-extrabold tracking-tight md:inline">PAYNTTAX POS</span>
 
       <button type="button" onClick={goHome} title="Home" className={iconGhostButton}>
         <Home size={16} />

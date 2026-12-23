@@ -3,6 +3,7 @@ import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
 import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import { eligibleFavoriteIds, eligibleSections, emptyMenuMessage } from "./restaurantMenuEligibility";
 import { orderIdentity, settlementBankId, shouldResetPaymentSelection } from "./paymentModeReset";
+import { linesToCarry, planTablePick, unsentItemCount } from "./tablePick";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -10,7 +11,7 @@ import { useAuthStore } from "../../store/authStore";
 import { usePosOrderStore, type OrderType, type CartLine } from "../../store/posOrderStore";
 
 import TopNav from "../../components/POS/rc/TopNav";
-import NewOrderModal, { type TableOption } from "../../components/POS/rc/NewOrderModal";
+import NewOrderModal, { type NewOrderPayload, type TableOption } from "../../components/POS/rc/NewOrderModal";
 import MobilePaneTabs, { posPaneClass, type PosPane } from "../../components/POS/rc/MobilePaneTabs";
 import type { LoadStatus } from "../../utils/loadStatus";
 import { readWithRetry } from "../../utils/readRetry";
@@ -511,6 +512,10 @@ export default function RestaurantCafePOS() {
     [cart, qtyDraft, updateQty],
   );
   const [orderModalOpen, setOrderModalOpen] = useState(false);
+  // The table grid was opened from the cart, for the order on screen (not to start a new one).
+  const [pickingForCurrent, setPickingForCurrent] = useState(false);
+  // A table was picked for a new order while unsent items are on screen: asked before they are cleared.
+  const [clearUnsentPrompt, setClearUnsentPrompt] = useState<{ payload: NewOrderPayload; count: number } | null>(null);
 
   // Lightweight payment-method picker for Settle Bill -- Cash / Bank /
   // Due(Credit). No split-payment UI, no cash-tendered validation; just
@@ -874,14 +879,11 @@ export default function RestaurantCafePOS() {
   // OrderType switched but the mode-specific fields/fee lines untouched
   // from whatever they were before.
   //
-  // Dine In is the one exception (2026-09-04): it no longer opens
-  // OrderModeModal's own Table/Section picker here -- table assignment
-  // only happens through NewOrderModal's full-screen grid (F1 New Order),
-  // which also knows how to resume an Occupied table's running KOTs
-  // (posOrderStore.resumeTableKots) instead of silently reassigning a
-  // table mid-order the way this tab click used to. Tapping DINE IN here
-  // now just switches the OrderType, same as Takeaway/Delivery/Online do
-  // for the switch itself, minus their modal step.
+  // Dine In is the one exception: table assignment only happens through
+  // NewOrderModal's full-screen grid, which also knows how to resume an
+  // Occupied table's running KOTs (posOrderStore.resumeTableKots). Tapping
+  // DINE IN without a table opens that grid for the order on screen; what
+  // happens to its items is decided in tablePick.ts.
   // POS-CHARGES-01: create the V2 order on first need, otherwise sync its mode.
   const ensurePosOrder = useCallback(
     async (kind: string | null | undefined): Promise<PosOrder | null> => {
@@ -968,6 +970,11 @@ export default function RestaurantCafePOS() {
   // or address behind it is not a usable state). modeConfirmed tells Confirm's own close apart from Cancel.
   const typeBeforeModal = useRef<typeof orderMeta.orderType>(null);
   const modeConfirmed = useRef(false);
+  const canPickTable = activeRole === "RESTAURANT" && orderMeta.activeKotIds.length === 0;
+  const handlePickTable = useCallback(() => {
+    setPickingForCurrent(true);
+    setOrderModalOpen(true);
+  }, []);
   const handleOrderTypeChange = useCallback(
     (ot: (typeof orderTypes)[number]) => {
       const kind = orderModeForMode(ot.order_mode);
@@ -980,9 +987,16 @@ export default function RestaurantCafePOS() {
       if (needsDetails && kind) {
         setModeModalKind(kind);
         setModeModalOpen(true);
+      } else if (kind === "DINE_IN" && canPickTable) {
+        // A takeaway or delivery order that turned into dine-in keeps no automatic fee.
+        if (!chargesV2) {
+          setFeeLine("packaging", "Packaging Charge", null);
+          setFeeLine("delivery", "Delivery Charge", null);
+        }
+        if (orderMeta.tableId == null) handlePickTable();
       }
     },
-    [setOrderMeta, orderMeta.orderType],
+    [setOrderMeta, setFeeLine, chargesV2, orderMeta.orderType, orderMeta.tableId, canPickTable, handlePickTable],
   );
   const handleCancelOrderMode = useCallback(() => {
     setModeModalOpen(false);
@@ -1019,9 +1033,11 @@ export default function RestaurantCafePOS() {
           ? customers.find((c) => c.phone && c.phone === payload.customerPhone)
           : undefined;
 
+      // A takeaway or delivery order must not hold the table picked while it was still dine-in.
+      const dropTable = modeModalKind !== "DINE_IN" && orderMeta.activeKotIds.length === 0;
       setOrderMeta({
-        tableId: payload.tableId,
-        tableName: payload.tableName,
+        tableId: dropTable ? null : payload.tableId,
+        tableName: dropTable ? null : payload.tableName,
         coverCount: payload.coverCount,
         customerName: payload.customerName || orderMeta.customerName,
         customerId: linkedCustomerId(orderMeta, payload.customerName, matchedCustomer?.id),
@@ -1466,6 +1482,7 @@ export default function RestaurantCafePOS() {
   );
 
   const handleNewOrder = useCallback(() => {
+    setPickingForCurrent(false);
     setOrderModalOpen(true);
   }, []);
 
@@ -1480,16 +1497,8 @@ export default function RestaurantCafePOS() {
   // to KOT lands on the SAME tab, not a duplicate. Cafe's Token#/Buzzer#
   // path always has tableId null, so it only ever takes the fresh-order
   // branch below.
-  const handleConfirmNewOrder = useCallback(
-    async (payload: {
-      tableId: number | null;
-      tableName: string | null;
-      waiterId: number | null;
-      waiterName: string | null;
-      customerId: number | null;
-      customerName: string | null;
-      tokenNumber: string;
-    }) => {
+  const startOrder = useCallback(
+    async (payload: NewOrderPayload) => {
       // Starting/resuming another order abandons an unsent V2 draft: confirm
       // with the server first, and keep the draft if that fails.
       if (!(await discardDraftIfAny())) return;
@@ -1511,6 +1520,51 @@ export default function RestaurantCafePOS() {
       setOrderModalOpen(false);
     },
     [resetOrder, setOrderMeta, todayKots, orderTypes, resumeTableKots, discardDraftIfAny, clearPosOrder],
+  );
+
+  // A table card was tapped. Items typed before the table was chosen go to that table; items of another order are
+  // never cleared without asking.
+  const handleConfirmNewOrder = useCallback(
+    async (payload: NewOrderPayload) => {
+      const runningKots = payload.tableId != null ? kotsForTable(todayKots as any, payload.tableId) : [];
+      const plan = planTablePick({
+        forCurrentOrder: pickingForCurrent,
+        isDineIn,
+        currentTableId: orderMeta.tableId,
+        activeKotIds: orderMeta.activeKotIds,
+        cart,
+        tableId: payload.tableId,
+        tableIsRunning: runningKots.length > 0,
+      });
+      if (plan === "open") return startOrder(payload);
+      if (plan === "ask") {
+        setClearUnsentPrompt({ payload, count: unsentItemCount(cart) });
+        return;
+      }
+      if (plan === "attach" || plan === "join") {
+        // A V2 draft belongs to the table it was opened for; the KOT opens the right one for the new table.
+        if (posOrder && (plan === "join" || posOrder.table_id !== payload.tableId)) {
+          if (!(await discardDraftIfAny())) return;
+          clearPosOrder();
+        }
+        if (plan === "join") {
+          const orderType = orderTypes.find((o) => o.id === (runningKots[0] as any).order_type_id) ?? null;
+          const carry = linesToCarry(cart);
+          resumeTableKots(runningKots, orderType, carry);
+          setLastKot(null);
+          toast.success(
+            carry.length > 0
+              ? `Items added to ${payload.tableName || "table"}'s running order. Press KOT to send them`
+              : `Loaded ${payload.tableName || "table"}'s running order`,
+          );
+        } else {
+          setOrderMeta({ tableId: payload.tableId, tableName: payload.tableName, tokenNumber: "" });
+        }
+      }
+      setOrderModalOpen(false);
+    },
+    [pickingForCurrent, isDineIn, orderMeta.tableId, orderMeta.activeKotIds, cart, todayKots, orderTypes, posOrder,
+      startOrder, discardDraftIfAny, clearPosOrder, resumeTableKots, setOrderMeta],
   );
 
   // Reprints the last KOT sent on this screen -- that ONE KOT's own lines
@@ -1654,8 +1708,26 @@ export default function RestaurantCafePOS() {
         tablesStatus={tablesStatus}
         onRetryTables={() => void loadTables()}
         activeKots={todayKots}
+        title={pickingForCurrent ? "Pick a table" : undefined}
         onConfirm={handleConfirmNewOrder}
         onClose={() => setOrderModalOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={clearUnsentPrompt != null}
+        title="Items not sent"
+        message={`${clearUnsentPrompt?.count ?? 0} item(s) on this order were not sent to the kitchen. Clear them and open ${clearUnsentPrompt?.payload.tableName || "a new order"}?`}
+        confirmLabel="Clear items"
+        cancelLabel="Keep"
+        onCancel={() => {
+          setClearUnsentPrompt(null);
+          setOrderModalOpen(false);
+        }}
+        onConfirm={() => {
+          const payload = clearUnsentPrompt?.payload;
+          setClearUnsentPrompt(null);
+          if (payload) void startOrder(payload);
+        }}
       />
 
       <DiscountModal
@@ -1814,6 +1886,11 @@ export default function RestaurantCafePOS() {
             onRetryOrderTypes={() => void loadOrderTypes()}
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}
+            table={
+              activeRole === "RESTAURANT" && isDineIn
+                ? { name: orderMeta.tableId != null ? orderMeta.tableName : null, onPick: canPickTable ? handlePickTable : undefined }
+                : undefined
+            }
             onUpdateQty={updateQty}
             onLineNoteChange={setLineNote}
             onSaleUnitChange={handleSaleUnitChange}

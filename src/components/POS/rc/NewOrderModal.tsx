@@ -32,6 +32,8 @@ export type NewOrderPayload = {
 
 type Props = {
   open: boolean;
+  /** Header text; "New Order" by default. */
+  title?: string;
   activeRole: ActiveRole;
   tables: TableOption[];
   // Today's running KOTs -- same data OrderModeModal's Dine In table grid
@@ -54,7 +56,7 @@ type Props = {
 // card instantly starts the order (no separate Confirm step). Cafe: no
 // table to tap, so it keeps one field (Token #/Buzzer #) and one button,
 // since there's nothing to hook an "instant" action off of there.
-export default function NewOrderModal({ open, activeRole, tables, activeKots, tablesStatus = "ready", onRetryTables, onConfirm, onClose }: Props) {
+export default function NewOrderModal({ open, title = "New Order", activeRole, tables, activeKots, tablesStatus = "ready", onRetryTables, onConfirm, onClose }: Props) {
   const [tokenNumber, setTokenNumber] = useState("");
 
   // Reset fresh every time the modal opens -- this starts a new order, not
@@ -102,7 +104,7 @@ export default function NewOrderModal({ open, activeRole, tables, activeKots, ta
       {/* Header -- still the one way to back out without picking a table,
           now that the footer's Cancel button is gone. */}
       <div className="flex items-center justify-between bg-[#0D47A1] px-6 py-3 text-white shadow">
-        <span className="text-lg font-bold">New Order</span>
+        <span className="text-lg font-bold">{title}</span>
         <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
           <X size={22} />
         </button>
