@@ -195,7 +195,7 @@ describe("Service Invoice Number Display", () => {
     });
 
     // Header displays the authoritative invoice number returned by backend
-    expect(screen.getByDisplayValue("SRV-0042")).toBeTruthy();
+    await waitFor(() => expect(screen.getByDisplayValue("SRV-0042")).toBeTruthy());
   });
 
   it("5. New invoice requesting the next number: Reset fetches next number again", async () => {
