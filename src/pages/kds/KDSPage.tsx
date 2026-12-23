@@ -17,14 +17,20 @@
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
+import { isOldTicket, orderModeStyle } from "../../utils/kdsTickets";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import KdsMenu from "./KdsMenu";
 import {
   getKitchenQueue,
   getKitchens,
   updateKotItemStatus,
   setKotHold,
+  bumpKitchenTicket,
+  recallKitchenTicket,
+  getClearedKitchenTickets,
   getKdsSettings,
   updateKdsSettings,
 } from "../../services/creations/kotMasterService";
@@ -89,15 +95,22 @@ type KOT = {
   kot_date: string;
   table_name: string | null;
   order_type_name: string | null;
+  order_mode?: string | null;
   order_meta_json?: { token_number?: string | null } | null;
   narration: string | null;
   items: KOTItem[];
   is_held: boolean;
+  billing_state?: string;
+};
+
+type ClearedTicket = Pick<KOT, "id" | "kot_no" | "table_name" | "order_type_name" | "order_meta_json"> & {
+  cleared_at: string;
+  items: { id: number; product_name: string; qty: number; unit: string }[];
 };
 
 // Ticket heading: the table for dine-in; otherwise the order type with its token (e.g. "Takeaway · T-3"),
 // which is what the kitchen calls out at the counter.
-const ticketLabel = (k: KOT) => {
+const ticketLabel = (k: Pick<KOT, "table_name" | "order_type_name" | "order_meta_json">) => {
   if (k.table_name) return k.table_name;
   const token = k.order_meta_json?.token_number;
   return [k.order_type_name, token].filter(Boolean).join(" · ") || "—";
@@ -179,6 +192,11 @@ export default function KDSPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<number | null>(null);
   const [busyHoldId, setBusyHoldId] = useState<number | null>(null);
+  const [busyTicketId, setBusyTicketId] = useState<number | null>(null);
+  const [recallOpen, setRecallOpen] = useState(false);
+  const [cleared, setCleared] = useState<ClearedTicket[] | null>(null);
+  const [oldOpen, setOldOpen] = useState(false);
+  const [confirmClearOld, setConfirmClearOld] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [layout, setLayout] = useState<Layout>(loadStoredLayout);
 
@@ -219,6 +237,8 @@ export default function KDSPage() {
   const acknowledgedIdsRef = useRef<Set<number>>(new Set());
   const knownCancellationIdsRef = useRef<Set<number> | null>(null);
   const pollInFlightRef = useRef(false);
+  const reloadAfterPollRef = useRef(false);
+  const loadRef = useRef<() => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     acknowledgedIdsRef.current = new Set();
@@ -246,8 +266,13 @@ export default function KDSPage() {
     setCancellationAlerts((prev) => prev.filter((a) => a.id !== id));
   };
 
-  const load = useCallback(async () => {
-    if (pollInFlightRef.current) return;
+  // afterChange: this screen just changed a ticket. A poll already on its way may hold the old state, so load again
+  // once it lands instead of showing a finished ticket until the next poll.
+  const load = useCallback(async (afterChange = false) => {
+    if (pollInFlightRef.current) {
+      if (afterChange) reloadAfterPollRef.current = true;
+      return;
+    }
     if (needsKitchenPicker && !pickedKitchenId) {
       setKots([]);
       setError(null);
@@ -297,8 +322,16 @@ export default function KDSPage() {
     } finally {
       pollInFlightRef.current = false;
       setLoading(false);
+      if (reloadAfterPollRef.current) {
+        reloadAfterPollRef.current = false;
+        void loadRef.current();
+      }
     }
   }, [playNewOrder, needsKitchenPicker, pickedKitchenId]);
+
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
 
   const loadThresholds = useCallback(async () => {
     try {
@@ -318,7 +351,7 @@ export default function KDSPage() {
   useEffect(() => {
     load();
     loadThresholds();
-    const pollInterval = setInterval(load, 15000);
+    const pollInterval = setInterval(() => load(), 15000);
     return () => clearInterval(pollInterval);
   }, [load, loadThresholds]);
 
@@ -356,7 +389,7 @@ export default function KDSPage() {
     setBusyItemId(item.id);
     try {
       await updateKotItemStatus(kotId, item.id, next);
-      await load();
+      await load(true);
     } catch (err: any) {
       setError(formatApiError(err, "Failed to update item status"));
     } finally {
@@ -364,11 +397,48 @@ export default function KDSPage() {
     }
   };
 
+  // An admin sends the kitchen picked on screen; a kitchen login is bound to its own on the server.
+  const stationId = needsKitchenPicker ? pickedKitchenId : null;
+
+  const ticketAction = async (kotId: number, action: () => Promise<unknown>, failed: string): Promise<boolean> => {
+    setBusyTicketId(kotId);
+    try {
+      await action();
+      await load(true);
+      return true;
+    } catch (err: any) {
+      await load(true); // another screen may have changed the ticket first
+      setError(formatApiError(err, failed));
+      return false;
+    } finally {
+      setBusyTicketId(null);
+    }
+  };
+
+  const bump = (kotId: number) =>
+    ticketAction(kotId, () => bumpKitchenTicket(kotId, stationId), "Failed to mark the ticket ready");
+
+  const recall = (kotId: number, itemId?: number) =>
+    ticketAction(kotId, () => recallKitchenTicket(kotId, stationId, itemId), "Failed to recall");
+
+  const openRecall = async (open: boolean) => {
+    setRecallOpen(open);
+    if (!open) return;
+    setCleared(null);
+    try {
+      const res = await getClearedKitchenTickets(stationId);
+      setCleared(res.data?.data ?? []);
+    } catch (err: any) {
+      setRecallOpen(false);
+      setError(formatApiError(err, "Failed to load finished tickets"));
+    }
+  };
+
   const toggleHold = async (k: KOT) => {
     setBusyHoldId(k.id);
     try {
       await setKotHold(k.id, !k.is_held);
-      await load();
+      await load(true);
     } catch (err: any) {
       setError(formatApiError(err, "Failed to update hold state"));
     } finally {
@@ -389,6 +459,22 @@ export default function KDSPage() {
     }
   };
 
+  // Tickets left over from an earlier shift go to their own list, so they do not push today's orders down.
+  const oldTickets = kots.filter((k) => isOldTicket(k, now));
+  const oldKey = oldTickets.map((k) => k.id).join(",");
+  const current = useMemo(() => {
+    const old = new Set(oldKey.split(","));
+    return kots.filter((k) => !old.has(String(k.id)));
+  }, [kots, oldKey]);
+
+  const clearOldTickets = async () => {
+    setConfirmClearOld(false);
+    const done = await ticketAction(0, async () => {
+      for (const k of oldTickets) await bumpKitchenTicket(k.id, stationId);
+    }, "Failed to clear the old tickets");
+    if (done) setOldOpen(false);
+  };
+
   // Per-ticket bucket for the header counters -- a ticket can hold items at
   // several stages at once, so it's bucketed by furthest progress made:
   // any item Ready (completed) wins over Preparing (in_progress), which
@@ -400,7 +486,7 @@ export default function KDSPage() {
     let preparing = 0;
     let ready = 0;
     let held = 0;
-    kots.forEach((k) => {
+    current.forEach((k) => {
       if (k.is_held) {
         held++;
         return;
@@ -411,9 +497,9 @@ export default function KDSPage() {
       else active++;
     });
     return { activeCount: active, preparingCount: preparing, readyCount: ready, heldCount: held };
-  }, [kots]);
+  }, [current]);
 
-  const allDay = useMemo(() => buildAllDaySummary(kots), [kots]);
+  const allDay = useMemo(() => buildAllDaySummary(current), [current]);
 
   if (loading) {
     return <div className="p-6 text-lg text-white">Loading kitchen queue…</div>;
@@ -453,7 +539,7 @@ export default function KDSPage() {
           )}
           <div className="flex items-center gap-2 text-xs font-semibold">
             <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-200">
-              Total {kots.length}
+              Total {current.length}
             </span>
             <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-300">
               Active {activeCount}
@@ -510,6 +596,77 @@ export default function KDSPage() {
               </div>
             )}
           </div>
+
+          <KdsMenu label="Recall" open={recallOpen} onOpenChange={openRecall}>
+            <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Finished in the last 4 hours</div>
+            {cleared === null ? (
+              <div className="px-2 py-3 text-sm text-neutral-400">Loading…</div>
+            ) : cleared.length === 0 ? (
+              <div className="px-2 py-3 text-sm text-neutral-400">No finished tickets.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {cleared.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        {k.kot_no} · {ticketLabel(k)}
+                      </div>
+                      <div className="truncate text-xs text-neutral-400">{k.items.map(formatItemLine).join(", ")}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (await recall(k.id)) setRecallOpen(false);
+                      }}
+                      disabled={busyTicketId === k.id}
+                      className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
+                    >
+                      Recall
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </KdsMenu>
+
+          {oldTickets.length > 0 && (
+            <KdsMenu label={`Old tickets (${oldTickets.length})`} open={oldOpen} onOpenChange={setOldOpen}>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-xs font-semibold uppercase text-neutral-400">Older than 12 hours</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOld(true)}
+                  disabled={busyTicketId !== null}
+                  className="rounded bg-emerald-700 px-2 py-1.5 text-xs font-semibold hover:bg-emerald-600 disabled:opacity-50"
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {oldTickets.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        {k.kot_no} · {ticketLabel(k)}
+                        {k.billing_state === "fully_billed" && " · Billed"}
+                      </div>
+                      <div className="truncate text-xs text-neutral-400">
+                        {formatElapsed(now - new Date(k.kot_date).getTime())} · {k.items.map(formatItemLine).join(", ")}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => bump(k.id)}
+                      disabled={busyTicketId !== null}
+                      className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </KdsMenu>
+          )}
 
           {/* Settings -- layout + caution/critical timing, one popover */}
           <div className="relative" ref={settingsBoxRef}>
@@ -583,7 +740,7 @@ export default function KDSPage() {
           </div>
 
           <button
-            onClick={load}
+            onClick={() => load()}
             className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600"
           >
             Refresh
@@ -653,11 +810,13 @@ export default function KDSPage() {
         </div>
       )}
 
-      {kots.length === 0 ? (
+      {current.length === 0 ? (
         <div className="p-10 text-center text-neutral-400">{needsKitchenPicker && !pickedKitchenId ? "Select a kitchen to see its queue." : "Queue empty — nothing to prep."}</div>
       ) : (
         <div className={GRID_CLASS[layout]}>
-          {kots.map((k) => {
+          {current.map((k) => {
+            const mode = orderModeStyle(k);
+            const token = k.order_meta_json?.token_number;
             const elapsedMs = now - new Date(k.kot_date).getTime();
             const elapsedMin = elapsedMs / 60000;
             const isCritical = !k.is_held && elapsedMin >= thresholds.critical_minutes;
@@ -667,18 +826,18 @@ export default function KDSPage() {
               <div
                 key={k.id}
                 className={cx(
-                  "rounded-lg border-2 bg-neutral-800 p-3 shadow transition-colors",
+                  "flex flex-col rounded-lg border-2 bg-neutral-800 p-3 shadow transition-colors",
                   k.is_held && "border-neutral-600 opacity-50",
                   !k.is_held && isCritical && "border-red-500 bg-red-950/30 animate-pulse",
                   !k.is_held && isCaution && "border-amber-500 bg-amber-950/20",
                   !k.is_held && !isCritical && !isCaution && "border-neutral-600",
                 )}
               >
-                <div className="mb-2 flex items-center justify-between border-b border-neutral-700 pb-2">
-                  <span className="font-semibold">{k.kot_no}</span>
-                  <span className="text-xs text-neutral-400">
-                    {ticketLabel(k)}
+                <div className={cx("-mx-3 -mt-3 mb-2 flex items-center justify-between gap-2 rounded-t-md px-3 py-2", mode.className)}>
+                  <span className="truncate text-base font-bold">
+                    {[mode.label, k.table_name || token].filter(Boolean).join(" · ")}
                   </span>
+                  <span className="shrink-0 text-sm font-semibold">{k.kot_no}</span>
                 </div>
 
                 {k.narration && (
@@ -699,6 +858,14 @@ export default function KDSPage() {
                   >
                     {formatElapsed(elapsedMs)}
                   </span>
+                  {k.billing_state === "fully_billed" && (
+                    <span
+                      title="The guest has the bill. Cook it all the same."
+                      className="ml-2 mr-auto rounded border border-neutral-400 px-1.5 py-0.5 text-xs font-bold tracking-wide text-neutral-200"
+                    >
+                      BILLED
+                    </span>
+                  )}
                   <button
                     onClick={() => toggleHold(k)}
                     disabled={busyHoldId === k.id}
@@ -754,13 +921,36 @@ export default function KDSPage() {
                             {STAGE_LABEL[item.line_status] || item.line_status} →
                           </button>
                         ) : (
-                          <span className="ml-2 shrink-0 rounded bg-emerald-700 px-2 py-1 text-xs font-semibold uppercase tracking-wide">
-                            {STAGE_LABEL[item.line_status] || item.line_status}
+                          <span className="ml-2 flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => recall(k.id, item.id)}
+                              disabled={busyTicketId === k.id || k.is_held}
+                              title="Tapped Ready by mistake"
+                              className="rounded px-2 py-1 text-xs font-semibold text-neutral-300 underline hover:text-white disabled:opacity-50"
+                            >
+                              Undo
+                            </button>
+                            <span className="rounded bg-emerald-700 px-2 py-1 text-xs font-semibold uppercase tracking-wide">
+                              {STAGE_LABEL[item.line_status] || item.line_status}
+                            </span>
                           </span>
                         )}
                       </div>
                     );
                   })}
+                </div>
+
+                <div className="mt-auto pt-3">
+                  <button
+                    type="button"
+                    onClick={() => bump(k.id)}
+                    disabled={busyTicketId === k.id || k.is_held}
+                    title="Mark every item ready and clear the ticket"
+                    className="h-11 w-full rounded bg-emerald-700 text-sm font-bold uppercase tracking-wide hover:bg-emerald-600 disabled:opacity-50"
+                  >
+                    All ready
+                  </button>
                 </div>
               </div>
             );
@@ -768,6 +958,15 @@ export default function KDSPage() {
         </div>
       )}
       </main>
+      <ConfirmDialog
+        open={confirmClearOld}
+        title="Clear old tickets"
+        message={`Mark ${oldTickets.length} old ticket(s) ready and take them off this screen?`}
+        confirmLabel="Clear all"
+        cancelLabel="Cancel"
+        onCancel={() => setConfirmClearOld(false)}
+        onConfirm={clearOldTickets}
+      />
     </div>
   );
 }

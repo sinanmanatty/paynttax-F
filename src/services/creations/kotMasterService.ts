@@ -122,6 +122,16 @@ export const getKitchenQueue = (kitchenId?: number | null) =>
 export const getKitchenCancellations = () => api.get("/kot/kitchen-queue/cancellations");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });
+// kitchen_id is only read for a login without an assigned kitchen (admin), as in getKitchenQueue.
+const forKitchen = (kitchenId?: number | null) => (kitchenId ? { kitchen_id: kitchenId } : {});
+/** Everything this station still has to do on the ticket becomes Ready. */
+export const bumpKitchenTicket = (kotId: number, kitchenId?: number | null) =>
+  api.put(`/kot/${kotId}/bump`, forKitchen(kitchenId));
+/** Undoes the last Ready of this station on the ticket, or of one item. */
+export const recallKitchenTicket = (kotId: number, kitchenId?: number | null, itemId?: number) =>
+  api.put(`/kot/${kotId}/recall`, { ...forKitchen(kitchenId), ...(itemId ? { item_id: itemId } : {}) });
+export const getClearedKitchenTickets = (kitchenId?: number | null) =>
+  api.get("/kot/kitchen-queue/cleared", { params: forKitchen(kitchenId) });
 export const getRecentCompletedKitchenItems = (minutes = 30, limit = 50) =>
   api.get("/kot/kitchen-queue/recent-completed", { params: { minutes, limit } });
 export const getKdsSettings = () => api.get("/kot/kitchen-queue/settings");
