@@ -38,6 +38,13 @@ describe("Bank Reconciliation is admin-only on the frontend", () => {
     useAuthStore.setState({ role: "user", permissions: ["BANK_RECONCILIATION"] } as any);
     renderRoute();
     expect(screen.queryByText("bank-rec-page")).toBeNull();
+    // Still signed in: the start page, not the sign-in page.
+    expect(screen.getByText("dashboard")).toBeTruthy();
+  });
+
+  it("sends a visitor who is not signed in to the sign-in page", () => {
+    renderRoute();
+    expect(screen.getByText("home")).toBeTruthy();
   });
 
   it("allows an admin", () => {

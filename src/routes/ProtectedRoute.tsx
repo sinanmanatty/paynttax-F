@@ -21,8 +21,14 @@ export default function ProtectedRoute({
   const { role, permissions, staffRole, businessCategory } = useAuthStore();
   const location = useLocation();
 
-  if (!role || !allowedRoles.includes(role)) {
+  if (!role) {
     return <Navigate to="/" />;
+  }
+
+  // Signed in, but not a page for this kind of login: go to its own start page (the staff lock below then moves a
+  // kitchen or waiter login to its screen). "/" is the sign-in page and looked like a lost session.
+  if (!allowedRoles.includes(role)) {
+    return <Navigate to={location.pathname === "/dashboard" ? "/" : "/dashboard"} replace />;
   }
 
   // A kitchen_staff / waiter account is vetted at sign-in (the server refuses it when the company lacks the
