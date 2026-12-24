@@ -5,7 +5,8 @@ import { getKitchens } from "../services/creations/kotMasterService";
 import { resolveDeliverySlip } from "../utils/deliveryLayout";
 import { useCompanyName, withCompanyName } from "./useCompanyName";
 import {
-  printDeliverySlip, printKotCancellations, printKotTicket, type DeliverySlipData, type KotCancellation, type KotPrintData,
+  buildKotCancellationHtml, buildKotRefireHtml, printDeliverySlip, printKotCancellations, printKotTicket, printRefireSlip,
+  type DeliverySlipData, type KotCancellation, type KotPrintData, type KotPrintItem,
 } from "../utils/kotPrint";
 import { resolveKotPrint } from "../utils/kotPrintProfile";
 
@@ -54,8 +55,19 @@ export function useKotPrint(stations?: Record<number, string>) {
     (cancelled: KotCancellation[], reason: string) => printKotCancellations(cancelled, reason, cfg, names),
     [cfg, names],
   );
+  /** Refire slip for the dish's station; with `undone` the slip that takes it back. */
+  const printRefire = useCallback(
+    (kot: KotPrintData, item: KotPrintItem, refire: { refire_no: string; reason: string; note?: string | null }, undone?: string) =>
+      printRefireSlip(
+        undone === undefined
+          ? buildKotRefireHtml(kot, item, refire, cfg, names)
+          : buildKotCancellationHtml(kot, [item], undone, cfg, names, "REFIRE"),
+        cfg,
+      ),
+    [cfg, names],
+  );
   const slipCfg = useMemo(() => withCompanyName(resolveDeliverySlip(settings), companyName), [settings, companyName]);
   /** The rider's slip, with the shop's delivery-slip layout. */
   const printDelivery = useCallback((data: DeliverySlipData) => printDeliverySlip(data, slipCfg), [slipCfg]);
-  return { printKot, printCancellation, printDelivery, config: cfg };
+  return { printKot, printCancellation, printRefire, printDelivery, config: cfg };
 }

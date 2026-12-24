@@ -11,19 +11,22 @@ import {
   getKotAuditLog,
 } from "../../../services/creations/kotMasterService";
 import { useKotPrint } from "../../../hooks/useKotPrint";
+import { useRefire } from "../../../hooks/useRefire";
 import { buildKotCancelItems, buildKotReprintItems } from "../../../utils/kotTicketLines";
 import { getPosSettings } from "../../../services/creations/posSettingsService";
 import { shouldAutoPrintKot, toKitchenMode } from "../../../utils/kitchenMode";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
+import UndoRefireModal from "../../../components/POS/rc/UndoRefireModal";
+import { canRefire, isRefirable, type KotRefire } from "../../../utils/kotRefire";
 import { currencyCode, formatMoney } from "../../../utils/currency";
 
 export default function KotDetailPage() {
   const navigate = useNavigate();
   const { kotId } = useParams();
 
-  const { printKot, printCancellation } = useKotPrint();
+  const { printKot, printCancellation, printRefire } = useKotPrint();
   const [kot, setKot] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,9 +35,7 @@ export default function KotDetailPage() {
   const role = useAuthStore((s) => s.role);
   const staffRole = useAuthStore((s) => s.staffRole);
   const permissions = useAuthStore((s) => s.permissions);
-  const canManage =
-    (role === "admin" || (role === "user" && (staffRole === "admin" || staffRole === null))) &&
-    hasPermission(permissions, "KOT_MASTERS");
+  const canManage = canRefire(role, staffRole, hasPermission(permissions, "KOT_MASTERS"));
 
   // Cancellation modal state
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -73,6 +74,10 @@ export default function KotDetailPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const { dialog: refireDialog, openRefire, undoRefire, busy: refireBusy } = useRefire(printRefire, loadData);
+  const [undoTarget, setUndoTarget] = useState<KotRefire | null>(null);
+  const refires: KotRefire[] = kot?.refires ?? [];
 
   const handleConfirmCancel = async (reason: string) => {
     if (!cancelTarget || !kot) return;
@@ -340,6 +345,16 @@ export default function KotDetailPage() {
                           </td>
 
                           <td className="px-4 py-3 text-center">
+                            {canManage && isRefirable(kot) && item.line_status !== "cancelled" && (
+                              <button
+                                type="button"
+                                onClick={() => openRefire(kot, item)}
+                                className="mr-1.5 rounded border border-orange-300 px-2 py-0.5 text-xs font-semibold text-orange-700 hover:bg-orange-50"
+                                title="Cook this dish again at the restaurant's cost"
+                              >
+                                Refire
+                              </button>
+                            )}
                             {canManage && !kot.is_cancelled && item.line_status !== "cancelled" && (Number(item.billed_qty || 0) === 0) ? (
                               <button
                                 type="button"
@@ -362,6 +377,44 @@ export default function KotDetailPage() {
                   </tbody>
                 </table>
               </div>
+
+              {refires.length > 0 && (
+                <div className="mt-5 rounded-xl border border-orange-200 bg-orange-50/40 p-4">
+                  <h2 className="mb-3 text-sm font-bold uppercase text-orange-800">Refires</h2>
+                  <ul className="space-y-2 text-sm">
+                    {refires.map((r) => (
+                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-orange-100 bg-white px-3 py-2">
+                        <div className="min-w-0">
+                          <span className={r.status === "cancelled" ? "font-semibold text-slate-400 line-through" : "font-semibold text-slate-800"}>
+                            {r.refire_no}: {r.qty}× {r.product_name}
+                          </span>{" "}
+                          <span className="text-slate-600">
+                            {r.reason}{r.note ? `, ${r.note}` : ""}
+                          </span>
+                          <div className="text-xs text-slate-500">
+                            Approved by {r.approved_by || "-"}, {formatDate(r.created_at)}
+                            {r.status === "cancelled" && `. Undone by ${r.cancelled_by || "-"}: ${r.cancel_reason || "-"}`}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-slate-600">
+                            {r.status === "pending" ? "In kitchen" : r.status === "cancelled" ? "Undone" : r.completed_at ? "Ready" : "Sent"}
+                          </span>
+                          {canManage && r.status !== "cancelled" && !r.completed_at && (
+                            <button
+                              type="button"
+                              onClick={() => setUndoTarget(r)}
+                              className="rounded border border-slate-300 px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                            >
+                              Undo
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {kot.narration && (
                 <div className="mt-5 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -399,7 +452,7 @@ export default function KotDetailPage() {
                               {log.action}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
-                              {log.actor_id ? `User #${log.actor_id}` : "System"}
+                              {log.meta?.approved_by || (log.actor_id ? `User #${log.actor_id}` : "System")}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
                               {log.from_status || log.to_status ? (
@@ -445,6 +498,16 @@ export default function KotDetailPage() {
           isItemVoid={cancelTarget?.type === "item"}
           onConfirm={handleConfirmCancel}
           confirmLoading={cancelLoading}
+        />
+        {refireDialog}
+        <UndoRefireModal
+          refire={undoTarget}
+          busy={refireBusy}
+          onClose={() => setUndoTarget(null)}
+          onConfirm={async (reason) => {
+            if (undoTarget) await undoRefire(kot, undoTarget, reason);
+            setUndoTarget(null);
+          }}
         />
       </div>
     </Layout>

@@ -14,6 +14,7 @@ import { useKotReadyAlerts } from "../../hooks/useKotReadyAlerts";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
 import { toKitchenMode } from "../../utils/kitchenMode";
+import { withReadyRefires } from "../../utils/kotRefire";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import TableGridPicker, {
   kotsForTable,
@@ -103,8 +104,9 @@ export default function WaiterTableGrid() {
 
   const viewer = useMemo(() => ({ userId, staffRole }), [userId, staffRole]);
   const tableNameById = useMemo(() => new Map(tables.map((t) => [t.id, t.name])), [tables]);
+  const readyCandidates = useMemo(() => withReadyRefires(activeKots), [activeKots]);
   const { unseenByTable, acknowledgeTable } = useKotReadyAlerts({
-    kots: activeKots,
+    kots: readyCandidates,
     viewer,
     // Not before the first list is in, or every KOT that is already ready would announce itself on load.
     enabled: kitchenScreen && !loading,

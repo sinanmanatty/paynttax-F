@@ -201,17 +201,42 @@ export function buildKotCancellationHtml(
   reason: string,
   cfg: KotPrintConfig = DEFAULT_KOT_PRINT,
   stations: Record<number, string> = {},
+  what: "KOT" | "REFIRE" = "KOT",
 ): string {
   const slip = {
     ...kot,
-    mode_tag: "CANCELLED - DO NOT PREPARE",
+    mode_tag: `${what === "REFIRE" ? "REFIRE " : ""}CANCELLED - DO NOT PREPARE`,
     packaging_note: null,
     preparation_note: `Reason: ${reason}`,
     kot_date: new Date().toISOString(),
   };
   return stationTickets(cancelled, stations)
-    .map((t) => `<div class="kot-page">${ticketHtml(slip, t.items, t.station, { ...cfg, title: "KOT CANCELLATION", show_notes: true })}</div>`)
+    .map((t) => `<div class="kot-page">${ticketHtml(slip, t.items, t.station, { ...cfg, title: `${what} CANCELLATION`, show_notes: true })}</div>`)
     .join("");
+}
+
+/** "Cook this again": only the refired dish, for its own station, in the same plain layout as a cancellation. */
+export function buildKotRefireHtml(
+  kot: KotPrintData,
+  item: KotPrintItem,
+  refire: { refire_no: string; reason: string; note?: string | null },
+  cfg: KotPrintConfig = DEFAULT_KOT_PRINT,
+  stations: Record<number, string> = {},
+): string {
+  const slip = {
+    ...kot,
+    mode_tag: `REFIRE - ${refire.reason.toUpperCase()}`,
+    packaging_note: null,
+    preparation_note: [`${refire.refire_no}: cook again, the guest is waiting`, refire.note].filter(Boolean).join(". "),
+    kot_date: new Date().toISOString(),
+  };
+  return stationTickets([item], stations)
+    .map((t) => `<div class="kot-page">${ticketHtml(slip, t.items, t.station, { ...cfg, title: "REFIRE", show_notes: true })}</div>`)
+    .join("");
+}
+
+export function printRefireSlip(html: string, cfg: KotPrintConfig = DEFAULT_KOT_PRINT): void {
+  if (html) void printHtmlDocument(html, cfg.printable_mm, kotClassicCss(cfg));
 }
 
 export type KotCancellation = { kot: KotPrintData; items: KotPrintItem[] };

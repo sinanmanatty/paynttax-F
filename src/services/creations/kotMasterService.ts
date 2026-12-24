@@ -115,6 +115,12 @@ export const updateKotItemStatus = (
   status: string,
   data?: { reason?: string },
 ) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status, ...(data ?? {}) });
+/** Cook one dish again at the restaurant's cost (utils/kotRefire.ts). */
+export const refireKotItem = (kotId: number, itemId: number, data: Record<string, unknown>, timeout?: number) =>
+  api.post(`/kot/${kotId}/items/${itemId}/refire`, data, timeout ? { timeout } : undefined);
+export const undoKotRefire = (kotId: number, refireId: number, reason: string) =>
+  api.put(`/kot/${kotId}/refires/${refireId}/cancel`, { reason });
+export const getRefireLog = (params: { from_date?: string; to_date?: string }) => api.get("/kot/refires", { params });
 export const getKotAuditLog = (kotId: number) => api.get(`/kot/${kotId}/audit-log`);
 // Kitchen staff are bound to their assigned kitchen server-side. An admin has none, so the KDS passes the
 // kitchen it picked (the backend only honours kitchen_id when the account has no assigned kitchen).
@@ -129,6 +135,9 @@ export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });
 // kitchen_id is only read for a login without an assigned kitchen (admin), as in getKitchenQueue.
 const forKitchen = (kitchenId?: number | null) => (kitchenId ? { kitchen_id: kitchenId } : {});
+/** The replacement dish is ready, or goes back on the screen after a wrong tap. */
+export const setRefireReady = (kotId: number, refireId: number, ready: boolean, kitchenId?: number | null) =>
+  api.put(`/kot/${kotId}/refires/${refireId}/${ready ? "ready" : "recall"}`, forKitchen(kitchenId));
 /** Everything this station still has to do on the ticket becomes Ready. */
 export const bumpKitchenTicket = (kotId: number, kitchenId?: number | null) =>
   api.put(`/kot/${kotId}/bump`, forKitchen(kitchenId));

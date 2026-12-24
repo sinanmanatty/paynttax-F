@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildKotCancellationHtml, buildKotTicketsHtml, type KotPrintData } from "./kotPrint";
+import { buildKotCancellationHtml, buildKotRefireHtml, buildKotTicketsHtml, type KotPrintData } from "./kotPrint";
 import { DEFAULT_KOT_PRINT } from "./kotPrintProfile";
 
 const kot: KotPrintData = {
@@ -127,5 +127,24 @@ describe("buildKotCancellationHtml", () => {
 
   it("escapes the typed reason", () => {
     expect(buildKotCancellationHtml(kot, kot.items!, "<b>x</b>")).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+});
+
+describe("buildKotRefireHtml", () => {
+  const dish = kot.items![0];
+  const refire = { refire_no: "RF-0003", reason: "Burnt", note: "Less <salt>" };
+
+  it("is one slip for the dish's own station, clearly not a new order", () => {
+    const html = buildKotRefireHtml(kot, { ...dish, qty: 1 }, refire, { ...DEFAULT_KOT_PRINT, show_notes: false, copies: 2 }, stations);
+    expect(html.split('class="kot-page"').length - 1).toBe(1);
+    for (const text of ["REFIRE", "REFIRE - BURNT", "KOT-0007", "Table: T4", "RF-0003", "Less &lt;salt&gt;", String(dish.product_name), "Station: "]) {
+      expect(html).toContain(text);
+    }
+    for (const other of kot.items!.slice(1)) expect(html).not.toContain(String(other.product_name));
+  });
+
+  it("is taken back with its own slip", () => {
+    const html = buildKotCancellationHtml(kot, [dish], "Dish was fine", DEFAULT_KOT_PRINT, stations, "REFIRE");
+    for (const text of ["REFIRE CANCELLATION", "REFIRE CANCELLED - DO NOT PREPARE", "Dish was fine"]) expect(html).toContain(text);
   });
 });

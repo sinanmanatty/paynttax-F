@@ -72,6 +72,7 @@ import {
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
 import { useKotPrint } from "../../hooks/useKotPrint";
+import { useRefire } from "../../hooks/useRefire";
 import { useRestaurantScreenData } from "./useRestaurantScreenData";
 import { useRestaurantHeldOrders } from "./useRestaurantHeldOrders";
 import { useKotItemStatusPolling } from "./useKotItemStatusPolling";
@@ -80,6 +81,7 @@ import { useSettleBill } from "./useSettleBill";
 import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotCancelItems, buildKotReprintItems } from "../../utils/kotTicketLines";
+import { canRefire } from "../../utils/kotRefire";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
@@ -615,13 +617,14 @@ export default function RestaurantCafePOS() {
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
   // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
   const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
-  const { printKot, printCancellation, printDelivery } = useKotPrint(kotStations);
+  const { printKot, printCancellation, printRefire, printDelivery } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
   // KDSPage.tsx / WaiterOrderScreen.tsx's own 15s poll rather than adding
   // a new websocket/SSE channel for one badge.
-  const [itemStatusById, setItemStatusById] = useKotItemStatusPolling(orderMeta.activeKotIds);
+  const [itemStatusById, setItemStatusById, kotRefires, reloadKotStatus] = useKotItemStatusPolling(orderMeta.activeKotIds);
+  const { dialog: refireDialog, openRefireById } = useRefire(printRefire, reloadKotStatus);
 
   // Business category (from the logged-in Admin, see [[project_role_categorization_pos_kot_rebuild]])
   // drives Restaurant vs Cafe. Anything other than RESTAURANT (no category
@@ -1384,9 +1387,8 @@ export default function RestaurantCafePOS() {
     setCancellationModalOpen(true);
   }, [orderMeta.activeKotIds, orderMeta.activeKotNos]);
 
-  const handleVoidSentItem = useCallback(
-    (line: CartLine) => {
-      if (!line.sentToKot || !line.kot_item_id) return;
+  const owningKotId = useCallback(
+    (line: CartLine): number | null => {
       let kotId: number | null = null;
       if (line.line_key?.startsWith("kot::")) {
         const parts = line.line_key.split("::");
@@ -1402,11 +1404,17 @@ export default function RestaurantCafePOS() {
       if (!kotId && orderMeta.activeKotIds.length > 0) {
         kotId = orderMeta.activeKotIds[0];
       }
-      if (!kotId) {
-        toast.error("Could not identify owning KOT for this item");
-        return;
-      }
+      if (!kotId) toast.error("Could not identify owning KOT for this item");
+      return kotId;
+    },
+    [todayKots, orderMeta.activeKotIds],
+  );
 
+  const handleVoidSentItem = useCallback(
+    (line: CartLine) => {
+      if (!line.sentToKot || !line.kot_item_id) return;
+      const kotId = owningKotId(line);
+      if (!kotId) return;
       setCancellationTarget({
         type: "item",
         kotId,
@@ -1416,7 +1424,15 @@ export default function RestaurantCafePOS() {
       });
       setCancellationModalOpen(true);
     },
-    [todayKots, orderMeta.activeKotIds],
+    [owningKotId],
+  );
+
+  const handleRefireItem = useCallback(
+    (line: CartLine) => {
+      const kotId = owningKotId(line);
+      if (kotId && line.kot_item_id) void openRefireById(kotId, line.kot_item_id);
+    },
+    [owningKotId, openRefireById],
   );
 
   const handleConfirmCancellation = useCallback(
@@ -1958,6 +1974,8 @@ export default function RestaurantCafePOS() {
             }
             canVoidItem={hasKotMasters}
             onVoidSentItem={handleVoidSentItem}
+            onRefireItem={canRefire(userRole, staffRoleForCharges, hasKotMasters) ? handleRefireItem : undefined}
+            refires={kotRefires}
           />
           <ActionControls
             activeRole={activeRole}
@@ -2089,6 +2107,7 @@ export default function RestaurantCafePOS() {
         onConfirm={handleConfirmCancellation}
         confirmLoading={cancellationLoading}
       />
+      {refireDialog}
     </div>
   );
 }

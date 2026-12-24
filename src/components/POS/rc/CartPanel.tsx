@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ChevronDown, ChevronUp, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
+import { Armchair, ChevronDown, ChevronUp, Flame, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
@@ -7,6 +7,7 @@ import type { OfferPreview, CartPromotionPreview } from "../../../services/billi
 import POSOfferPopover from "../POSOfferPopover";
 import { offersForProduct } from "../../Billing/productOfferMatches";
 import type { LoadStatus } from "../../../utils/loadStatus";
+import { refireBadge, type KotRefire } from "../../../utils/kotRefire";
 // @ts-expect-error POS UOM selector is JavaScript; callback is typed at this boundary.
 import PosSalesUnitSelector from "./PosSalesUnitSelector";
 // @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
@@ -73,6 +74,9 @@ type Props = {
   v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; tax_inclusive?: boolean | null; status: string; billed?: boolean }[];
   canVoidItem?: boolean;
   onVoidSentItem?: (line: CartLine) => void;
+  /** Cook a sent dish again (managers only; leave out to hide it). */
+  onRefireItem?: (line: CartLine) => void;
+  refires?: KotRefire[];
   // Company Round Off for this bill (signed, 0 when the setting is off). The Total row shows the amount
   // actually payable (grand total + round off), the same figure the payment and split use.
   roundOff?: number;
@@ -139,6 +143,8 @@ export default function CartPanel({
   v2Charges,
   canVoidItem = false,
   onVoidSentItem,
+  onRefireItem,
+  refires,
   roundOff = 0,
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
@@ -367,6 +373,26 @@ export default function CartPanel({
                           >
                             {(line.kot_item_id != null && STATUS_LABEL[itemStatusById[line.kot_item_id]]) || "SENT"}
                           </span>
+                        )}
+                        {(() => {
+                          const badge = line.kot_item_id != null ? refireBadge(refires, line.kot_item_id) : null;
+                          return badge && (
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${badge.ready ? "bg-emerald-200 text-emerald-800" : "bg-orange-200 text-orange-900"}`}>
+                              {badge.label}
+                            </span>
+                          );
+                        })()}
+                        {onRefireItem && line.sentToKot && line.kot_item_id != null && !line.isComboParent &&
+                          itemStatusById[line.kot_item_id] !== "cancelled" && (
+                          <button
+                            type="button"
+                            onClick={() => onRefireItem(line)}
+                            title="Cook this dish again at the restaurant's cost"
+                            aria-label={`Refire ${line.product_name}`}
+                            className="inline-flex h-7 items-center gap-0.5 rounded border border-orange-200 bg-orange-50 px-1.5 text-[11px] font-semibold text-orange-700 hover:bg-orange-100"
+                          >
+                            <Flame size={12} /> Refire
+                          </button>
                         )}
                         {(() => {
                           if (!preview?.applies) return null;

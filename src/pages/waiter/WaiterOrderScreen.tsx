@@ -40,6 +40,7 @@ import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { addToCart, changeLineQty, productQty, setLineNote, type CartLine } from "./waiterCart";
 import { forgetPendingSend, SEND_TIMEOUT_MS, sendOnce } from "./waiterSend";
+import { refireBadge, type KotRefire } from "../../utils/kotRefire";
 
 type LocationState = {
   tableId: number;
@@ -64,7 +65,7 @@ const STATUS_LABEL: Record<string, string> = {
   in_progress: "COOKING",
   completed: "READY",
 };
-type SentKot = { id: number; kot_no: string; items: SentKotItem[] };
+type SentKot = { id: number; kot_no: string; items: SentKotItem[]; refires?: KotRefire[] };
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -303,6 +304,7 @@ export default function WaiterOrderScreen() {
                 unit: i.unit,
                 line_status: i.line_status,
               })),
+              refires: k.refires ?? [],
             };
           }),
       );
@@ -932,6 +934,14 @@ function CartSheetContent({
                       >
                         {STATUS_LABEL[i.line_status] || i.line_status.toUpperCase()}
                       </span>
+                      {(() => {
+                        const badge = refireBadge(k.refires, i.id);
+                        return badge && (
+                          <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${badge.ready ? "bg-emerald-200 text-emerald-800" : "bg-orange-200 text-orange-900"}`}>
+                            {badge.label}
+                          </span>
+                        );
+                      })()}
                     </span>
                   ))}
                 </div>
