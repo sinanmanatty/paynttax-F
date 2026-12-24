@@ -1,24 +1,23 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import CommonModal from "../CommonModal";
 import type { KotRefire } from "../../../utils/kotRefire";
 
 const QUICK_REASONS = ["Pressed by mistake", "Guest does not want it any more", "Dish was fine"];
 
-type Props = { refire: KotRefire | null; busy: boolean; onConfirm: (reason: string) => void; onClose: () => void };
+type Props = { refire: KotRefire; busy: boolean; onConfirm: (reason: string) => void; onClose: () => void };
 
-/** Takes back a refire the kitchen has not finished: its stock and its wastage cost return. */
+/** Takes back a refire the kitchen has not finished: its stock and its wastage cost return. Shown while mounted. */
 export default function UndoRefireModal({ refire, busy, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState("");
-  useEffect(() => setReason(""), [refire?.id]);
   const close = () => {
     if (!busy) onClose();
   };
 
   return (
-    <CommonModal open={refire !== null} onClose={close} title={`Undo refire ${refire?.refire_no ?? ""}`} width="max-w-md">
+    <CommonModal open onClose={close} title={`Undo refire ${refire.refire_no}`} width="max-w-md">
       <div className="space-y-4">
         <p className="text-sm text-slate-600">
-          {refire?.qty}× {refire?.product_name}. The kitchen is told to stop. Stock and cost go back.
+          {refire.qty}× {refire.product_name}. The kitchen is told to stop. Stock and cost go back.
         </p>
         <div className="flex flex-wrap gap-1.5">
           {QUICK_REASONS.map((text) => (

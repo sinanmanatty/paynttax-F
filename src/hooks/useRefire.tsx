@@ -96,13 +96,12 @@ export function useRefire(printRefire: PrintRefire, onDone: () => void) {
     }
   }, [onDone, tellPrinter]);
 
-  const dialog = (
+  const dialog = target && (
     <RefireModal
-      open={target !== null}
-      kotNo={target?.kot.kot_no || "KOT"}
-      dishName={target?.item.product_name ?? ""}
-      maxQty={Number(target?.item.qty) || 1}
-      toKitchen={target?.item.kitchen_id != null && target?.item.requires_kitchen !== false}
+      kotNo={target.kot.kot_no || "KOT"}
+      dishName={target.item.product_name}
+      maxQty={Number(target.item.qty) || 1}
+      toKitchen={target.item.kitchen_id != null && target.item.requires_kitchen !== false}
       busy={busy}
       error={error}
       onConfirm={confirm}

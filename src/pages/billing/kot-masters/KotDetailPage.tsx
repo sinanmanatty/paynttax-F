@@ -500,15 +500,17 @@ export default function KotDetailPage() {
           confirmLoading={cancelLoading}
         />
         {refireDialog}
-        <UndoRefireModal
-          refire={undoTarget}
-          busy={refireBusy}
-          onClose={() => setUndoTarget(null)}
-          onConfirm={async (reason) => {
-            if (undoTarget) await undoRefire(kot, undoTarget, reason);
-            setUndoTarget(null);
-          }}
-        />
+        {undoTarget && (
+          <UndoRefireModal
+            refire={undoTarget}
+            busy={refireBusy}
+            onClose={() => setUndoTarget(null)}
+            onConfirm={async (reason) => {
+              await undoRefire(kot, undoTarget, reason);
+              setUndoTarget(null);
+            }}
+          />
+        )}
       </div>
     </Layout>
   );

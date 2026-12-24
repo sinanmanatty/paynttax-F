@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Flame, Minus, Plus } from "lucide-react";
 import CommonModal from "../CommonModal";
 import { REFIRE_REASONS, type RefireReason, type RefireRequest } from "../../../utils/kotRefire";
 
 type Props = {
-  open: boolean;
   kotNo: string;
   dishName: string;
   /** Quantity on the KOT line: no more than that can be cooked again at once. */
@@ -17,24 +16,18 @@ type Props = {
   onClose: () => void;
 };
 
-export default function RefireModal({ open, kotNo, dishName, maxQty, toKitchen, busy, error, onConfirm, onClose }: Props) {
-  const [qty, setQty] = useState(1);
+/** Shown while it is mounted: each opening starts with quantity 1 and no reason. */
+export default function RefireModal({ kotNo, dishName, maxQty, toKitchen, busy, error, onConfirm, onClose }: Props) {
+  const [qty, setQty] = useState(() => Math.min(1, maxQty));
   const [reason, setReason] = useState<RefireReason | null>(null);
   const [note, setNote] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setQty(Math.min(1, maxQty));
-    setReason(null);
-    setNote("");
-  }, [open, maxQty]);
 
   const close = () => {
     if (!busy) onClose();
   };
 
   return (
-    <CommonModal open={open} onClose={close} title="Refire dish" width="max-w-md">
+    <CommonModal open onClose={close} title="Refire dish" width="max-w-md">
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900">
           <Flame className="mt-0.5 shrink-0 text-orange-600" size={18} />
