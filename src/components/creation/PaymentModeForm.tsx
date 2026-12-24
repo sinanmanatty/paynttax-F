@@ -17,6 +17,14 @@ const MODE_TYPES = [
   { value: "OTHER", label: "Other" },
 ];
 
+const QUICK_PRESETS = [
+  { name: "Card", mode_type: "CARD" },
+  { name: "UPI", mode_type: "UPI" },
+  { name: "GPay", mode_type: "UPI" },
+  { name: "Wallet", mode_type: "WALLET" },
+  { name: "Bank Transfer", mode_type: "BANK_TRANSFER" },
+];
+
 const emptyForm = {
   name: "",
   mode_type: "UPI",
@@ -97,6 +105,34 @@ export default function PaymentModeForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
+        {mode === "create" && (
+          <div>
+            <span className="label block mb-1.5">Quick presets</span>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      name: preset.name,
+                      mode_type: preset.mode_type,
+                    }))
+                  }
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    form.name === preset.name && form.mode_type === preset.mode_type
+                      ? "border-[#0146AD] bg-blue-50 text-[#0146AD]"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div>
           <label className="label">Mode Name *</label>
           <input
