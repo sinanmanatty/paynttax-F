@@ -70,11 +70,27 @@ describe("TableTransferModal", () => {
     expect(screen.getByText(/3 KOT rounds · 2 orders/)).toBeTruthy();
   });
 
-  it("rejects an occupied destination and keeps Review disabled", () => {
-    setup([kot(1, 1), kot(2, 3)]);
+  it("an occupied destination is a merge: said before, confirmed as a merge, sent as a merge", async () => {
+    transfer.mockResolvedValue({ ...result([1], []), destination_table_id: 3, merged: true });
+    const { props } = setup([kot(1, 1), kot(2, 3)]);
     fireEvent.click(card("T1"));
     fireEvent.click(card("T3"));
-    expect(screen.getByRole("status").textContent).toContain("occupied");
+    expect(screen.getByRole("status").textContent).toContain("will merge both tables");
+    expect(screen.queryByRole("button", { name: "Review transfer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review merge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+    expect(transfer).toHaveBeenCalledTimes(1);
+    expect(transfer).toHaveBeenCalledWith({
+      source_table_id: 1, destination_table_id: 3, expected_kot_ids: [1], expected_order_ids: [], merge: true,
+    });
+  });
+
+  it("an occupied destination with a partly billed round cannot be merged into", () => {
+    setup([kot(1, 1), kot(2, 3, { billing_state: "partially_billed" })]);
+    fireEvent.click(card("T1"));
+    fireEvent.click(card("T3"));
+    expect(screen.getByRole("status").textContent).toContain("cannot be merged");
     expect((screen.getByRole("button", { name: "Review transfer" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -107,7 +123,7 @@ describe("TableTransferModal", () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(transfer).toHaveBeenCalledTimes(1);
     expect(transfer).toHaveBeenCalledWith({
-      source_table_id: 1, destination_table_id: 2, expected_kot_ids: [1, 2, 3], expected_order_ids: [100, 101],
+      source_table_id: 1, destination_table_id: 2, expected_kot_ids: [1, 2, 3], expected_order_ids: [100, 101], merge: false,
     });
     expect(props.onTransferred).toHaveBeenCalledTimes(1);
   });
@@ -149,7 +165,7 @@ describe("TableTransferModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm transfer" }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(transfer).toHaveBeenLastCalledWith({
-      source_table_id: 1, destination_table_id: 2, expected_kot_ids: [1, 9], expected_order_ids: [55],
+      source_table_id: 1, destination_table_id: 2, expected_kot_ids: [1, 9], expected_order_ids: [55], merge: false,
     });
   });
 

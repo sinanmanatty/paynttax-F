@@ -260,8 +260,17 @@ describe("BANK / CHEQUE bank choice", () => {
     expect(payload.bank_id).toBeNull();
   });
 
-  it("CHEQUE with no eligible bank is blocked visibly and never sent as CASH", async () => {
+  it("BANK and CHEQUE are not offered when no bank of the company may take payments", async () => {
     setup("receipt", { banks: [{ ...HDFC, payment_eligible: false }] });
+    await ready("receipt");
+    const offered = () => within(screen.getByTestId("payment-mode")).getAllByRole("option").map((o) => o.textContent);
+    await waitFor(() => expect(offered()).not.toContain("CHEQUE"));
+    expect(offered()).not.toContain("BANK");
+    expect(offered()).toContain("CASH");
+  });
+
+  it("CHEQUE with no bank at all is blocked visibly and never sent as CASH", async () => {
+    setup("receipt", { banks: [] });
     await ready("receipt");
     setMode("CHEQUE");
     await waitFor(() => expect(ledgerValues()[1]).toBe(""));

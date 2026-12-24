@@ -51,10 +51,12 @@ const api = vi.hoisted(() => ({
   printPayload: vi.fn(),
   staff: vi.fn(async () => []),
   eligibleOffers: vi.fn(async () => []),
+  serviceTax: vi.fn(async () => ({ label: "GST 18%" })),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
 
+import toast from "react-hot-toast";
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
 import LaundryDashboard from "./LaundryDashboard";
 import LaundryMastersPage from "./LaundryMastersPage";
@@ -107,7 +109,12 @@ beforeEach(() => {
   api.prices.mockResolvedValue([]);
   api.addons.mockResolvedValue([]);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.mocked(toast.success).mockClear();
+  api.confirm.mockClear();
+  useAuthStore.setState({ role: null, permissions: [] } as never);
+});
 
 const at = (path: string, element: React.ReactElement, pattern = path) =>
   render(<MemoryRouter initialEntries={[path]}><Routes><Route path={pattern} element={element} /></Routes></MemoryRouter>);
@@ -123,35 +130,40 @@ describe("Laundry pages", () => {
     at("/laundry/new", <LaundryNewOrderPage />);
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
-    fireEvent.change(screen.getByLabelText("Customer search"), { target: { value: "9876543210" } });
-    fireEvent.mouseDown(await screen.findByText("+ Add new customer"));
+    fireEvent.click(screen.getByText("+ New customer"));
+    fireEvent.change(screen.getByLabelText("New customer mobile"), { target: { value: "9876543210" } });
     expect((screen.getByText("Add customer") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("New customer name"), { target: { value: "Sajjad" } });
     fireEvent.click(screen.getByText("Add customer"));
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Give Token (F9)") as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {
-      fireEvent.click(screen.getByText("Checkout (F9)"));
-      fireEvent.click(screen.getByText("Checkout (F9)"));
+      const give = screen.getByText("Give Token (F9)");
+      fireEvent.click(give);
+      fireEvent.click(give);
     });
-    await screen.findByText(/Saved: LO-00007/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Saved LO-00007")));
     expect(api.confirm).toHaveBeenCalledTimes(1);
     expect(api.confirm.mock.calls[0][0]).toMatchObject({ idempotency_key: "lo-key-1", customer: { name: "Sajjad", mobile: "9876543210" } });
   });
 
   it("New Order: walk-in needs no customer and pays in full", async () => {
+    useAuthStore.setState({ role: "admin", permissions: ["LAUNDRY_ORDER", "RECEIPT"] } as never);
     at("/laundry/new", <LaundryNewOrderPage />);
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    expect((screen.getByText("Pay later") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText("Advance") as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Pay & Token") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText("Pay & Token"));
+    const received = screen.getByLabelText("Amount received") as HTMLInputElement;
+    expect(received.disabled).toBe(true); // a walk-in pays the whole bill, no part payment
+    expect(Number(received.value)).toBe(40);
     await act(async () => {
-      fireEvent.click(screen.getByText("Checkout (F9)"));
+      fireEvent.click(screen.getByText("Pay & Give Token"));
     });
-    await screen.findByText(/Saved: LO-00007/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Saved LO-00007")));
     expect(api.confirm.mock.calls[0][0].customer).toMatchObject({ walk_in: true, customer_id: null });
+    expect(api.confirm.mock.calls[0][0].payment).toMatchObject({ method: "CASH", amount: 40 });
   });
 
   it("New Order asks for setup when Laundry is not seeded", async () => {
@@ -161,6 +173,7 @@ describe("Laundry pages", () => {
   });
 
   it("Dashboard, masters, settings and reports render", async () => {
+    useAuthStore.setState({ role: "admin" } as never); // only the company admin gets the Create buttons
     let view = at("/dashboard", <LaundryDashboard />);
     expect(await screen.findByText("Orders today")).toBeTruthy();
     view.unmount();
@@ -231,6 +244,7 @@ describe("Laundry dashboard", () => {
 
 describe("Laundry v5 UI additions", () => {
   it("Price List: branch rates override the all-branch rate; clearing a branch rate switches it off", async () => {
+    useAuthStore.setState({ role: "admin" } as never); // staff may set only their own branch's rates
     api.services.mockResolvedValue([{ id: 10, name: "Wash & Iron", pricing_basis: "per_unit", is_active: true }]);
     api.prices.mockResolvedValue([
       { service_id: 10, garment_type_id: 1, branch_id: null, rate: 40, is_active: true },

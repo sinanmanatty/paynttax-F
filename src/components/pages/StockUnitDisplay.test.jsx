@@ -51,7 +51,7 @@ describe("stock base-unit display", () => {
     expect(mapReport(stockItem("Pcs", 21)).unit).toBe("Pcs");
     const legacy = mapList(stockItem("", null));
     expect(legacy.unit).toBe("Nos");
-    expect(mapStockMovement({ qty: 2 }, legacy).unit).toBe("Unverified");
+    expect(mapStockMovement({ qty: 2 }, legacy).unit).toBe("Nos"); // a movement names the unit its product row shows
     expect(stockUnitLabel(stockItem("", 12))).toBe("Unit unavailable");
   });
 });

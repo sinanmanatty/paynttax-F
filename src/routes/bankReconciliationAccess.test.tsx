@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -33,6 +33,8 @@ const renderRoute = () =>
 
 describe("Bank Reconciliation is admin-only on the frontend", () => {
   beforeEach(() => useAuthStore.setState({ role: null, permissions: [], staffRole: null } as any));
+  // Unmounted here: React work left for after the file ends has no window any more and fails the whole run.
+  afterEach(cleanup);
 
   it("blocks a staff user holding the permission (direct URL)", () => {
     useAuthStore.setState({ role: "user", permissions: ["BANK_RECONCILIATION"] } as any);

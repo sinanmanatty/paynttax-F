@@ -68,6 +68,10 @@ const sampleRows: txService.TransactionOut[] = [
   },
 ];
 
+// The first row of the table is TOTAL.
+const documentRows = () =>
+  Array.from(document.querySelector("table")!.querySelectorAll("tbody tr")).filter((r) => !r.textContent!.startsWith("TOTAL"));
+
 describe("TransactionHistoryPage filter & ordering", () => {
   beforeEach(() => {
     vi.spyOn(txService, "getTransactionHistory").mockResolvedValue({
@@ -90,7 +94,7 @@ describe("TransactionHistoryPage filter & ordering", () => {
     await waitFor(() => expect(screen.getAllByText("INV-0071").length).toBeGreaterThan(0));
 
     // Newest ID first when date ties on the same day
-    const rows = Array.from(document.querySelectorAll("table tbody tr"));
+    const rows = documentRows();
     expect(rows[0].textContent).toContain("INV-0071");
     expect(rows[1].textContent).toContain("INV-0070");
 
@@ -126,7 +130,7 @@ describe("TransactionHistoryPage backdated documents", () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getAllByText("INV-0070").length).toBeGreaterThan(0));
-    return document.querySelector("table tbody tr")!.textContent!;
+    return documentRows()[0].textContent!;
   };
 
   it("shows the document date, not the day it was entered, with no borrowed time", async () => {

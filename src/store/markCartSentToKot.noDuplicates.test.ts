@@ -13,7 +13,9 @@ describe("markCartSentToKot does not multiply same-product lines", () => {
 
   it("two unsent lines of one product map 1:1 to the two server items (no 2x2 fan-out)", () => {
     const store = usePosOrderStore.getState();
+    // The same dish tapped twice is one line of 2, unless the first carries a kitchen note.
     store.addItem(dosa);
+    store.setLineNote(usePosOrderStore.getState().cart[0].line_key, "Crispy");
     store.addItem(dosa);
     expect(usePosOrderStore.getState().cart).toHaveLength(2);
 
@@ -27,6 +29,15 @@ describe("markCartSentToKot does not multiply same-product lines", () => {
     expect(cart.every((l) => l.sentToKot)).toBe(true);
     expect(cart.map((l) => l.kot_item_id).sort()).toEqual([21, 22]);
     expect(new Set(cart.map((l) => l.line_key)).size).toBe(2);
+    expect(total(cart)).toBe(160);
+  });
+
+  it("the same dish tapped twice before sending is one line of 2", () => {
+    const store = usePosOrderStore.getState();
+    store.addItem(dosa);
+    store.addItem(dosa);
+    const cart = usePosOrderStore.getState().cart;
+    expect(cart.map((l) => l.qty)).toEqual([2]);
     expect(total(cart)).toBe(160);
   });
 
