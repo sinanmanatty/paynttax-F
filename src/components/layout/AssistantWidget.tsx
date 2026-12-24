@@ -168,8 +168,9 @@ export default function AssistantWidget() {
 
   if (!enabled || !userEnabled) return null;
 
-  const defaultBtnX = typeof window !== "undefined" ? Math.max(8, window.innerWidth - 68) : 20;
-  const defaultBtnY = typeof window !== "undefined" ? Math.max(8, window.innerHeight - 76) : 20;
+  // Keep default button above sticky ActionFooter bars (and right of Grand Total text).
+  const defaultBtnX = typeof window !== "undefined" ? Math.max(8, window.innerWidth - 58) : 20;
+  const defaultBtnY = typeof window !== "undefined" ? Math.max(8, window.innerHeight - 136) : 20;
   const currentBtnX = btnPos ? btnPos.x : defaultBtnX;
   const currentBtnY = btnPos ? btnPos.y : defaultBtnY;
 
