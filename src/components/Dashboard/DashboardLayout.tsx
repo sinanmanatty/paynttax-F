@@ -248,6 +248,8 @@ export default function DashboardLayout({
 
   const permissionMap: Record<string, string> = {
     POS: "POS",
+    "Kitchen Display": "KDS_SCREEN",
+    "Waiter Screen": "WAITER_SCREEN",
     Sales: "BILLING",
     Billing: "BILLING",
     Purchase: "PURCHASE",

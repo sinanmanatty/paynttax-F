@@ -159,56 +159,44 @@ export const inventorySubmenuItems: SidebarItem[] = [
 
 const kotSubmenuItems = [
   {
-    name: "KOT Masters",
-    path: "#",
+    name: "Order Type",
+    path: "/kot-masters/order-type",
     permission: "KOT_MASTERS",
-    children: [
-      {
-        name: "Order Type",
-        path: "/kot-masters/order-type",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Charge Types",
-        path: "/kot-masters/charges",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Kitchen Master",
-        path: "/kot-masters/kitchens",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Floor Master",
-        path: "/kot-masters/floors",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Section Master",
-        path: "/kot-masters/sections",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Table Master",
-        path: "/kot-masters/tables",
-        permission: "KOT_MASTERS",
-      },
-      {
-        name: "Preparation Message Master",
-        path: "/kot-masters/preparation-message",
-        permission: "KOT_MASTERS",
-      },
-    ],
   },
   {
-    name: "Kitchen Display",
-    path: "/kds",
-    permission: "KDS_SCREEN",
+    name: "Charge Types",
+    path: "/kot-masters/charges",
+    permission: "KOT_MASTERS",
   },
   {
-    name: "Waiter Screen",
-    path: "/waiter",
-    permission: "WAITER_SCREEN",
+    name: "Kitchen Master",
+    path: "/kot-masters/kitchens",
+    permission: "KOT_MASTERS",
+  },
+  {
+    name: "Floor Master",
+    path: "/kot-masters/floors",
+    permission: "KOT_MASTERS",
+  },
+  {
+    name: "Section Master",
+    path: "/kot-masters/sections",
+    permission: "KOT_MASTERS",
+  },
+  {
+    name: "Table Master",
+    path: "/kot-masters/tables",
+    permission: "KOT_MASTERS",
+  },
+  {
+    name: "Preparation Message Master",
+    path: "/kot-masters/preparation-message",
+    permission: "KOT_MASTERS",
+  },
+  {
+    name: "Restaurant Menu",
+    path: "/kot-masters/menu",
+    permission: "KOT_MASTERS",
   },
 ];
 

@@ -71,6 +71,28 @@ export const DEFAULT_DASHBOARD_SHORTCUTS: DashboardShortcutItem[] = [
     description: "Point of Sale terminal",
   },
   {
+    id: "kot-kds",
+    title: "Kitchen Display",
+    path: "/kds",
+    iconName: "Monitor",
+    permission: "KDS_SCREEN",
+    color: "emerald",
+    group: "KOT",
+    description: "Live kitchen display screen",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-waiter",
+    title: "Waiter Screen",
+    path: "/waiter",
+    iconName: "Utensils",
+    permission: "WAITER_SCREEN",
+    color: "emerald",
+    group: "KOT",
+    description: "Table & waiter ordering screen",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
     id: "users",
     title: "Users",
     path: "/creation/users",
@@ -933,7 +955,9 @@ const LAUNDRY_DEFAULT_IDS = [
 
 /** Default shortcuts for the shop type: laundry shops get laundry pages, everyone else the standard set. */
 export function getDefaultShortcuts(businessCategory?: string | null): DashboardShortcutItem[] {
-  return businessCategory === "LAUNDRY" ? byIds(LAUNDRY_DEFAULT_IDS) : DEFAULT_DASHBOARD_SHORTCUTS;
+  return businessCategory === "LAUNDRY"
+    ? byIds(LAUNDRY_DEFAULT_IDS)
+    : DEFAULT_DASHBOARD_SHORTCUTS.filter((page) => isShortcutForCategory(page, businessCategory)); // no kitchen for a shop
 }
 
 const collectPaths = (items: SidebarItem[], into: Set<string>): Set<string> => {

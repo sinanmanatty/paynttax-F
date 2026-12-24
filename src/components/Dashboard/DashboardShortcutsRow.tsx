@@ -47,6 +47,8 @@ import {
   Printer,
   Scan,
   Shirt,
+  Monitor,
+  Utensils,
 } from "lucide-react";
 import {
   useDashboardShortcuts,
@@ -100,6 +102,8 @@ const ICON_MAP: Record<string, React.ElementType> = {
   Printer,
   Scan,
   Shirt,
+  Monitor,
+  Utensils,
 };
 
 export default function DashboardShortcutsRow({

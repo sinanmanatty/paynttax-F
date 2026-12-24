@@ -4,7 +4,7 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import DashboardShortcutsPage from "./DashboardShortcutsPage";
 import { useAuthStore } from "../../store/authStore";
-import { getShortcutsStorageKey } from "../../services/dashboardShortcutsService";
+import { getDefaultShortcuts, getShortcutsStorageKey } from "../../services/dashboardShortcutsService";
 
 beforeEach(() => {
   localStorage.clear();
@@ -23,6 +23,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+});
+
+describe("default shortcuts", () => {
+  const titles = (category: string) => getDefaultShortcuts(category).map((s) => s.title);
+  it("a restaurant starts with the kitchen and waiter screens, a shop never sees them", () => {
+    expect(titles("RESTAURANT")).toEqual(expect.arrayContaining(["POS", "Kitchen Display", "Waiter Screen"]));
+    for (const shop of ["RETAIL", "SUPERMARKET", ""]) {
+      expect(titles(shop)).toContain("POS");
+      expect(titles(shop)).not.toContain("Kitchen Display");
+      expect(titles(shop)).not.toContain("Waiter Screen");
+    }
+  });
 });
 
 describe("Dashboard Shortcuts Configuration (Settings → Dashboard Shortcuts)", () => {

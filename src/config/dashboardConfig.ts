@@ -9,6 +9,8 @@ import {
   Undo2,
   Building2,
   UserPlus,
+  ChefHat,
+  UtensilsCrossed,
 } from "lucide-react";
 
 export type Role = "user" | "admin" | "superAdmin" | "administrator";
@@ -41,6 +43,8 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   user: {
     actions: [
       { title: "POS", icon: ShoppingCart },
+      { title: "Kitchen Display", icon: ChefHat },
+      { title: "Waiter Screen", icon: UtensilsCrossed },
       { title: "Sales", icon: Receipt },
       { title: "Purchase", icon: Package },
       { title: "Sales Return", icon: RotateCcw },
@@ -82,6 +86,8 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   admin: {
     actions: [
       { title: "POS", icon: ShoppingCart },
+      { title: "Kitchen Display", icon: ChefHat },
+      { title: "Waiter Screen", icon: UtensilsCrossed },
       { title: "Sales", icon: Receipt },
       { title: "Purchase", icon: Package },
       { title: "Sales Return", icon: RotateCcw },
