@@ -24,6 +24,7 @@ import { useAuthStore } from "../../store/authStore";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import KdsMenu from "./KdsMenu";
+import KdsRefireTickets, { type KitchenRefire } from "./KdsRefireTickets";
 import {
   getKitchenQueue,
   getKitchens,
@@ -31,6 +32,7 @@ import {
   setKotHold,
   bumpKitchenTicket,
   recallKitchenTicket,
+  setRefireReady,
   getClearedKitchenTickets,
   getKdsSettings,
   updateKdsSettings,
@@ -69,7 +71,7 @@ export type CancellationAlert = {
   id: number;
   kot_id: number;
   kot_no: string;
-  event_type: "full_kot" | "item";
+  event_type: "full_kot" | "item" | "refire";
   table_name: string;
   order_type: string | null;
   items: CancellationAlertItem[];
@@ -103,6 +105,8 @@ type KOT = {
   is_held: boolean;
   billing_state?: string;
 };
+
+const ALERT_LABEL = { full_kot: "KOT CANCELLED", item: "ITEM VOIDED", refire: "REFIRE CANCELLED" } as const;
 
 type ClearedTicket = Pick<KOT, "id" | "kot_no" | "table_name" | "order_type_name" | "order_meta_json"> & {
   cleared_at: string;
@@ -189,6 +193,7 @@ export default function KDSPage() {
   const assignedKitchenId = useAuthStore((state) => state.assignedKitchenId);
   const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
   const [kots, setKots] = useState<KOT[]>([]);
+  const [refires, setRefires] = useState<KitchenRefire[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null); // a tap that failed
   const [loadError, setLoadError] = useState<string | null>(null); // the last question to the server that failed
@@ -196,7 +201,9 @@ export default function KDSPage() {
   const [busyHoldId, setBusyHoldId] = useState<number | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<number | null>(null);
   const [recallOpen, setRecallOpen] = useState(false);
+  const [busyRefireId, setBusyRefireId] = useState<number | null>(null);
   const [cleared, setCleared] = useState<ClearedTicket[] | null>(null);
+  const [clearedRefires, setClearedRefires] = useState<KitchenRefire[]>([]);
   const [oldOpen, setOldOpen] = useState(false);
   const [confirmClearOld, setConfirmClearOld] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -283,6 +290,7 @@ export default function KDSPage() {
     }
     if (needsKitchenPicker && !pickedKitchenId) {
       setKots([]);
+      setRefires([]);
       setLoadError(null);
       setLoading(false);
       return;
@@ -297,7 +305,9 @@ export default function KDSPage() {
       if (res.data?.unchanged) return;
       versionRef.current = res.data?.version ?? null;
       const data: KOT[] = res.data?.data ?? [];
+      const again: KitchenRefire[] = res.data?.refires ?? [];
       setKots(data);
+      setRefires(again);
 
       // Handle cancellation alerts
       const incomingCancellations: CancellationAlert[] = res.data?.cancellations ?? [];
@@ -321,7 +331,7 @@ export default function KDSPage() {
       // New-order chime -- edge-triggered on ids not seen on the previous
       // poll. Skipped on the very first load (knownIdsRef starts null) so
       // opening the KDS doesn't chime for the whole existing queue.
-      const currentIds = new Set(data.map((k) => k.id));
+      const currentIds = new Set([...data.map((k) => k.id), ...again.map((r) => -r.id)]);
       if (knownIdsRef.current) {
         let hasNew = false;
         currentIds.forEach((id) => {
@@ -468,6 +478,21 @@ export default function KDSPage() {
   const recall = (kotId: number, itemId?: number) =>
     ticketAction(kotId, () => recallKitchenTicket(kotId, stationId, itemId), "Failed to recall");
 
+  const markRefire = async (r: KitchenRefire, ready: boolean): Promise<boolean> => {
+    setBusyRefireId(r.id);
+    try {
+      await setRefireReady(r.kot_id, r.id, ready, stationId);
+      await load(true);
+      return true;
+    } catch (err: any) {
+      await load(true); // another screen, or the manager, may have changed it first
+      setError(formatApiError(err, "Failed to update the refire"));
+      return false;
+    } finally {
+      setBusyRefireId(null);
+    }
+  };
+
   const openRecall = async (open: boolean) => {
     setRecallOpen(open);
     if (!open) return;
@@ -475,6 +500,7 @@ export default function KDSPage() {
     try {
       const res = await getClearedKitchenTickets(stationId);
       setCleared(res.data?.data ?? []);
+      setClearedRefires(res.data?.refires ?? []);
     } catch (err: any) {
       setRecallOpen(false);
       setError(formatApiError(err, "Failed to load finished tickets"));
@@ -546,7 +572,10 @@ export default function KDSPage() {
     return { activeCount: active, preparingCount: preparing, readyCount: ready, heldCount: held };
   }, [current]);
 
-  const allDay = useMemo(() => buildAllDaySummary(current), [current]);
+  const allDay = useMemo(
+    () => buildAllDaySummary([...current, { items: refires.map((r) => ({ ...r, line_status: "pending" })) }]),
+    [current, refires],
+  );
 
   if (loading) {
     return <div className="p-6 text-lg text-white">Loading kitchen queue…</div>;
@@ -566,6 +595,7 @@ export default function KDSPage() {
                 knownIdsRef.current = null;
                 knownCancellationIdsRef.current = null;
                 setKots([]);
+                setRefires([]);
                 setLastAnswerAt(null);
                 setPickedKitchenId(id);
                 try {
@@ -587,6 +617,7 @@ export default function KDSPage() {
             </select>
           )}
           <div className="flex items-center gap-2 text-xs font-semibold">
+            {refires.length > 0 && <span className="rounded bg-white px-2 py-1 font-black text-black">Refire {refires.length}</span>}
             <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-200">
               Total {current.length}
             </span>
@@ -650,10 +681,30 @@ export default function KDSPage() {
             <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Finished in the last 4 hours</div>
             {cleared === null ? (
               <div className="px-2 py-3 text-sm text-neutral-400">Loading…</div>
-            ) : cleared.length === 0 ? (
+            ) : cleared.length + clearedRefires.length === 0 ? (
               <div className="px-2 py-3 text-sm text-neutral-400">No finished tickets.</div>
             ) : (
               <div className="space-y-1.5">
+                {clearedRefires.map((r) => (
+                  <div key={`refire-${r.id}`} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        Refire {r.refire_no} · {r.kot_no} · {ticketLabel(r)}
+                      </div>
+                      <div className="truncate text-xs text-neutral-400">{formatItemLine(r)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (await markRefire(r, false)) setRecallOpen(false);
+                      }}
+                      disabled={busyRefireId === r.id}
+                      className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
+                    >
+                      Recall
+                    </button>
+                  </div>
+                ))}
                 {cleared.map((k) => (
                   <div key={k.id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
                     <div className="min-w-0">
@@ -842,7 +893,7 @@ export default function KDSPage() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded bg-red-600 px-2 py-0.5 text-xs font-black uppercase tracking-wider text-white">
-                    {alert.event_type === "full_kot" ? "KOT CANCELLED" : "ITEM VOIDED"}
+                    {ALERT_LABEL[alert.event_type] ?? "CANCELLED"}
                   </span>
                   <span className="font-bold text-base text-red-100">{alert.kot_no}</span>
                   <span className="text-xs text-red-200">
@@ -872,7 +923,7 @@ export default function KDSPage() {
         </div>
       )}
 
-      {current.length === 0 ? (
+      {current.length + refires.length === 0 ? (
         <div className="p-10 text-center text-neutral-400">
           {needsKitchenPicker && !pickedKitchenId
             ? "Select a kitchen to see its queue."
@@ -882,6 +933,15 @@ export default function KDSPage() {
         </div>
       ) : (
         <div className={GRID_CLASS[layout]}>
+          <KdsRefireTickets
+            refires={refires}
+            now={now}
+            busyId={busyRefireId}
+            formatElapsed={formatElapsed}
+            formatLine={formatItemLine}
+            labelOf={ticketLabel}
+            onReady={(r) => void markRefire(r, true)}
+          />
           {current.map((k) => {
             const mode = orderModeStyle(k);
             const token = k.order_meta_json?.token_number;
