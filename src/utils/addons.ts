@@ -33,7 +33,23 @@ export function offeredAddons(product: any, catalog: any[]): AddonOffer[] {
   });
 }
 
-/** Sum of the chosen add-ons' displayed prices. */
+/** Tax-inclusive display price for a product or offer, matching cart and Menu Manager totals. */
+export function displayIncTaxPrice(product: any): number {
+  const base = Number(product?.price ?? product?.selling_price_exc_tax ?? 0) || 0;
+  const taxPct = Number(product?.tax_pct ?? product?.sale_tax_percent ?? product?.tax_rate ?? 0) || 0;
+  if (base > 0) return base * (1 + taxPct / 100);
+  return Number(product?.selling_price_inc_tax ?? 0) || 0;
+}
+
+/** Tax-inclusive display price for one offered add-on. */
+export function addonDisplayPrice(offer: AddonOffer, catalog: any[]): number {
+  const found = catalog.find((p) => Number(p?.id) === Number(offer.product_id));
+  if (found) return displayIncTaxPrice(found);
+  if (offer.selling_price_inc_tax != null) return Number(offer.selling_price_inc_tax) || 0;
+  return Number(offer.selling_price_exc_tax ?? 0) || 0;
+}
+
+/** Sum of the chosen add-ons' displayed (tax-inclusive) prices. */
 export function addonsTotal(chosen: AddonOffer[], catalog: any[]): number {
-  return chosen.reduce((s, a) => s + (Number(addonCartProduct(a, catalog).price) || 0), 0);
+  return chosen.reduce((s, a) => s + addonDisplayPrice(a, catalog), 0);
 }

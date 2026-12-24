@@ -34,7 +34,7 @@ import { getOrderTypes, createKot, getKotById } from "../../services/creations/k
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import AddonPickerModal from "../../components/POS/AddonPickerModal";
-import { addonCartProduct, offeredAddons, type AddonOffer } from "../../utils/addons";
+import { addonCartProduct, displayIncTaxPrice, offeredAddons, type AddonOffer } from "../../utils/addons";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
@@ -396,22 +396,23 @@ export default function WaiterOrderScreen() {
 
   const addOne = (p: any, note?: string) => setCart((prev) => addToCart(prev, p, note));
 
-  // Paid add-ons: a dish that offers them opens the picker first; each ticked add-on goes in as its own line
-  // of a normal product (own price, tax, stock, kitchen), same as the cashier POS.
+  // Paid add-ons: 1 tap adds the dish directly; waiters open add-ons from the cart line's "+ Add-ons" button.
   const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
   const tapAdd = (p: any) => {
+    addOne(p);
+  };
+  const hasAddonsForProduct = (productId: number) => {
+    const p = products.find((item) => Number(item.id) === Number(productId));
+    return p ? offeredAddons(p, products).length > 0 : false;
+  };
+  const openAddonsForLine = (line: CartLine) => {
+    const p = products.find((item) => Number(item.id) === Number(line.product_id));
+    if (!p) return;
     const offers = offeredAddons(p, products);
-    if (offers.length === 0) {
-      addOne(p);
-      return;
-    }
-    setAddonDish({ product: p, offers });
+    if (offers.length > 0) setAddonDish({ product: p, offers });
   };
   const confirmAddons = (chosen: AddonOffer[]) => {
-    const dish = addonDish;
     setAddonDish(null);
-    if (!dish) return;
-    addOne(dish.product);
     chosen.forEach((a) => addOne(addonCartProduct(a, products)));
   };
 
@@ -636,7 +637,7 @@ export default function WaiterOrderScreen() {
               const outOfStock = group ? isGroupOutOfStock(group) : isOutOfStock(item);
               const name = group ? group.displayName : item.name || item.product_name || "Item";
               const priceLabel = group ? "From " : "";
-              const price = group ? group.fromPrice : Number(item.price) || 0;
+              const price = group ? displayIncTaxPrice({ price: group.fromPrice, tax_pct: group.variants[0]?.tax_pct }) : displayIncTaxPrice(item);
               const image = group ? group.variants[0]?.image_url : item.image_url;
 
               // A plain <div role="button"> (not a <button>): the note icon is its own real button nested inside,
@@ -796,6 +797,8 @@ export default function WaiterOrderScreen() {
               onChangeQty={changeQty}
               onRemoveLine={removeLine}
               onOpenNote={openNote}
+              hasAddons={hasAddonsForProduct}
+              onOpenAddons={openAddonsForLine}
               onSend={handleSendToKot}
             />
           </div>
@@ -855,6 +858,7 @@ export default function WaiterOrderScreen() {
         dishName={addonDish?.product?.name ?? ""}
         offers={addonDish?.offers ?? []}
         catalog={products}
+        addonsOnly
         onConfirm={confirmAddons}
         onClose={() => setAddonDish(null)}
       />
@@ -878,6 +882,8 @@ function CartSheetContent({
   onChangeQty,
   onRemoveLine,
   onOpenNote,
+  hasAddons,
+  onOpenAddons,
   onSend,
 }: {
   sentKots: SentKot[];
@@ -892,6 +898,8 @@ function CartSheetContent({
   onChangeQty: (key: string, delta: number) => void;
   onRemoveLine: (key: string) => void;
   onOpenNote: (key: string) => void;
+  hasAddons: (productId: number) => boolean;
+  onOpenAddons: (line: CartLine) => void;
   onSend: () => void;
 }) {
   return (
@@ -983,6 +991,15 @@ function CartSheetContent({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold lg:text-base">{line.product_name}</p>
                 {line.specification && <p className="truncate text-xs text-amber-600">{line.specification}</p>}
+                {hasAddons(line.product_id) && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAddons(line)}
+                    className="mt-1 inline-flex items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-[#0146AD] hover:bg-blue-100"
+                  >
+                    <Plus size={11} /> Add-ons
+                  </button>
+                )}
               </div>
               <button
                 type="button"

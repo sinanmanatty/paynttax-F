@@ -38,6 +38,9 @@ type Props = {
   onRemoveLine: (lineKey: string) => void;
   /** Kitchen note for one unsent item ("Cold"). Omit to hide the note control. */
   onLineNoteChange?: (lineKey: string, note: string) => void;
+  /** Optional paid add-ons support: check if a product offers add-ons and open the picker for an unsent line. */
+  hasAddons?: (productId: number | null | undefined) => boolean;
+  onOpenAddons?: (line: CartLine) => void;
   discountAmount: number;
   onDiscountClick: () => void;
   // Split-tender toggle now lives here (same row as Total, 2026-09-03) --
@@ -121,6 +124,8 @@ export default function CartPanel({
   onBillQtyChange,
   onRemoveLine,
   onLineNoteChange,
+  hasAddons,
+  onOpenAddons,
   discountAmount,
   onDiscountClick,
   splitMode,
@@ -167,7 +172,7 @@ export default function CartPanel({
   }, [productTotals, chargeLines]);
 
   return (
-    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[440px] xl:w-[560px] 2xl:w-[760px]">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[440px] xl:w-[500px] 2xl:w-[560px]">
       <div
         className="flex gap-2 border-b border-slate-200 p-2"
         aria-busy={orderTypesStatus === "loading"}
@@ -336,6 +341,17 @@ export default function CartPanel({
                           editable={!line.sentToKot && Boolean(onLineNoteChange)}
                           onChange={(text) => onLineNoteChange?.(line.line_key, text)}
                         />
+                      )}
+                      {!line.sentToKot && !isComboParent && !isComboComponent && !line.isFeeLine && onOpenAddons && hasAddons?.(line.product_id) && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAddons(line)}
+                          title={`Add-ons for ${line.product_name}`}
+                          aria-label={`Add-ons for ${line.product_name}`}
+                          className="inline-flex h-7 items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 text-[11px] font-semibold text-[#0146AD] hover:bg-blue-100"
+                        >
+                          <Plus size={12} /> Add-ons
+                        </button>
                       )}
                         {line.isComboParent && (
                           <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-orange-700">
@@ -539,9 +555,9 @@ export default function CartPanel({
               <button
                 type="button"
                 onClick={onDiscountClick}
-                className="min-h-[36px] rounded border border-slate-300 px-2.5 py-2 text-xs font-semibold transition hover:bg-slate-50 active:bg-slate-100"
+                className="rounded border border-blue-600 px-2 py-0.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 active:bg-blue-100"
               >
-                + ADD
+                + Add
               </button>
             )}
           </span>

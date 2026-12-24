@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
-import Select from "../../common/Select";
 import { currencySign, formatMoney } from "../../../utils/currency";
 import { roundNearest } from "../../../utils/money";
 
@@ -193,7 +192,7 @@ export default function ActionControls({
       {label}
     </label>
   );
-  const buttonBase = "h-11 min-w-0 flex-1 rounded-md px-1 text-[12px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
+  const buttonBase = "h-11 min-w-0 flex-1 whitespace-nowrap rounded-md px-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
   const saveDisabled = settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0);
 
   const holdNotice = holdUnavailableReason ? (
@@ -242,18 +241,27 @@ export default function ActionControls({
             {radio("CREDIT", "Due", !splitMode && paymentMode === "CREDIT", () => pickMode(() => onPaymentModeChange("CREDIT")))}
             {onToggleSplit && radio("SPLIT", "Split", splitMode, () => (splitMode ? onEditSplit() : onToggleSplit()))}
           </div>
-          {!useModes && !splitMode && paymentMode === "BANK" && (
-            <div className="px-3 pb-2.5">
-              <Select
-                value={bankId ?? ""}
-                onChange={(e) => onBankChange(e.target.value ? Number(e.target.value) : null)}
-                className="h-9 w-full rounded-md border border-[#E0E0E0] bg-white px-2 text-sm text-[#081b3f] outline-none focus:border-[#0D47A1]"
-              >
-                <option value="">Default bank</option>
-                {banks.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </Select>
+          {!useModes && !splitMode && paymentMode === "BANK" && (banks.length > 1 || bankId == null) && (
+            <div className="flex flex-nowrap gap-1.5 overflow-x-auto px-3 pb-2.5" role="radiogroup" aria-label="Select bank">
+              {banks.map((b) => {
+                const selected = bankId === b.id; // only what is really sent: no primary bank = nothing picked yet
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onBankChange(b.id)}
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition ${
+                      selected
+                        ? "border-[#FFC107] bg-[#FFC107] text-[#1f2937]"
+                        : "border-white/25 bg-white/10 text-slate-100 hover:bg-white/20"
+                    }`}
+                  >
+                    {b.name}
+                  </button>
+                );
+              })}
             </div>
           )}
           {splitMode && (

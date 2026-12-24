@@ -167,23 +167,27 @@ export default function RestaurantCafePOS() {
     normalRates.current.set(productId, addedRate);
     applyListPriceFor(productId, addedRate);
   };
-  // Paid add-ons: a dish that offers add-ons opens the picker first; each ticked add-on is then rung in as its own
-  // line of a normal product (own price, tax, stock, kitchen), right after the dish. `products` is declared further
-  // down; these run only from click handlers, after it exists.
+  // Paid add-ons: 1 tap always adds the dish directly. Cashiers open the add-on picker from the cart line's
+  // "+ Add-ons" button; each ticked add-on is rung in as its own catalog line (own price, tax, stock, kitchen).
   const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const addCatalogItem = (product: any) => {
-    const offers = offeredAddons(product, products);
-    if (offers.length === 0) {
-      addItem(product);
-      return;
-    }
-    setAddonDish({ product, offers });
+    addItem(product);
+  };
+  const hasAddonsForProduct = (productId: number | null | undefined) => {
+    if (productId == null) return false;
+    const p = products.find((item) => Number(item.id) === Number(productId));
+    return p ? offeredAddons(p, products).length > 0 : false;
+  };
+  const openAddonsForLine = (line: { product_id?: number | null }) => {
+    if (line.product_id == null) return;
+    const p = products.find((item) => Number(item.id) === Number(line.product_id));
+    if (!p) return;
+    const offers = offeredAddons(p, products);
+    if (offers.length > 0) setAddonDish({ product: p, offers });
   };
   const confirmAddons = (chosen: AddonOffer[]) => {
-    const dish = addonDish;
     setAddonDish(null);
-    if (!dish) return;
-    addItem(dish.product);
     chosen.forEach((a) => addItem(addonCartProduct(a, products)));
   };
   // Customer changed after items were added: lines still at their normal or list price take the new customer's list
@@ -979,30 +983,30 @@ export default function RestaurantCafePOS() {
     (ot: (typeof orderTypes)[number]) => {
       const kind = orderModeForMode(ot.order_mode);
       const needsDetails = !!kind && kind !== "DINE_IN";
-      if (needsDetails) {
-        typeBeforeModal.current = orderMeta.orderType ?? null;
-        modeConfirmed.current = false;
-      }
-      setOrderMeta({ orderType: ot });
       if (needsDetails && kind) {
+        // Keep current order type until user confirms the modal (so Cancel never leaves Delivery/Takeaway flashing).
+        typeBeforeModal.current = ot;
+        modeConfirmed.current = false;
         setModeModalKind(kind);
         setModeModalOpen(true);
-      } else if (kind === "DINE_IN" && canPickTable) {
-        // A takeaway or delivery order that turned into dine-in keeps no automatic fee.
-        if (!chargesV2) {
-          setFeeLine("packaging", "Packaging Charge", null);
-          setFeeLine("delivery", "Delivery Charge", null);
+      } else {
+        setOrderMeta({ orderType: ot });
+        if (kind === "DINE_IN" && canPickTable) {
+          // A takeaway or delivery order that turned into dine-in keeps no automatic fee.
+          if (!chargesV2) {
+            setFeeLine("packaging", "Packaging Charge", null);
+            setFeeLine("delivery", "Delivery Charge", null);
+          }
+          if (orderMeta.tableId == null) handlePickTable();
         }
-        if (orderMeta.tableId == null) handlePickTable();
       }
     },
-    [setOrderMeta, setFeeLine, chargesV2, orderMeta.orderType, orderMeta.tableId, canPickTable, handlePickTable],
+    [setOrderMeta, setFeeLine, chargesV2, orderMeta.tableId, canPickTable, handlePickTable],
   );
   const handleCancelOrderMode = useCallback(() => {
     setModeModalOpen(false);
-    if (modeConfirmed.current) return;
-    if (typeBeforeModal.current) setOrderMeta({ orderType: typeBeforeModal.current });
-  }, [setOrderMeta]);
+    typeBeforeModal.current = null;
+  }, []);
 
   const orderModeInitial: OrderModePayload = {
     tableId: orderMeta.tableId,
@@ -1035,7 +1039,10 @@ export default function RestaurantCafePOS() {
 
       // A takeaway or delivery order must not hold the table picked while it was still dine-in.
       const dropTable = modeModalKind !== "DINE_IN" && orderMeta.activeKotIds.length === 0;
+      const confirmedType = typeBeforeModal.current;
+      typeBeforeModal.current = null;
       setOrderMeta({
+        ...(confirmedType ? { orderType: confirmedType } : {}),
         tableId: dropTable ? null : payload.tableId,
         tableName: dropTable ? null : payload.tableName,
         coverCount: payload.coverCount,
@@ -1758,6 +1765,7 @@ export default function RestaurantCafePOS() {
         dishName={addonDish?.product?.name ?? ""}
         offers={addonDish?.offers ?? []}
         catalog={products}
+        addonsOnly
         onConfirm={confirmAddons}
         onClose={() => setAddonDish(null)}
       />
@@ -1911,6 +1919,8 @@ export default function RestaurantCafePOS() {
             onBillQtyChange={chargesV2 && posOrder ? (id, qty) =>
               setBillQtyByKotItem((current) => ({ ...current, [id]: qty })) : undefined}
             onRemoveLine={removeLine}
+            hasAddons={hasAddonsForProduct}
+            onOpenAddons={openAddonsForLine}
             itemStatusById={itemStatusById}
             discountAmount={orderMeta.discountAmount}
             onDiscountClick={() => setDiscountModalOpen(true)}
@@ -1949,19 +1959,6 @@ export default function RestaurantCafePOS() {
             canVoidItem={hasKotMasters}
             onVoidSentItem={handleVoidSentItem}
           />
-          {chargesV2 && (posOrder || cart.length > 0) && (
-            <AdditionalCharges
-              order={posOrder}
-              orderMode={
-                ((orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN").toLowerCase()) as PosOrderMode
-              }
-              canManage={canManageCharges}
-              onChange={setPosOrder}
-              ensureOrder={() =>
-                ensurePosOrder(orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN")
-              }
-            />
-          )}
           <ActionControls
             activeRole={activeRole}
             canSendToKot={canSendToKot}
@@ -1998,7 +1995,13 @@ export default function RestaurantCafePOS() {
             onSettleBill={() => handleSettleBill(false)}
             onSettleBillAndPrint={() => handleSettleBill(true)}
             onHold={handleHold}
-            onDiscard={handleDiscard}
+            onDiscard={() => {
+              if (cart.length === 0 && orderMeta.activeKotIds.length === 0) {
+                void handleDiscard();
+                return;
+              }
+              setClearConfirmOpen(true);
+            }}
             canCancelKot={hasKotMasters && orderMeta.activeKotIds.length > 0}
             onCancelKot={handleCancelActiveKot}
             showDeliverySlip={
@@ -2022,6 +2025,23 @@ export default function RestaurantCafePOS() {
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={clearConfirmOpen}
+        title={orderMeta.activeKotIds.length > 0 ? "Clear the screen?" : "Clear order?"}
+        message={
+          orderMeta.activeKotIds.length > 0
+            ? "The order stays open and the kitchen keeps cooking. Items not sent yet are removed. To stop the kitchen, use Cancel KOT."
+            : "Remove all items from this order?"
+        }
+        confirmLabel="Clear"
+        cancelLabel="Cancel"
+        onCancel={() => setClearConfirmOpen(false)}
+        onConfirm={() => {
+          setClearConfirmOpen(false);
+          void handleDiscard();
+        }}
+      />
 
       <ConfirmDialog
         open={notReadyPrompt !== null}

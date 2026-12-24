@@ -63,10 +63,11 @@ export default function SplitPaymentModal({
     [payModes],
   );
   const [activeMode, setActiveMode] = useState<string>("CASH");
+  const [splitSection, setSplitSection] = useState<"method" | "equal">("method");
   const [amountInput, setAmountInput] = useState("");
   const [error, setError] = useState("");
-  // Equal split: number of guests sharing the bill (blank = off).
-  const [guestsInput, setGuestsInput] = useState("");
+  // Equal split: number of guests sharing the bill (default 2 in equal tab).
+  const [guestsInput, setGuestsInput] = useState("2");
 
   // Re-seed the row list from whatever's already in splitAmounts (e.g. the
   // "Tap to edit" reopen) every time the modal opens -- same
@@ -82,8 +83,9 @@ export default function SplitPaymentModal({
         ].filter((row) => row.amount > 0),
       );
       setActiveMode("CASH");
+      setSplitSection("method");
       setAmountInput("");
-      setGuestsInput("");
+      setGuestsInput("2");
       setError("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,14 +172,41 @@ export default function SplitPaymentModal({
   };
 
   return (
-    <CommonModal open={open} onClose={onClose} title="Split Payment" width="max-w-sm">
+    <CommonModal open={open} onClose={onClose} title="Split Payment" width="max-w-md">
       <div className="space-y-3">
         <p className="text-xs text-slate-500">
           Divide <span className="font-bold text-[#081b3f]">{money(total)}</span> across more than one payment
           method.
         </p>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => {
+              setSplitSection("method");
+              setError("");
+            }}
+            className={`h-9 rounded-md transition ${
+              splitSection === "method" ? "bg-white text-[#081b3f] shadow-xs" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            By Method
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSplitSection("equal");
+              setError("");
+            }}
+            className={`h-9 rounded-md transition ${
+              splitSection === "equal" ? "bg-white text-[#6D28D9] shadow-xs" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            Split Equally
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
           {tabs.map((tab) => (
             <button
               key={tab.key}
@@ -186,7 +215,7 @@ export default function SplitPaymentModal({
                 setActiveMode(tab.key);
                 setError("");
               }}
-              className={`h-11 min-w-[64px] flex-1 truncate rounded-md border px-2 text-xs font-bold uppercase transition ${
+              className={`h-10 min-w-0 flex-1 truncate rounded-md border px-2 text-[11px] font-bold uppercase transition ${
                 activeMode === tab.key
                   ? "border-[#6D28D9] bg-violet-50 text-[#6D28D9]"
                   : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
@@ -197,73 +226,107 @@ export default function SplitPaymentModal({
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <input
-            type="number"
-            min="0"
-            step={moneyStep()}
-            inputMode="decimal"
-            placeholder={`0.00 (blank = ${money(Math.max(remaining, 0))})`}
-            value={amountInput}
-            onChange={(e) => {
-              setAmountInput(e.target.value);
-              setError("");
-            }}
-            className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-          />
-          <button
-            type="button"
-            onClick={handleAdd}
-            className="h-11 shrink-0 rounded-md bg-[#0b74c4] px-4 text-sm font-bold text-white transition hover:bg-[#075f9f]"
-          >
-            Add
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min="2"
-            max="50"
-            inputMode="numeric"
-            placeholder="Guests"
-            aria-label="Split equally between guests"
-            value={guestsInput}
-            onChange={(e) => {
-              setGuestsInput(e.target.value);
-              setError("");
-            }}
-            className="h-9 w-20 rounded-md border border-[#E0E0E0] px-2 text-sm outline-none focus:border-[#0D47A1]"
-          />
-          <button
-            type="button"
-            onClick={handleAddShare}
-            disabled={!guestsValid || nextShare <= 0}
-            className="h-9 flex-1 rounded-md border border-[#6D28D9] bg-violet-50 text-xs font-bold text-[#6D28D9] transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {guestsValid && nextShare > 0
-              ? `Add 1 share ${money(nextShare)} (${sharesLeft} left)`
-              : "Split equally"}
-          </button>
-        </div>
-
-        {/* Row height is reserved on every tab so the dialog (and the Add button) never jumps when the tab changes. */}
-        <div className="h-8">
-        {activeMode === "CASH" && cashFastOptions.length > 0 && (
-          <div className="flex gap-1.5">
-            {cashFastOptions.map((opt) => (
+        {splitSection === "method" ? (
+          <>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min="0"
+                step={moneyStep()}
+                inputMode="decimal"
+                placeholder={`0.00 (blank = ${money(Math.max(remaining, 0))})`}
+                value={amountInput}
+                onChange={(e) => {
+                  setAmountInput(e.target.value);
+                  setError("");
+                }}
+                className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
+              />
               <button
-                key={opt.label}
                 type="button"
-                onClick={() => handleFastCash(opt.amount)}
-                className="h-8 flex-1 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 active:scale-95"
+                onClick={handleAdd}
+                className="h-11 shrink-0 rounded-md bg-[#0b74c4] px-4 text-sm font-bold text-white transition hover:bg-[#075f9f]"
               >
-                {opt.label}
+                Add
               </button>
-            ))}
+            </div>
+
+            {/* Row height is reserved on every tab so the dialog (and the Add button) never jumps when the tab changes. */}
+            <div className="h-8">
+              {activeMode === "CASH" && cashFastOptions.length > 0 && (
+                <div className="flex gap-1.5">
+                  {cashFastOptions.map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => handleFastCash(opt.amount)}
+                      className="h-8 flex-1 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 active:scale-95"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="space-y-2.5 rounded-lg border border-violet-200 bg-violet-50/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700">Number of guests</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Fewer guests"
+                  onClick={() => setGuestsInput(String(Math.max(2, (Number(guestsInput) || 2) - 1)))}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min="2"
+                  max="50"
+                  inputMode="numeric"
+                  aria-label="Split equally between guests"
+                  value={guestsInput}
+                  onChange={(e) => {
+                    setGuestsInput(e.target.value);
+                    setError("");
+                  }}
+                  className="h-8 w-14 rounded-md border border-slate-300 bg-white text-center text-sm font-bold outline-none focus:border-[#6D28D9]"
+                />
+                <button
+                  type="button"
+                  aria-label="More guests"
+                  onClick={() => setGuestsInput(String(Math.min(50, (Number(guestsInput) || 2) + 1)))}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {guestsValid ? (
+              <div className="flex items-center justify-between rounded-md bg-white px-3 py-2 text-xs">
+                <span className="text-slate-500">Per guest ({guests} ways)</span>
+                <span className="text-sm font-extrabold text-[#6D28D9]">{money(shareAmount)}</span>
+              </div>
+            ) : (
+              <p className="text-center text-xs text-red-600">Enter 2 to 50 guests</p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleAddShare}
+              disabled={!guestsValid || nextShare <= 0}
+              className="h-10 w-full rounded-md bg-[#6D28D9] text-xs font-bold text-white transition hover:bg-[#5b21b6] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {guestsValid && nextShare > 0
+                ? `Add 1 share (${money(nextShare)}) via ${tabs.find((t) => t.key === activeMode)?.label ?? activeMode} · ${sharesLeft} left`
+                : "All shares added"}
+            </button>
           </div>
         )}
-        </div>
 
         {error && (
           <div className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">

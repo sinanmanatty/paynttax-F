@@ -38,6 +38,18 @@ describe("ActionControls payment row", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Bank" }));
     expect(onPaymentModeChange).toHaveBeenCalledWith("BANK");
   });
+
+  it("marks only the bank that is really sent, and none while no bank is picked", () => {
+    const banks = [{ id: 1, name: "SBI" }, { id: 2, name: "HDFC" }];
+    const onBankChange = vi.fn();
+    const { rerender } = render(<ActionControls {...props({ paymentMode: "BANK", payModes: [], banks, bankId: null, onBankChange })} />);
+    const checked = () => ["SBI", "HDFC"].filter((name) => screen.getByRole("radio", { name }).getAttribute("aria-checked") === "true");
+    expect(checked()).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: "HDFC" }));
+    expect(onBankChange).toHaveBeenCalledWith(2);
+    rerender(<ActionControls {...props({ paymentMode: "BANK", payModes: [], banks, bankId: 2, onBankChange })} />);
+    expect(checked()).toEqual(["HDFC"]);
+  });
 });
 
 describe("ActionControls kitchen and more menus", () => {

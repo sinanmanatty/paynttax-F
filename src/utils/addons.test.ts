@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addonCartProduct, addonsTotal, offeredAddons } from "./addons";
+import { addonCartProduct, addonDisplayPrice, addonsTotal, displayIncTaxPrice, offeredAddons } from "./addons";
 
 const cheese = { product_id: 7, name: "Extra Cheese", selling_price_exc_tax: 30 };
 
@@ -18,6 +18,12 @@ describe("add-on helpers", () => {
     const dish = { addons: [cheese, { product_id: 8, name: "Fries" }] };
     expect(offeredAddons(dish, [{ id: 8, is_available: false }]).map((a) => a.product_id)).toEqual([7]);
     expect(offeredAddons({}, [])).toEqual([]);
+  });
+
+  it("computes tax-inclusive display prices matching the cart", () => {
+    expect(displayIncTaxPrice({ price: 100, tax_pct: 5 })).toBeCloseTo(105);
+    expect(addonDisplayPrice({ product_id: 9, name: "Cola" }, [{ id: 9, price: 40, tax_pct: 18 }])).toBeCloseTo(47.2);
+    expect(addonDisplayPrice({ product_id: 9, name: "Cola", selling_price_inc_tax: 47.2, selling_price_exc_tax: 40 }, [])).toBeCloseTo(47.2);
   });
 
   it("totals the displayed prices", () => {

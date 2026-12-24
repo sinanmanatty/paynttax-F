@@ -5,6 +5,7 @@ import VariantPickerModal from "../VariantPickerModal";
 import type { Bundle } from "../../../services/inventory/bundleService";
 import type { PopularItem, MenuSection } from "../../../services/billing/restaurantMenuService";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { displayIncTaxPrice } from "../../../utils/addons";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx/ProductGrid --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -638,7 +639,7 @@ function ProductCard({
           {name}
         </p>
         {Number(product.price || 0) > 0 ? (
-          <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(Number(product.price || 0))}</p>
+          <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(displayIncTaxPrice(product))}</p>
         ) : (
           <p className="text-sm font-bold text-amber-600" data-testid="price-not-set">Price not set</p>
         )}
