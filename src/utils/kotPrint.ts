@@ -167,7 +167,16 @@ export function buildKotTicketsHtml(
   cfg: KotPrintConfig = DEFAULT_KOT_PRINT,
   stations: Record<number, string> = {},
 ): string {
-  const items = kot.items ?? [];
+  return stationTickets(kot.items ?? [], stations)
+    .flatMap((t) => Array.from({ length: cfg.copies }, () => t))
+    .map((t) => `<div class="kot-page">${cfg.blocks
+      ? buildKotSlipHtml({ kot, items: t.items, station: t.station, cfg }, cfg.blocks)
+      : ticketHtml(kot, t.items, t.station, cfg)}</div>`)
+    .join("");
+}
+
+/** The lines of each kitchen station, then those with no station. */
+function stationTickets(items: KotPrintItem[], stations: Record<number, string>): { station: string | null; items: KotPrintItem[] }[] {
   const byStation = new Map<number, KotPrintItem[]>();
   const unstationed: KotPrintItem[] = [];
   for (const item of items) {
@@ -179,12 +188,44 @@ export function buildKotTicketsHtml(
     items: list,
   }));
   if (unstationed.length > 0 || tickets.length === 0) tickets.push({ station: null, items: unstationed });
-  return tickets
-    .flatMap((t) => Array.from({ length: cfg.copies }, () => t))
-    .map((t) => `<div class="kot-page">${cfg.blocks
-      ? buildKotSlipHtml({ kot, items: t.items, station: t.station, cfg }, cfg.blocks)
-      : ticketHtml(kot, t.items, t.station, cfg)}</div>`)
+  return tickets;
+}
+
+/**
+ * "Stop cooking this": one slip per station with only the cancelled lines. Always in the plain layout with the big
+ * boxed warning, whatever blocks the shop chose for its tickets, so it cannot be mistaken for a new order.
+ */
+export function buildKotCancellationHtml(
+  kot: KotPrintData,
+  cancelled: KotPrintItem[],
+  reason: string,
+  cfg: KotPrintConfig = DEFAULT_KOT_PRINT,
+  stations: Record<number, string> = {},
+): string {
+  const slip = {
+    ...kot,
+    mode_tag: "CANCELLED - DO NOT PREPARE",
+    packaging_note: null,
+    preparation_note: `Reason: ${reason}`,
+    kot_date: new Date().toISOString(),
+  };
+  return stationTickets(cancelled, stations)
+    .map((t) => `<div class="kot-page">${ticketHtml(slip, t.items, t.station, { ...cfg, title: "KOT CANCELLATION", show_notes: true })}</div>`)
     .join("");
+}
+
+export type KotCancellation = { kot: KotPrintData; items: KotPrintItem[] };
+
+/** All slips of one cancellation (a table may have several KOTs) as one print job. */
+export function printKotCancellations(
+  cancelled: KotCancellation[], reason: string,
+  cfg: KotPrintConfig = DEFAULT_KOT_PRINT, stations: Record<number, string> = {},
+): void {
+  const html = cancelled
+    .filter((c) => c.items.length > 0) // direct-service lines only: no kitchen ever saw them
+    .map((c) => buildKotCancellationHtml(c.kot, c.items, reason, cfg, stations))
+    .join("");
+  if (html) void printHtmlDocument(html, cfg.printable_mm, kotClassicCss(cfg));
 }
 
 /** One ticket with every item (no station split), as the kitchen ticket always was. */

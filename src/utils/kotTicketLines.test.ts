@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { usePosOrderStore } from "../store/posOrderStore";
-import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "./kotTicketLines";
+import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotCancelItems, buildKotReprintItems } from "./kotTicketLines";
 
 const none = new Set<number>();
 const names = (r: { product_name?: string }[]) => r.map((x) => x.product_name);
@@ -113,5 +113,16 @@ describe("KOT reprint = that KOT's own kitchen lines", () => {
   });
   it("snapshot beats later product edits (no product lookup involved)", () => {
     expect(names(buildKotReprintItems({ items: [{ product_id: 2, product_name: "Water", qty: 1, requires_kitchen: true }] }))).toEqual(["Water"]);
+  });
+  it("cancellation slip: the whole KOT without lines voided before, or just the voided line; never direct-service", () => {
+    const items = [
+      { id: 1, ...burger, requires_kitchen: true, line_status: "completed" },
+      { id: 2, product_name: "Fries", qty: 1, requires_kitchen: true, line_status: "cancelled" },
+      { id: 3, ...water, requires_kitchen: false, line_status: "completed" },
+    ];
+    expect(names(buildKotCancelItems({ items }))).toEqual(["Burger"]);
+    expect(names(buildKotCancelItems({ items }, 2))).toEqual(["Fries"]);
+    expect(buildKotCancelItems({ items }, 3)).toEqual([]);
+    expect(buildKotCancelItems(undefined)).toEqual([]);
   });
 });

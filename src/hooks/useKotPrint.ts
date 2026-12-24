@@ -4,7 +4,9 @@ import { usePrintSettings } from "../context/PrintSettingsContext";
 import { getKitchens } from "../services/creations/kotMasterService";
 import { resolveDeliverySlip } from "../utils/deliveryLayout";
 import { useCompanyName, withCompanyName } from "./useCompanyName";
-import { printDeliverySlip, printKotTicket, type DeliverySlipData, type KotPrintData } from "../utils/kotPrint";
+import {
+  printDeliverySlip, printKotCancellations, printKotTicket, type DeliverySlipData, type KotCancellation, type KotPrintData,
+} from "../utils/kotPrint";
 import { resolveKotPrint } from "../utils/kotPrintProfile";
 
 /** Kitchen station id -> name from the kitchen master rows. */
@@ -47,8 +49,13 @@ export function useKotPrint(stations?: Record<number, string>) {
 
   const names = stations ?? loaded;
   const printKot = useCallback((kot: KotPrintData) => printKotTicket(kot, cfg, names), [cfg, names]);
+  /** A kitchen without a screen hears of a cancellation only from paper. */
+  const printCancellation = useCallback(
+    (cancelled: KotCancellation[], reason: string) => printKotCancellations(cancelled, reason, cfg, names),
+    [cfg, names],
+  );
   const slipCfg = useMemo(() => withCompanyName(resolveDeliverySlip(settings), companyName), [settings, companyName]);
   /** The rider's slip, with the shop's delivery-slip layout. */
   const printDelivery = useCallback((data: DeliverySlipData) => printDeliverySlip(data, slipCfg), [slipCfg]);
-  return { printKot, printDelivery, config: cfg };
+  return { printKot, printCancellation, printDelivery, config: cfg };
 }

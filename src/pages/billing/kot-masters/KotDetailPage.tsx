@@ -11,7 +11,9 @@ import {
   getKotAuditLog,
 } from "../../../services/creations/kotMasterService";
 import { useKotPrint } from "../../../hooks/useKotPrint";
-import { buildKotReprintItems } from "../../../utils/kotTicketLines";
+import { buildKotCancelItems, buildKotReprintItems } from "../../../utils/kotTicketLines";
+import { getPosSettings } from "../../../services/creations/posSettingsService";
+import { shouldAutoPrintKot, toKitchenMode } from "../../../utils/kitchenMode";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
@@ -21,7 +23,7 @@ export default function KotDetailPage() {
   const navigate = useNavigate();
   const { kotId } = useParams();
 
-  const { printKot } = useKotPrint();
+  const { printKot, printCancellation } = useKotPrint();
   const [kot, setKot] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,16 +78,23 @@ export default function KotDetailPage() {
     if (!cancelTarget || !kot) return;
     setCancelLoading(true);
     try {
+      const itemId = cancelTarget.type === "item" ? cancelTarget.item.id : undefined;
+      let res: any;
       if (cancelTarget.type === "kot") {
-        await cancelKot(kot.id, { reason });
+        res = await cancelKot(kot.id, { reason });
         toast.success(`KOT ${kot.kot_no} cancelled successfully`);
       } else if (cancelTarget.type === "item") {
-        await updateKotItemStatus(kot.id, cancelTarget.item.id, "cancelled", { reason });
+        res = await updateKotItemStatus(kot.id, cancelTarget.item.id, "cancelled", { reason });
         toast.success(`Item "${cancelTarget.item.product_name}" voided successfully`);
       }
       setCancelModalOpen(false);
       setCancelTarget(null);
       loadData();
+      const mode = await getPosSettings().then((r) => toKitchenMode(r.data?.data?.kitchen_mode)).catch(() => null);
+      if (mode === null) toast.error("Cancelled, but the kitchen slip was not printed. Please tell the kitchen.");
+      else if (shouldAutoPrintKot(mode)) {
+        printCancellation([{ kot: res.data?.data, items: buildKotCancelItems(res.data?.data, itemId) }], reason);
+      }
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || err?.message || "Cancellation failed");
     } finally {

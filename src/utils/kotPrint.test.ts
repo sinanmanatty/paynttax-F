@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildKotTicketsHtml, type KotPrintData } from "./kotPrint";
+import { buildKotCancellationHtml, buildKotTicketsHtml, type KotPrintData } from "./kotPrint";
 import { DEFAULT_KOT_PRINT } from "./kotPrintProfile";
 
 const kot: KotPrintData = {
@@ -109,5 +109,23 @@ describe("buildKotTicketsHtml", () => {
 
   it("does not print a Cash Sale customer line when there is no customer", () => {
     expect(buildKotTicketsHtml(kot, DEFAULT_KOT_PRINT, stations)).not.toContain("Customer:");
+  });
+});
+
+describe("buildKotCancellationHtml", () => {
+  const html = buildKotCancellationHtml(kot, kot.items!, "Guest left", { ...DEFAULT_KOT_PRINT, show_notes: false }, stations);
+
+  it("tells each station which of its dishes to stop, and why", () => {
+    expect(pages(html)).toBe(2);
+    const [, grill, bar] = html.split('<div class="kot-page">');
+    expect(grill).toContain("Station: Grill");
+    for (const text of ["KOT CANCELLATION", "CANCELLED - DO NOT PREPARE", "KOT-0007", "Table: T4", "Tikka", "Naan"]) expect(grill).toContain(text);
+    expect(grill).not.toContain("Mojito");
+    expect(bar).toContain("Mojito");
+    expect(html.match(/Reason: Guest left/g)).toHaveLength(2); // printed even when notes are switched off
+  });
+
+  it("escapes the typed reason", () => {
+    expect(buildKotCancellationHtml(kot, kot.items!, "<b>x</b>")).toContain("&lt;b&gt;x&lt;/b&gt;");
   });
 });

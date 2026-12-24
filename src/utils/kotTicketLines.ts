@@ -54,3 +54,10 @@ export function buildKitchenTicketItemsFromKot(items: TicketLine[]) {
 export function buildKotReprintItems(kot: { items?: TicketLine[] } | null | undefined) {
   return buildKitchenTicketItemsFromKot(kot?.items ?? []);
 }
+
+/** Lines a cancellation slip names: of a whole KOT everything the kitchen still had, of one void just that line. */
+export function buildKotCancelItems(kot: { items?: (TicketLine & { id?: number })[] } | null | undefined, itemId?: number) {
+  const items = kot?.items ?? [];
+  if (itemId === undefined) return buildKitchenTicketItemsFromKot(items);
+  return buildKitchenTicketItems(items.filter((i) => i.id === itemId), new Set());
+}

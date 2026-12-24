@@ -79,7 +79,7 @@ import { useTableTransfer } from "./useTableTransfer";
 import { useSettleBill } from "./useSettleBill";
 import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 
-import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
+import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotCancelItems, buildKotReprintItems } from "../../utils/kotTicketLines";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
@@ -611,7 +611,7 @@ export default function RestaurantCafePOS() {
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
   // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
   const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
-  const { printKot, printDelivery } = useKotPrint(kotStations);
+  const { printKot, printCancellation, printDelivery } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
@@ -1418,8 +1418,15 @@ export default function RestaurantCafePOS() {
       setCancellationLoading(true);
       try {
         if (cancellationTarget.type === "kot") {
-          for (const id of cancellationTarget.kotIds) {
-            await cancelKot(id, { reason });
+          const slips: { kot: any; items: ReturnType<typeof buildKotCancelItems> }[] = [];
+          try {
+            for (const id of cancellationTarget.kotIds) {
+              const kot = (await cancelKot(id, { reason })).data?.data;
+              slips.push({ kot, items: buildKotCancelItems(kot) });
+            }
+          } finally {
+            // Also when a later round is refused: the kitchen must hear of the ones that are cancelled.
+            if (shouldAutoPrintKot(kitchenMode)) printCancellation(slips, reason);
           }
           toast.success(
             cancellationTarget.kotIds.length > 1
@@ -1430,12 +1437,15 @@ export default function RestaurantCafePOS() {
           setLastKot(null);
           await loadTodayKots();
         } else if (cancellationTarget.type === "item") {
-          await updateKotItemStatus(
+          const { data: voided } = await updateKotItemStatus(
             cancellationTarget.kotId,
             cancellationTarget.itemId,
             "cancelled",
             { reason },
           );
+          if (shouldAutoPrintKot(kitchenMode)) {
+            printCancellation([{ kot: voided?.data, items: buildKotCancelItems(voided?.data, cancellationTarget.itemId) }], reason);
+          }
           toast.success(`Item "${cancellationTarget.itemName}" voided`);
           await loadTodayKots();
           setItemStatusById((prev) => ({
@@ -1478,6 +1488,8 @@ export default function RestaurantCafePOS() {
       orderMeta.tableId,
       orderMeta.orderType,
       resumeTableKots,
+      kitchenMode,
+      printCancellation,
     ],
   );
 
