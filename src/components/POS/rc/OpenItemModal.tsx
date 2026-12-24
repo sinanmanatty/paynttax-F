@@ -4,7 +4,7 @@ import { Loader2, X } from "lucide-react";
 import Select from "../../common/Select";
 import { createProduct } from "../../../services/creations/productService";
 import { backdropDismiss } from "../../../utils/backdropDismiss";
-import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
+import { currencyCode, currencyMark, currencySign, formatMoney } from "../../../utils/currency";
 import { roundMoney } from "../../../utils/money";
 import { itemPriceFields, loadSalesTaxes, taxesAtRate, type SalesTax } from "../../../utils/salesTax";
 
@@ -26,7 +26,14 @@ type Props = {
   onClose: () => void;
 };
 
-const TAX_PRESETS = ["0", "5", "12", "18"];
+const taxPresetsForCurrency = (): string[] => {
+  const iso = currencyCode().trim().toUpperCase();
+  if (iso === "SAR") return ["0", "15"];
+  if (iso === "BHD") return ["0", "10"];
+  if (iso === "AED" || iso === "OMR") return ["0", "5"];
+  if (iso === "KWD" || iso === "QAR") return ["0"];
+  return ["0", "5", "12", "18"];
+};
 
 // Open Item -- "a dynamic, manually named/priced dish entered during order
 // taking" (no catalog Product behind it unless cashier checks "Save to menu").
@@ -169,7 +176,7 @@ export default function OpenItemModal({ open, kitchens, submitting, onConfirm, o
               Tax %
             </label>
             <div className="flex items-center gap-1.5">
-              {TAX_PRESETS.map((pct) => (
+              {taxPresetsForCurrency().map((pct) => (
                 <button
                   key={pct}
                   type="button"

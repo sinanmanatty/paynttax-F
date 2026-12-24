@@ -8,6 +8,7 @@ vi.mock("../../../services/creations/taxService", () => ({ getAllTaxes: api.getA
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import OpenItemModal from "./OpenItemModal";
+import * as currency from "../../../utils/currency";
 
 const taxes = [
   { id: 1, tax_name: "GST 5%", sales_rate: 5 }, { id: 2, tax_name: "IGST 5%", sales_rate: 5 },
@@ -59,4 +60,12 @@ describe("Open Item", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     expect(add().disabled).toBe(false);
   });
+
+  it.each([["INR", "0,5,12,18"], ["SAR", "0,15"], ["AED", "0,5"], ["OMR", "0,5"], ["BHD", "0,10"], ["KWD", "0"], ["QAR", "0"]])(
+    "offers the tax rates of the country: %s", (code, rates) => {
+      const spy = vi.spyOn(currency, "currencyCode").mockReturnValue(code);
+      open("");
+      expect(screen.getAllByRole("button", { name: /^\d+%$/ }).map((b) => parseInt(b.textContent!, 10)).join()).toBe(rates);
+      spy.mockRestore();
+    });
 });
