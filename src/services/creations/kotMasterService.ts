@@ -99,7 +99,7 @@ export const getKotById = (id: number) => api.get(`/kot/${id}`);
 export const getNextKotNo = () => api.get("/kot/next-no");
 // Server-atomic, resets daily -- see KotRepository.get_next_takeaway_token.
 export const getNextTakeawayToken = () => api.get("/kot/next-takeaway-token");
-export const createKot = (data: any) => api.post("/kot", data);
+export const createKot = (data: any, timeout?: number) => api.post("/kot", data, timeout ? { timeout } : undefined);
 export const cancelKot = (id: number, data?: { reason?: string }) =>
   api.put(`/kot/${id}/cancel`, data ?? {});
 export const updateKotStatus = (id: number, status: string) =>

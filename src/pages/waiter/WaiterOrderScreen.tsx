@@ -12,7 +12,7 @@
 // size-picker modal) reuses the exact same utils/productVariants.ts +
 // VariantPickerModal already proven on the cashier's ProductCatalog.tsx --
 // no separate logic invented here.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { ArrowLeft, ClipboardList, Flame, Minus, Plus, Search, Star, StickyNote, UtensilsCrossed, X } from "lucide-react";
@@ -39,6 +39,7 @@ import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { addToCart, changeLineQty, productQty, setLineNote, type CartLine } from "./waiterCart";
+import { forgetPendingSend, SEND_TIMEOUT_MS, sendOnce } from "./waiterSend";
 
 type LocationState = {
   tableId: number;
@@ -194,10 +195,15 @@ export default function WaiterOrderScreen() {
       // best-effort draft only
     }
   }, [comboCart, comboDraftKey]);
+  // The waiter emptied the order: the next one is a new order, even with the same dishes.
+  useEffect(() => {
+    if (draftKey && cart.length === 0 && comboCart.length === 0) forgetPendingSend(localStorage, `${draftKey}_send`);
+  }, [cart, comboCart, draftKey]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [noteTarget, setNoteTarget] = useState<{ key: string; name: string } | { product: any } | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const sendLockRef = useRef(false); // a second tap in the same moment, before the button is redrawn as disabled
   const [pickerGroup, setPickerGroup] = useState<VariantGroup | null>(null);
 
   // Guard: this screen only makes sense with a table picked from the grid.
@@ -475,10 +481,11 @@ export default function WaiterOrderScreen() {
   };
 
   const handleSendToKot = useCallback(async () => {
-    if (!state?.tableId || (cart.length === 0 && comboCart.length === 0)) return;
+    if (!state?.tableId || !draftKey || (cart.length === 0 && comboCart.length === 0) || sendLockRef.current) return;
+    sendLockRef.current = true;
     setSending(true);
     try {
-      await createKot({
+      const payload = {
         table_id: state.tableId,
         table_name: state.tableName,
         order_type_id: orderTypeId ?? undefined,
@@ -494,7 +501,12 @@ export default function WaiterOrderScreen() {
           specification: l.specification || undefined,
         })),
         combos: comboCart.map((c) => ({ bundle_id: c.bundle_id, qty: c.qty })),
-      });
+      };
+      const order = {
+        items: cart.map((l) => [l.product_id, l.qty, l.specification || ""]),
+        combos: payload.combos,
+      };
+      await sendOnce(localStorage, `${draftKey}_send`, order, payload, (body) => createKot(body, SEND_TIMEOUT_MS));
       toast.success("Sent to kitchen");
       if (draftKey) {
         try {
@@ -507,11 +519,14 @@ export default function WaiterOrderScreen() {
       navigate("/waiter");
     } catch (err: any) {
       console.error(err);
-      toast.error(err?.response?.data?.detail || "Failed to send KOT");
+      const detail = err?.response?.data?.detail;
+      toast.error((typeof detail === "string" && detail) || (!err?.response && err?.message) || "Failed to send KOT",
+                  { duration: 8000 });
     } finally {
+      sendLockRef.current = false;
       setSending(false);
     }
-  }, [state, cart, comboCart, comboDraftKey, orderTypeId, orderTypeName, navigate]);
+  }, [state, cart, comboCart, draftKey, comboDraftKey, orderTypeId, orderTypeName, navigate]);
 
   if (!state?.tableId) return null;
 
