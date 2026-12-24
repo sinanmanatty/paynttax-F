@@ -820,6 +820,22 @@ export default function WaiterOrderScreen() {
                 ? `Note — ${noteTarget.name}`
                 : `Add 1 ${noteTarget.product.name || noteTarget.product.product_name || "Item"} with a note`}
             </p>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {["Cold", "Hot", "No ice", "No sugar", "Less spicy", "Extra spicy", "Takeaway pack"].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() =>
+                    setNoteDraft((prev) =>
+                      prev.trim() ? (prev.toLowerCase().includes(chip.toLowerCase()) ? prev : `${prev.trim()}, ${chip}`) : chip,
+                    )
+                  }
+                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
             <textarea
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
@@ -967,6 +983,7 @@ function CartSheetContent({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold lg:text-base">{c.name} <span className="text-xs font-bold text-orange-500">COMBO</span></p>
                 <p className="truncate text-xs text-slate-500">{c.components.join(", ")}</p>
+                <p className="text-xs font-bold text-emerald-700">{currencySign()}{formatMoney((Number(c.price) || 0) * c.qty)}</p>
               </div>
               <button
                 type="button"
@@ -1000,6 +1017,9 @@ function CartSheetContent({
               </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold lg:text-base">{line.product_name}</p>
+                <p className="text-xs font-bold text-emerald-700">
+                  {currencySign()}{formatMoney(line.qty * line.rate * (1 + (line.tax_pct || 0) / 100))}
+                </p>
                 {line.specification && <p className="truncate text-xs text-amber-600">{line.specification}</p>}
                 {hasAddons(line.product_id) && (
                   <button
