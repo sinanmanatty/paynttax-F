@@ -158,6 +158,18 @@ export const inventorySubmenuItems: SidebarItem[] = [
 ];
 
 const kotSubmenuItems = [
+  // The two screens of the shift come first. The page search reads this list too, so they are found there even by
+  // someone whose saved dashboard shortcuts do not have them.
+  {
+    name: "Kitchen Display",
+    path: "/kds",
+    permission: "KDS_SCREEN",
+  },
+  {
+    name: "Waiter Screen",
+    path: "/waiter",
+    permission: "WAITER_SCREEN",
+  },
   {
     name: "Order Type",
     path: "/kot-masters/order-type",
