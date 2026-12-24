@@ -243,7 +243,9 @@ export default function KDSPage() {
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
   const versionRef = useRef<string | null>(null); // the server state on screen
   const failuresRef = useRef(0); // failed questions in a row
-  const [lastAnswerAt, setLastAnswerAt] = useState<number | null>(null);
+  const [lastAnswerAt, setLastAnswerAt] = useState<number | null>(null); // null: this station was never loaded
+  const stationRef = useRef(pickedKitchenId);
+  stationRef.current = pickedKitchenId;
 
   useEffect(() => {
     acknowledgedIdsRef.current = new Set();
@@ -288,6 +290,7 @@ export default function KDSPage() {
     pollInFlightRef.current = true;
     try {
       const res = await getKitchenQueue(needsKitchenPicker ? pickedKitchenId : null, versionRef.current);
+      if (stationRef.current !== pickedKitchenId) return; // the answer of the station shown before
       failuresRef.current = 0;
       setLastAnswerAt(Date.now());
       setLoadError(null);
@@ -335,7 +338,7 @@ export default function KDSPage() {
     } finally {
       pollInFlightRef.current = false;
       setLoading(false);
-      if (reloadAfterPollRef.current) {
+      if (reloadAfterPollRef.current || stationRef.current !== pickedKitchenId) {
         reloadAfterPollRef.current = false;
         void loadRef.current();
       }
@@ -562,6 +565,8 @@ export default function KDSPage() {
                 const id = Number(e.target.value) || null;
                 knownIdsRef.current = null;
                 knownCancellationIdsRef.current = null;
+                setKots([]);
+                setLastAnswerAt(null);
                 setPickedKitchenId(id);
                 try {
                   if (id) localStorage.setItem("kds:pickedKitchen", String(id));
@@ -817,7 +822,11 @@ export default function KDSPage() {
           cancellations are missing. Trying again…
         </div>
       ) : (
-        loadError && <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{loadError}</div>
+        loadError && (
+          <div className={`mb-4 rounded px-4 ${lastAnswerAt === null ? "bg-red-700 py-3 text-base font-semibold" : "bg-red-900/60 py-2 text-sm"}`} role="alert">
+            {loadError}
+          </div>
+        )
       )}
       {error && (
         <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{error}</div>
@@ -864,7 +873,13 @@ export default function KDSPage() {
       )}
 
       {current.length === 0 ? (
-        <div className="p-10 text-center text-neutral-400">{needsKitchenPicker && !pickedKitchenId ? "Select a kitchen to see its queue." : "Queue empty — nothing to prep."}</div>
+        <div className="p-10 text-center text-neutral-400">
+          {needsKitchenPicker && !pickedKitchenId
+            ? "Select a kitchen to see its queue."
+            : lastAnswerAt === null || isKdsStale(lastAnswerAt, now)
+              ? "The orders are not loaded. There may be open orders."
+              : "Queue empty — nothing to prep."}
+        </div>
       ) : (
         <div className={GRID_CLASS[layout]}>
           {current.map((k) => {

@@ -11,6 +11,7 @@ vi.mock("../../services/creations/kotMasterService", () => ({
   updateKotItemStatus: vi.fn(),
   setKotHold: vi.fn(),
   updateKdsSettings: vi.fn(),
+  getKitchens: vi.fn(async () => ({ data: { data: [] } })),
 }));
 
 const mockPlayNewOrder = vi.fn();
@@ -32,6 +33,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     (kotService.getKdsSettings as any).mockResolvedValue({
       data: { data: { caution_minutes: 5, critical_minutes: 10 } },
     });
+    (kotService.getKitchens as any).mockResolvedValue({ data: { data: [] } });
   });
 
   afterEach(() => {
@@ -304,6 +306,46 @@ describe("KDSPage - Cancellation Alerts", () => {
     fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(null, "a1"));
     expect(screen.getByText("KOT-0001")).toBeTruthy();
+  });
+
+  it("never calls the kitchen empty when the orders could not be loaded", async () => {
+    (kotService.getKitchenQueue as any)
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockResolvedValue({ data: { version: "a1", data: [], cancellations: [] } });
+    render(<KDSPage />, { wrapper: MemoryRouter });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Cannot reach the server/));
+    expect(screen.queryByText(/Queue empty/)).toBeNull();
+    expect(screen.getByText(/There may be open orders/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await waitFor(() => expect(screen.getByText(/Queue empty/)).toBeTruthy());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("another station: the old tickets go at once and a late answer of the old station is dropped", async () => {
+    localStorage.setItem("kds:pickedKitchen", "1");
+    useAuthStore.setState({ role: "admin" });
+    (kotService.getKitchens as any).mockResolvedValue({ data: { data: [{ id: 1, name: "Grill" }, { id: 2, name: "Bar" }] } });
+    const ticket = (no: string, kitchen_id: number) => ({
+      id: kitchen_id, kot_no: no, kot_date: new Date().toISOString(), table_name: "T1", order_type_name: "Dine In",
+      items: [{ id: kitchen_id, product_name: "Dish", qty: 1, unit: "Nos", line_status: "pending", kitchen_id }], is_held: false,
+    });
+    let late!: (value: unknown) => void;
+    (kotService.getKitchenQueue as any)
+      .mockResolvedValueOnce({ data: { version: "a1", data: [ticket("KOT-GRILL", 1)], cancellations: [] } })
+      .mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }))
+      .mockResolvedValue({ data: { version: "b1", data: [ticket("KOT-BAR", 2)], cancellations: [] } });
+    render(<KDSPage />, { wrapper: MemoryRouter });
+    await waitFor(() => expect(screen.getByText("KOT-GRILL")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("option", { name: /Bar/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
+    expect(screen.queryByText("KOT-GRILL")).toBeNull();
+    late({ data: { version: "a2", data: [ticket("KOT-GRILL", 1)], cancellations: [] } });
+    await waitFor(() => expect(screen.getByText("KOT-BAR")).toBeTruthy());
+    expect(screen.queryByText("KOT-GRILL")).toBeNull();
+    expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(2, null);
+    localStorage.removeItem("kds:pickedKitchen");
+    useAuthStore.setState({ role: null });
   });
 
   it("asks at once when the connection comes back", async () => {
