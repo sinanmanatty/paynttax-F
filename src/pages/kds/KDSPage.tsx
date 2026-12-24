@@ -16,6 +16,8 @@
 // is a per-terminal preference kept in localStorage only, same convention
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { Home, Maximize2, Minimize2 } from "lucide-react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
 import { isOldTicket, orderModeStyle } from "../../utils/kdsTickets";
 import { isKdsStale, kdsPollDelay } from "../../utils/kdsPolling";
@@ -166,12 +168,12 @@ function loadStoredLayout(): Layout {
 // "Nos" is this codebase's generic count unit (see kotMasterService.ts /
 // KOTItem.unit) -- showing it reads as noise ("1 Nos x Pizza"). Real units
 // (Kg, Ltr, Plate, ...) still matter and stay on screen.
-const GENERIC_UNITS = new Set(["nos", "no", "no.", "pcs", "pc", "unit", "units", ""]);
+const GENERIC_UNITS = new Set(["nos", "no", "no.", "pcs", "pc", "unit", "units", "number", "base unit", "each", ""]);
 
 function formatItemLine(item: { qty: number; unit: string; product_name: string }): string {
   const unit = (item.unit || "").trim();
   if (GENERIC_UNITS.has(unit.toLowerCase())) {
-    return `${item.qty} ${item.product_name}`;
+    return `${item.qty}\u00d7 ${item.product_name}`;
   }
   return `${item.qty} ${unit} \u00d7 ${item.product_name}`;
 }
@@ -188,10 +190,13 @@ function formatElapsed(ms: number): string {
 }
 
 export default function KDSPage() {
+  const navigate = useNavigate();
   const role = useAuthStore((state) => state.role);
   const userId = useAuthStore((state) => state.userId);
   const assignedKitchenId = useAuthStore((state) => state.assignedKitchenId);
   const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "preparing" | "ready">("all");
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [kots, setKots] = useState<KOT[]>([]);
   const [refires, setRefires] = useState<KitchenRefire[]>([]);
   const [loading, setLoading] = useState(true);
@@ -224,10 +229,37 @@ export default function KDSPage() {
     getKitchens()
       .then((res) => {
         const rows = res.data?.data ?? res.data ?? [];
-        setKitchens(Array.isArray(rows) ? rows.map((k: any) => ({ id: k.id, name: k.name, branch_name: k.branch_name })) : []);
+        const list = Array.isArray(rows)
+          ? rows.map((k: any) => ({ id: k.id, name: k.name, branch_name: k.branch_name }))
+          : [];
+        setKitchens(list);
+        // Auto-select the sole kitchen so reloading never shows a misleading "empty queue" screen.
+        if (list.length === 1) {
+          setPickedKitchenId((prev) => {
+            if (prev != null) return prev;
+            try {
+              localStorage.setItem("kds:pickedKitchen", String(list[0].id));
+            } catch {
+              /* per-terminal convenience only */
+            }
+            return list[0].id;
+          });
+        }
       })
       .catch(() => setKitchens([]));
   }, [needsKitchenPicker]);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  const toggleFullscreen = () => {
+    // A browser may refuse (iPhone, or a page inside another one): the screen then stays as it is.
+    const change = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.();
+    change?.catch(() => undefined);
+  };
 
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
   const [showSettings, setShowSettings] = useState(false);
@@ -360,6 +392,8 @@ export default function KDSPage() {
   }, [load]);
 
   const loadThresholds = useCallback(async () => {
+    // Admin without an assigned kitchen has no station-scoped settings endpoint — skip to avoid HTTP 400.
+    if (needsKitchenPicker) return;
     try {
       const res = await getKdsSettings();
       const d = res.data?.data;
@@ -372,7 +406,7 @@ export default function KDSPage() {
       // Keep defaults -- settings are a convenience, not required for the
       // queue itself to function.
     }
-  }, []);
+  }, [needsKitchenPicker]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -577,6 +611,19 @@ export default function KDSPage() {
     [current, refires],
   );
 
+  const visibleTickets = useMemo(() => {
+    if (statusFilter === "all") return current;
+    return current.filter((k) => {
+      if (k.is_held) return false;
+      const items = k.items || [];
+      if (statusFilter === "ready") return items.some((i) => i.line_status === "completed");
+      if (statusFilter === "preparing") return !items.some((i) => i.line_status === "completed") && items.some((i) => i.line_status === "in_progress");
+      return !items.some((i) => i.line_status === "completed") && !items.some((i) => i.line_status === "in_progress");
+    });
+  }, [current, statusFilter]);
+
+  const liveStale = isKdsStale(lastAnswerAt, now);
+
   if (loading) {
     return <div className="p-6 text-lg text-white">Loading kitchen queue…</div>;
   }
@@ -584,8 +631,37 @@ export default function KDSPage() {
   return (
     <div className="min-h-screen bg-neutral-900 text-white" onClickCapture={playClick}>
       <nav className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          {role === "admin" && (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard")}
+              title="Back to Dashboard"
+              aria-label="Back to Dashboard"
+              className="flex h-8 w-8 items-center justify-center rounded bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white"
+            >
+              <Home size={16} />
+            </button>
+          )}
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>
+            {(!needsKitchenPicker || pickedKitchenId) && (
+              <span
+                title={liveStale ? "Offline — retrying" : lastAnswerAt ? "Live sync active" : "Connecting"}
+                className={cx(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                  liveStale
+                    ? "bg-red-900/70 text-red-200"
+                    : lastAnswerAt
+                      ? "bg-emerald-900/70 text-emerald-300"
+                      : "bg-neutral-800 text-neutral-400",
+                )}
+              >
+                <span className={cx("h-1.5 w-1.5 rounded-full", liveStale ? "bg-red-400" : lastAnswerAt ? "bg-emerald-400" : "bg-neutral-400")} />
+                {liveStale ? "Offline" : lastAnswerAt ? "Live" : "…"}
+              </span>
+            )}
+          </div>
           {needsKitchenPicker && (
             <select
               aria-label="Kitchen"
@@ -616,24 +692,30 @@ export default function KDSPage() {
               ))}
             </select>
           )}
-          <div className="flex items-center gap-2 text-xs font-semibold">
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
             {refires.length > 0 && <span className="rounded bg-white px-2 py-1 font-black text-black">Refire {refires.length}</span>}
-            <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-200">
-              Total {current.length}
-            </span>
-            <span className="rounded bg-neutral-800 px-2 py-1 text-neutral-300">
-              Active {activeCount}
-            </span>
-            <span className="rounded bg-amber-900/50 px-2 py-1 text-amber-300">
-              Preparing {preparingCount}
-            </span>
-            <span className="rounded bg-emerald-900/50 px-2 py-1 text-emerald-300">
-              Ready {readyCount}
-            </span>
+            {([
+              { key: "all", label: `Total ${current.length}`, base: "bg-neutral-800 text-neutral-200", active: "ring-2 ring-white" },
+              { key: "active", label: `Active ${activeCount}`, base: "bg-neutral-800 text-neutral-300", active: "ring-2 ring-neutral-300" },
+              { key: "preparing", label: `Preparing ${preparingCount}`, base: "bg-amber-900/50 text-amber-300", active: "ring-2 ring-amber-400" },
+              { key: "ready", label: `Ready ${readyCount}`, base: "bg-emerald-900/50 text-emerald-300", active: "ring-2 ring-emerald-400" },
+            ] as const).map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === pill.key ? "all" : pill.key))}
+                className={cx("rounded px-2.5 py-1 transition hover:brightness-125", pill.base, statusFilter === pill.key && pill.active)}
+              >
+                {pill.label}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          <span className="hidden font-mono text-xs font-semibold tabular-nums text-neutral-400 sm:inline">
+            {new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </span>
           {/* Hold -- lists currently-held tickets, with Resume per ticket */}
           <div className="relative" ref={holdBoxRef}>
             <button
@@ -845,6 +927,15 @@ export default function KDSPage() {
           >
             Refresh
           </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            className="flex h-8 w-8 items-center justify-center rounded bg-neutral-700 text-neutral-200 hover:bg-neutral-600"
+          >
+            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
           {role === "user" && (
             <StaffLogoutButton label="Log out" className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600" />
           )}
@@ -923,13 +1014,15 @@ export default function KDSPage() {
         </div>
       )}
 
-      {current.length + refires.length === 0 ? (
+      {visibleTickets.length + refires.length === 0 ? (
         <div className="p-10 text-center text-neutral-400">
           {needsKitchenPicker && !pickedKitchenId
             ? "Select a kitchen to see its queue."
-            : lastAnswerAt === null || isKdsStale(lastAnswerAt, now)
+            : lastAnswerAt === null || liveStale
               ? "The orders are not loaded. There may be open orders."
-              : "Queue empty — nothing to prep."}
+              : statusFilter !== "all"
+                ? `No ${statusFilter} tickets.`
+                : "Queue empty — nothing to prep."}
         </div>
       ) : (
         <div className={GRID_CLASS[layout]}>
@@ -942,7 +1035,7 @@ export default function KDSPage() {
             labelOf={ticketLabel}
             onReady={(r) => void markRefire(r, true)}
           />
-          {current.map((k) => {
+          {visibleTickets.map((k) => {
             const mode = orderModeStyle(k);
             const token = k.order_meta_json?.token_number;
             const elapsedMs = now - new Date(k.kot_date).getTime();
@@ -1041,7 +1134,7 @@ export default function KDSPage() {
                             disabled={busyItemId === item.id || k.is_held}
                             title="Click to advance to the next stage"
                             className={cx(
-                              "ml-2 shrink-0 rounded px-2 py-1 text-xs font-semibold uppercase tracking-wide disabled:opacity-50",
+                              "ml-2 min-h-[40px] shrink-0 rounded px-3 py-2 text-xs font-bold uppercase tracking-wide disabled:opacity-50",
                               item.line_status === "pending" && "bg-neutral-600 hover:bg-neutral-500",
                               item.line_status === "in_progress" && "bg-amber-600 hover:bg-amber-500",
                             )}

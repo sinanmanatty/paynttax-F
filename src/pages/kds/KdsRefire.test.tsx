@@ -59,6 +59,19 @@ describe("kitchen screen refires", () => {
     expect(screen.getByText(/Queue empty/)).toBeTruthy();
   });
 
+  it("the status buttons filter the orders, never a refire", async () => {
+    service.getKitchenQueue.mockResolvedValue(answer({ refires: [refire] }));
+    render(<KDSPage />, { wrapper: MemoryRouter });
+    await screen.findByText("KOT-0009");
+    fireEvent.click(screen.getByRole("button", { name: "Ready 0" }));
+    expect(screen.queryByText("KOT-0009")).toBeNull();
+    expect(screen.getByRole("region", { name: "Refire RF-0005" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Active 1" }));
+    expect(screen.getByText("KOT-0009")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Active 1" })); // the same button again shows all
+    expect(screen.getByText("KOT-0009")).toBeTruthy();
+  });
+
   it("rings for a new refire", async () => {
     service.getKitchenQueue.mockResolvedValueOnce(answer()).mockResolvedValue(answer({ refires: [refire] }));
     render(<KDSPage />, { wrapper: MemoryRouter });
