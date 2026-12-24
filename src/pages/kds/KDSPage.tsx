@@ -2,9 +2,9 @@
 // kitchen_staff user (users.assigned_kitchen_id). Every not-yet-completed
 // item across every open KOT whose Product was assigned to this station
 // (KOTItem.kitchen_id snapshot -- see backend
-// repository/billing/KotRepository.py::get_kitchen_queue). Auto-polled
-// every 15s (no push/WS layer exists in this codebase yet -- see project
-// memory on the Waiter/Kitchen/Billing real-time-sync gap).
+// repository/billing/KotRepository.py::get_kitchen_queue). Asks the server
+// every 2.5 s, and at once when the connection or the tab comes back
+// (utils/kdsPolling.ts).
 //
 // 2026-09-02: added live elapsed-time timers with caution/critical color
 // stages, per-item status cycling (Pending -> Cooking -> Ready), ticket
@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
 import { isOldTicket, orderModeStyle } from "../../utils/kdsTickets";
+import { isKdsStale, kdsPollDelay } from "../../utils/kdsPolling";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
@@ -189,7 +190,8 @@ export default function KDSPage() {
   const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
   const [kots, setKots] = useState<KOT[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null); // a tap that failed
+  const [loadError, setLoadError] = useState<string | null>(null); // the last question to the server that failed
   const [busyItemId, setBusyItemId] = useState<number | null>(null);
   const [busyHoldId, setBusyHoldId] = useState<number | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<number | null>(null);
@@ -239,10 +241,14 @@ export default function KDSPage() {
   const pollInFlightRef = useRef(false);
   const reloadAfterPollRef = useRef(false);
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
+  const versionRef = useRef<string | null>(null); // the server state on screen
+  const failuresRef = useRef(0); // failed questions in a row
+  const [lastAnswerAt, setLastAnswerAt] = useState<number | null>(null);
 
   useEffect(() => {
     acknowledgedIdsRef.current = new Set();
     knownCancellationIdsRef.current = null;
+    versionRef.current = null; // the alerts are rebuilt from the next full answer
     setCancellationAlerts([]);
     try {
       const stored = sessionStorage.getItem(acknowledgmentKey);
@@ -275,16 +281,20 @@ export default function KDSPage() {
     }
     if (needsKitchenPicker && !pickedKitchenId) {
       setKots([]);
-      setError(null);
+      setLoadError(null);
       setLoading(false);
       return;
     }
     pollInFlightRef.current = true;
     try {
-      const res = await getKitchenQueue(needsKitchenPicker ? pickedKitchenId : null);
+      const res = await getKitchenQueue(needsKitchenPicker ? pickedKitchenId : null, versionRef.current);
+      failuresRef.current = 0;
+      setLastAnswerAt(Date.now());
+      setLoadError(null);
+      if (res.data?.unchanged) return;
+      versionRef.current = res.data?.version ?? null;
       const data: KOT[] = res.data?.data ?? [];
       setKots(data);
-      setError(null);
 
       // Handle cancellation alerts
       const incomingCancellations: CancellationAlert[] = res.data?.cancellations ?? [];
@@ -318,7 +328,10 @@ export default function KDSPage() {
       }
       knownIdsRef.current = currentIds;
     } catch (err: any) {
-      setError(formatApiError(err, "Failed to load kitchen queue"));
+      failuresRef.current += 1;
+      setLoadError(
+        err?.response ? formatApiError(err, "Failed to load kitchen queue") : "Cannot reach the server. Trying again…",
+      );
     } finally {
       pollInFlightRef.current = false;
       setLoading(false);
@@ -349,11 +362,42 @@ export default function KDSPage() {
   }, []);
 
   useEffect(() => {
-    load();
-    loadThresholds();
-    const pollInterval = setInterval(() => load(), 15000);
-    return () => clearInterval(pollInterval);
-  }, [load, loadThresholds]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    versionRef.current = null; // another station: its state is not on screen yet
+    const ask = async () => {
+      clearTimeout(timer);
+      await load();
+      if (!stopped) {
+        clearTimeout(timer);
+        timer = setTimeout(ask, kdsPollDelay(failuresRef.current));
+      }
+    };
+    // The browser slows timers down in a hidden tab, and nothing arrives offline: ask at once on the way back.
+    const back = () => {
+      if (document.visibilityState !== "hidden") void ask();
+    };
+    void ask();
+    window.addEventListener("online", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    void loadThresholds();
+  }, [loadThresholds]);
+
+  // The queue reloads every few seconds, so a failed tap has its own message, long enough to read.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 8000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   // Live per-second tick for the elapsed-time timers / color stages.
   useEffect(() => {
@@ -765,6 +809,15 @@ export default function KDSPage() {
             </span>
           ))}
         </div>
+      )}
+      {isKdsStale(lastAnswerAt, now) ? (
+        <div className="mb-4 rounded bg-red-700 px-4 py-3 text-base font-semibold" role="alert">
+          No connection. This screen shows the orders of{" "}
+          {new Date(lastAnswerAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; newer orders and
+          cancellations are missing. Trying again…
+        </div>
+      ) : (
+        loadError && <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{loadError}</div>
       )}
       {error && (
         <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{error}</div>

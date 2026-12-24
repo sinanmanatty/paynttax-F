@@ -219,7 +219,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     fireEvent.click(refreshBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Failed to load kitchen queue/)).toBeTruthy();
+      expect(screen.getByText(/Cannot reach the server/)).toBeTruthy();
     });
 
     // The already displayed cancellation alert is STILL visible!
@@ -288,5 +288,30 @@ describe("KDSPage - Cancellation Alerts", () => {
     expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(2);
     finishPoll({ data: { data: [], cancellations: [] } });
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(2));
+  });
+
+  it("asks with the version on screen and keeps the tickets when nothing changed", async () => {
+    const ticket = {
+      id: 1, kot_no: "KOT-0001", kot_date: new Date().toISOString(), table_name: "T1", order_type_name: "Dine In",
+      items: [{ id: 1, product_name: "Dosa", qty: 1, unit: "Nos", line_status: "pending", kitchen_id: 1 }], is_held: false,
+    };
+    (kotService.getKitchenQueue as any)
+      .mockResolvedValueOnce({ data: { version: "a1", data: [ticket], cancellations: [] } })
+      .mockResolvedValue({ data: { version: "a1", unchanged: true } });
+    render(<KDSPage />, { wrapper: MemoryRouter });
+    await waitFor(() => expect(screen.getByText("KOT-0001")).toBeTruthy());
+    expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(null, null);
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(null, "a1"));
+    expect(screen.getByText("KOT-0001")).toBeTruthy();
+  });
+
+  it("asks at once when the connection comes back", async () => {
+    (kotService.getKitchenQueue as any).mockResolvedValue({ data: { version: "a1", data: [], cancellations: [] } });
+    render(<KDSPage />, { wrapper: MemoryRouter });
+    await waitFor(() => expect(screen.getByText(/Queue empty/)).toBeTruthy());
+    const before = (kotService.getKitchenQueue as any).mock.calls.length;
+    window.dispatchEvent(new Event("online"));
+    expect((kotService.getKitchenQueue as any).mock.calls.length).toBe(before + 1);
   });
 });

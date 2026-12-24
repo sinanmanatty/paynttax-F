@@ -1,3 +1,4 @@
+import { KDS_TIMEOUT_MS } from "../../utils/kdsPolling";
 import api from "../../api/api";
 
 // =====================================================================
@@ -117,8 +118,12 @@ export const updateKotItemStatus = (
 export const getKotAuditLog = (kotId: number) => api.get(`/kot/${kotId}/audit-log`);
 // Kitchen staff are bound to their assigned kitchen server-side. An admin has none, so the KDS passes the
 // kitchen it picked (the backend only honours kitchen_id when the account has no assigned kitchen).
-export const getKitchenQueue = (kitchenId?: number | null) =>
-  kitchenId ? api.get("/kot/kitchen-queue", { params: { kitchen_id: kitchenId } }) : api.get("/kot/kitchen-queue");
+// `version` is what the screen already shows: when nothing changed the server answers only { unchanged: true }.
+export const getKitchenQueue = (kitchenId?: number | null, version?: string | null) =>
+  api.get("/kot/kitchen-queue", {
+    params: { ...(kitchenId ? { kitchen_id: kitchenId } : {}), ...(version ? { version } : {}) },
+    timeout: KDS_TIMEOUT_MS,
+  });
 export const getKitchenCancellations = () => api.get("/kot/kitchen-queue/cancellations");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });
