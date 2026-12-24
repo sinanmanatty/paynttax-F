@@ -1,5 +1,6 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
 import { KITCHEN_MODES, toKitchenMode } from "../../utils/kitchenMode";
+import { KOT_DAY_STARTS, KOT_NUMBER_RESETS, KOT_YEAR_STARTS, toKotNumberReset } from "../../utils/kotNumbering";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
 import { getChequePosting, saveChequePosting, type ChequePostingModel } from "../../services/accounting/chequePostingService";
 import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
@@ -146,6 +147,24 @@ const kitchenModeAdapter: SelectAdapter = {
     return toKitchenMode(res.data?.data?.kitchen_mode ?? value);
   },
 };
+
+// GET/PUT /pos-settings (kot_number_reset, kot_day_start_hour, kot_year_start_month). PUT is administrator-only on
+// the backend. Consumer: the number a new KOT gets.
+const kotNumberResetAdapter: SelectAdapter = {
+  load: async () => toKotNumberReset((await getPosSettings()).data?.data?.kot_number_reset),
+  save: async (value) => {
+    const res = await updatePosSettings({ kot_number_reset: toKotNumberReset(value) });
+    return toKotNumberReset(res.data?.data?.kot_number_reset ?? value);
+  },
+};
+
+const kotStartAdapter = (field: "kot_day_start_hour" | "kot_year_start_month"): SelectAdapter => ({
+  load: async () => String((await getPosSettings()).data?.data?.[field] ?? 4),
+  save: async (value) => {
+    const res = await updatePosSettings({ [field]: Number(value) });
+    return String(res.data?.data?.[field] ?? value);
+  },
+});
 
 // Existing persistence: GET/PUT /pos-settings (pos_settings.packaging_fee / delivery_fee).
 // Consumers: RestaurantCafePOS (auto-adds Packaging on Takeaway/Delivery; prefills Delivery Fee).
@@ -533,6 +552,54 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     // "Kitchen screen" is a licence the super admin gives a company (KDS_SCREEN).
     optionPermissions: { screen: "KDS_SCREEN" },
     fallbackValue: "printer",
+    adminOnlyEdit: true,
+  },
+  {
+    id: "kot-number-reset",
+    kind: "select",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Start KOT numbers again",
+    description:
+      "When the KOT numbers start again at KOT-0001. Each outlet has its own numbers. With \"Never\" they go on counting.",
+    scope: "admin-policy",
+    keywords: ["kot", "number", "token", "reset", "restart", "daily", "series", "outlet", "branch"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: kotNumberResetAdapter,
+    options: KOT_NUMBER_RESETS,
+    adminOnlyEdit: true,
+  },
+  {
+    id: "kot-day-start",
+    kind: "select",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Business day starts at",
+    description:
+      "Used when KOT numbers start again every business day or year. An order after midnight, before this time, still " +
+      "belongs to the evening before.",
+    scope: "admin-policy",
+    keywords: ["kot", "number", "business", "day", "start", "midnight", "closing"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: kotStartAdapter("kot_day_start_hour"),
+    options: KOT_DAY_STARTS,
+    adminOnlyEdit: true,
+  },
+  {
+    id: "kot-year-start",
+    kind: "select",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Financial year starts in",
+    description: "Used only when KOT numbers start again every financial year.",
+    scope: "admin-policy",
+    keywords: ["kot", "number", "financial", "fiscal", "year", "april"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    adapter: kotStartAdapter("kot_year_start_month"),
+    options: KOT_YEAR_STARTS,
     adminOnlyEdit: true,
   },
   {

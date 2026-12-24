@@ -1,5 +1,6 @@
 import api from "../../api/api";
 import type { KitchenMode } from "../../utils/kitchenMode";
+import type { KotNumberReset } from "../../utils/kotNumbering";
 
 // Restaurant/Cafe POS-level charge rates (Packaging/Delivery fee) -- see
 // backend models/pos_settings_model.py. GET returns sane defaults even
@@ -14,4 +15,7 @@ export const updatePosSettings = (data: {
   charges_v2_enabled?: boolean;
   allow_negative_stock?: boolean;
   kitchen_mode?: KitchenMode;
+  kot_number_reset?: KotNumberReset;
+  kot_day_start_hour?: number;
+  kot_year_start_month?: number;
 }) => api.put("/pos-settings", data);
