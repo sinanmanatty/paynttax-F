@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { History, Loader2, Lock, Search, Store } from "lucide-react";
+import { Copy, History, Loader2, Lock, RotateCcw, Search, Store, X } from "lucide-react";
 import Layout from "../../../components/layout/Layout";
 import Breadcrumb from "../../../components/common/Breadcrumb";
 import ModuleTabs from "../../../components/common/ModuleTabs";
 import Select from "../../../components/common/Select";
 import { getProducts } from "../../../services/creations/productService";
 import { getAllBranches } from "../../../services/creations/branchService";
+import { currencySign, formatMoney } from "../../../utils/currency";
 import {
   bulkSaveBranchItems,
   copyBranchItems,
@@ -69,6 +70,8 @@ export default function BranchItemsPage() {
   const [bulkBranches, setBulkBranches] = useState<Set<number>>(new Set());
   const [copyTargets, setCopyTargets] = useState<Set<number>>(new Set());
   const [copyOverwrite, setCopyOverwrite] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [filterMode, setFilterMode] = useState<"all" | "custom" | "hidden" | "locked">("all");
   const [history, setHistory] = useState<BranchItemHistoryRow[] | null>(null);
 
   useEffect(() => {
@@ -114,10 +117,27 @@ export default function BranchItemsPage() {
   }, [loadOverrides]);
 
   const branchKitchens = kitchens;
+  const counts = useMemo(() => {
+    let custom = 0;
+    let hidden = 0;
+    let lockedCount = 0;
+    for (const p of products) {
+      if (overrides[p.id]) custom++;
+      if (overrides[p.id]?.is_available === false) hidden++;
+      if (locked.has(p.id)) lockedCount++;
+    }
+    return { all: products.length, custom, hidden, locked: lockedCount };
+  }, [products, overrides, locked]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => !q || p.name.toLowerCase().includes(q));
-  }, [products, search]);
+    return products.filter((p) => {
+      if (q && !p.name.toLowerCase().includes(q)) return false;
+      if (filterMode === "custom") return !!overrides[p.id];
+      if (filterMode === "hidden") return overrides[p.id]?.is_available === false;
+      if (filterMode === "locked") return locked.has(p.id);
+      return true;
+    });
+  }, [products, search, filterMode, overrides, locked]);
 
   const draft = (p: Product): Draft => drafts[p.id] ?? draftFor(overrides[p.id]);
   // A portion (Full / Half ...) is not sold here while its base item is hidden here.
@@ -266,12 +286,12 @@ export default function BranchItemsPage() {
                 <h1 className="text-lg font-bold text-slate-900">Branch Items</h1>
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Hide an item, set a branch price or pick a branch kitchen. Empty fields follow the shared item.
+                Customize price, kitchen, or availability for this branch. Blank fields use the default item.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {isAdmin ? (
-                <Select className="input" value={branchId ?? ""} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {isAdmin && branches.length > 1 ? (
+                <Select className="input w-44" value={branchId ?? ""} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {branchLabel(b)}
@@ -280,13 +300,47 @@ export default function BranchItemsPage() {
                 </Select>
               ) : null}
               <div className="relative">
-                <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input className="input pl-7" placeholder="Search item" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input className="input !pl-8" placeholder="Search item" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
+              {isAdmin && branches.length > 1 ? (
+                <button
+                  type="button"
+                  className={`btn-outline inline-flex items-center gap-1 ${copyOpen ? "border-[#0D47A1] bg-blue-50 text-[#0D47A1]" : ""}`}
+                  onClick={() => setCopyOpen((v) => !v)}
+                >
+                  <Copy size={14} /> Copy to branches
+                </button>
+              ) : null}
               <button className="btn-outline inline-flex items-center gap-1" onClick={loadHistory}>
                 <History size={14} /> History
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {([
+              { key: "all", label: "All", count: counts.all },
+              { key: "custom", label: "Custom", count: counts.custom },
+              { key: "hidden", label: "Hidden", count: counts.hidden },
+              { key: "locked", label: "Price locked", count: counts.locked },
+            ] as const).map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setFilterMode(chip.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  filterMode === chip.key
+                    ? "border-[#0D47A1] bg-[#0D47A1] text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${filterMode === chip.key ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
+                  {chip.count}
+                </span>
+              </button>
+            ))}
           </div>
 
           {selected.size > 0 ? (
@@ -332,20 +386,25 @@ export default function BranchItemsPage() {
             </div>
           ) : null}
 
-          {isAdmin ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-              <span className="font-semibold text-slate-700">Copy this branch's setup to:</span>
-              {branches.filter((b) => b.id !== branchId).map((b) => (
-                <label key={b.id} className="inline-flex items-center gap-1">
-                  <input type="checkbox" checked={copyTargets.has(b.id)} onChange={() => setCopyTargets(toggle(copyTargets, b.id))} />
-                  {branchLabel(b)}
+          {isAdmin && branches.length > 1 && copyOpen ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-semibold text-slate-700">Copy this branch's setup to:</span>
+                {branches.filter((b) => b.id !== branchId).map((b) => (
+                  <label key={b.id} className="inline-flex items-center gap-1">
+                    <input type="checkbox" checked={copyTargets.has(b.id)} onChange={() => setCopyTargets(toggle(copyTargets, b.id))} />
+                    {branchLabel(b)}
+                  </label>
+                ))}
+                <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                  <input type="checkbox" checked={copyOverwrite} onChange={(e) => setCopyOverwrite(e.target.checked)} /> Overwrite existing
                 </label>
-              ))}
-              <label className="inline-flex items-center gap-1">
-                <input type="checkbox" checked={copyOverwrite} onChange={(e) => setCopyOverwrite(e.target.checked)} /> Overwrite existing
-              </label>
-              <button className="btn-outline" disabled={busyId !== null} onClick={copyToBranches}>
-                Copy {selected.size ? "selected items" : "all customised items"}
+                <button className="btn-blue" disabled={busyId !== null} onClick={copyToBranches}>
+                  Copy {selected.size ? "selected items" : "all custom items"}
+                </button>
+              </div>
+              <button type="button" onClick={() => setCopyOpen(false)} aria-label="Close copy panel" className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700">
+                <X size={16} />
               </button>
             </div>
           ) : null}
@@ -364,11 +423,11 @@ export default function BranchItemsPage() {
                         onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((p) => p.id)) : new Set())} />
                     </th>
                     <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2">Shared price (incl. tax)</th>
-                    <th className="px-3 py-2">Branch price (incl. tax)</th>
+                    <th className="px-3 py-2">Default price</th>
+                    <th className="px-3 py-2">This branch price</th>
                     <th className="px-3 py-2">Kitchen</th>
-                    <th className="px-3 py-2">Sold here</th>
-                    {isAdmin ? <th className="px-3 py-2">Price locked</th> : null}
+                    <th className="px-3 py-2">Available</th>
+                    {isAdmin ? <th className="px-3 py-2" title="Prevent branch managers from changing this item's price">Lock price</th> : null}
                     <th className="px-3 py-2" />
                   </tr>
                 </thead>
@@ -385,39 +444,69 @@ export default function BranchItemsPage() {
                           <input type="checkbox" checked={selected.has(p.id)} onChange={() => setSelected(toggle(selected, p.id))} />
                         </td>
                         <td className="px-3 py-2 font-medium text-slate-800">
-                          {p.name}
-                          {has ? <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700">custom</span> : null}
+                          <div className="flex items-center gap-1.5">
+                            <span>{p.name}</span>
+                            {has ? <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">Custom</span> : null}
+                            {drafts[p.id] ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Unsaved</span> : null}
+                          </div>
                         </td>
-                        <td className="px-3 py-2 text-slate-500">{p.selling_price_inc_tax ?? "-"}</td>
+                        <td className="px-3 py-2 tabular-nums text-slate-600">
+                          {p.selling_price_inc_tax != null ? `${currencySign()}${formatMoney(Number(p.selling_price_inc_tax))}` : "-"}
+                        </td>
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
-                            <input className="input w-28" inputMode="decimal" placeholder="Same" value={d.price} disabled={priceBlocked}
+                            <input className="input w-32" inputMode="decimal" placeholder="Same as default" value={d.price} disabled={priceBlocked}
                               title={!canPrice ? PRICE_LOCKED_TITLE : priceBlocked ? "Price is set centrally" : undefined} onChange={(e) => change(p, { price: e.target.value })} />
                             {priceBlocked ? <Lock size={14} className="text-slate-400" /> : null}
                           </div>
                         </td>
                         <td className="px-3 py-2">
                           <Select className="input" value={d.kitchen} onChange={(e) => change(p, { kitchen: e.target.value })}>
-                            <option value="">Same as shared</option>
+                            <option value="">Same as default</option>
                             {branchKitchens.map((k) => (
                               <option key={k.id} value={k.id}>{k.name}</option>
                             ))}
                           </Select>
                         </td>
                         <td className="px-3 py-2">
-                          <input type="checkbox" checked={d.available} onChange={(e) => change(p, { available: e.target.checked })} />
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={d.available}
+                            aria-label={`Available: ${p.name}`}
+                            onClick={() => change(p, { available: !d.available })}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${d.available ? "bg-emerald-500" : "bg-slate-300"}`}
+                          >
+                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${d.available ? "translate-x-6" : "translate-x-1"}`} />
+                          </button>
                           {hiddenWithBase(p) ? (
                             <div className="mt-1 text-[11px] text-amber-700">Hidden with {hiddenWithBase(p)!.name}</div>
                           ) : null}
                         </td>
                         {isAdmin ? (
                           <td className="px-3 py-2">
-                            <input type="checkbox" checked={isLocked} onChange={() => toggleLock(p)} />
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isLocked}
+                              aria-label={`Lock price: ${p.name}`}
+                              onClick={() => toggleLock(p)}
+                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${isLocked ? "bg-amber-500" : "bg-slate-200"}`}
+                            >
+                              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${isLocked ? "translate-x-6" : "translate-x-1"}`} />
+                            </button>
                           </td>
                         ) : null}
                         <td className="whitespace-nowrap px-3 py-2 text-right">
-                          <button className="btn-blue mr-2" disabled={busy || !drafts[p.id]} onClick={() => save(p)}>Save</button>
-                          <button className="btn-outline" disabled={busy || !has || (priceBlocked && overrides[p.id]?.selling_price_inc_tax != null)} onClick={() => reset(p)}>Reset</button>
+                          <button className="btn-blue mr-1.5 disabled:opacity-40" disabled={busy || !drafts[p.id]} onClick={() => save(p)}>Save</button>
+                          <button
+                            className="btn-outline inline-flex items-center gap-1 disabled:opacity-40"
+                            title="Revert to default item settings"
+                            disabled={busy || !has || (priceBlocked && overrides[p.id]?.selling_price_inc_tax != null)}
+                            onClick={() => reset(p)}
+                          >
+                            <RotateCcw size={12} /> Reset
+                          </button>
                         </td>
                       </tr>
                     );

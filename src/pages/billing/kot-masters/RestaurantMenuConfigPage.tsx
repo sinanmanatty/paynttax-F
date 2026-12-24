@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -62,6 +62,7 @@ type ProductItem = {
   item_type?: string;
   sale_tax_percent?: number;
   default_sales_tax_id?: number | null;
+  kitchen_id?: number | null;
 };
 
 type CategoryItem = {
@@ -104,6 +105,7 @@ export default function RestaurantMenuConfigPage() {
   const [loadingItems, setLoadingItems] = useState(false);
 
   // Search in right pane
+  const addonsPanelRef = useRef<HTMLDivElement>(null);
   const [itemSearch, setItemSearch] = useState("");
   const [allProductsCatFilter, setAllProductsCatFilter] = useState<number | "all">("all");
 
@@ -159,6 +161,7 @@ export default function RestaurantMenuConfigPage() {
           item_type: p.item_type,
           sale_tax_percent: Number(p.sale_tax_percent ?? 0),
           default_sales_tax_id: p.default_sales_tax_id ?? null,
+          kitchen_id: p.kitchen_id ?? null,
         }));
       setProducts(prodRows);
 
@@ -674,7 +677,7 @@ export default function RestaurantMenuConfigPage() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Organize built-in quick access categories and custom menu sections for Restaurant POS.
+              Organize POS tabs, add-ons, and combos. Curation OFF = all items show on POS · ON = only ticked items show.
             </p>
           </div>
 
@@ -726,8 +729,8 @@ export default function RestaurantMenuConfigPage() {
 
         {/* Two-Pane Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* LEFT PANE — BUILT-IN & CUSTOM SECTIONS (4 cols on desktop) */}
-          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col lg:min-h-[600px] overflow-hidden">
+          {/* LEFT PANE — BUILT-IN & CUSTOM SECTIONS (3 cols on desktop) */}
+          <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col lg:min-h-[540px] overflow-hidden">
             <div className="p-3 border-b border-slate-100">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                 Built-In Sections
@@ -831,7 +834,10 @@ export default function RestaurantMenuConfigPage() {
               {/* Add-ons (paid extras offered with a dish) */}
               <button
                 type="button"
-                onClick={() => setSelectedSectionKey("builtin-addons")}
+                onClick={() => {
+                  setSelectedSectionKey("builtin-addons");
+                  setTimeout(() => addonsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+                }}
                 className={`w-full flex items-center justify-between p-2.5 rounded-lg text-left transition ${
                   selectedSectionKey === "builtin-addons"
                     ? "bg-blue-50/80 border border-[#0D47A1] text-[#0D47A1] font-bold shadow-xs"
@@ -970,8 +976,8 @@ export default function RestaurantMenuConfigPage() {
             </div>
           </div>
 
-          {/* RIGHT PANE — SECTION CONTENT (8 cols on desktop) */}
-          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col min-h-[600px] overflow-hidden">
+          {/* RIGHT PANE — SECTION CONTENT (9 cols on desktop) */}
+          <div className="lg:col-span-9 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col min-h-[540px] overflow-hidden">
             {/* 1. All Items View */}
             {selectedSectionKey === "builtin-all" && (
               <div className="flex flex-col h-full">
@@ -1308,7 +1314,16 @@ export default function RestaurantMenuConfigPage() {
             )}
 
             {/* Add-ons View */}
-            {selectedSectionKey === "builtin-addons" && <ItemAddonsPanel products={products} />}
+            {selectedSectionKey === "builtin-addons" && (
+              <div ref={addonsPanelRef}>
+                <ItemAddonsPanel
+                  products={products}
+                  onProductCreated={(created) =>
+                    setProducts((prev) => (prev.some((p) => p.id === created.id) ? prev : [...prev, created]))
+                  }
+                />
+              </div>
+            )}
 
             {/* 4. Combos View */}
             {selectedSectionKey === "builtin-combos" && (
