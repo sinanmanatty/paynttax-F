@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 
 import {
   addPosCharge,
+  createPosChargeType,
   getPosOrder,
   listPosChargeTypes,
   updatePosCharge,
@@ -98,6 +99,7 @@ export default function AdditionalCharges({
   const [chargeName, setChargeName] = useState("");
   const [amount, setAmount] = useState("");
   const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null);
+  const [saveAsReusable, setSaveAsReusable] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -214,6 +216,7 @@ export default function AdditionalCharges({
     setChargeName("");
     setAmount("");
     setSelectedTypeId(null);
+    setSaveAsReusable(false);
     if (!legacyMode) {
       const first =
         configuredTypes.find((t) => t.kind === "other") ?? configuredTypes[0];
@@ -236,6 +239,33 @@ export default function AdditionalCharges({
     setChargeName("");
     setAmount("");
     setSelectedTypeId(null);
+  };
+
+  // Two steps on purpose: once the type is saved it stays picked, so a second try after a failed charge adds only the
+  // charge and not a second type.
+  const saveChargeType = async (name: string, like: PosChargeType): Promise<PosChargeType | null> => {
+    setBusy(true);
+    try {
+      const created = await createPosChargeType({
+        name,
+        kind: "other",
+        default_amount: amount.trim(),
+        tax_id: like.tax_exempt ? null : like.tax_id,
+        tax_exempt: like.tax_exempt,
+        revenue_ledger_id: like.revenue_ledger_id,
+        is_active: true,
+      });
+      setTypes((prev) => (prev.some((t) => t.id === created.id) ? prev : [...prev, created]));
+      setSelectedTypeId(created.id);
+      setSaveAsReusable(false);
+      toast.success(`Saved "${name}" for future orders`);
+      return created;
+    } catch (err: unknown) {
+      toast.error(errorText(err, "Could not save new charge type"));
+      return null;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -282,13 +312,21 @@ export default function AdditionalCharges({
         return;
       }
 
-      runV2(
-        (o) => addPosCharge(o.id, selectedType.id, o.version, amount.trim(), trimmedName),
-        () => {
-          setModalOpen(false);
-          setIsExpanded(true);
-        },
-      );
+      const addCharge = (typeId: number) =>
+        runV2(
+          (o) => addPosCharge(o.id, typeId, o.version, amount.trim(), trimmedName),
+          () => {
+            setModalOpen(false);
+            setIsExpanded(true);
+          },
+        );
+
+      if (saveAsReusable && trimmedName.toLowerCase() !== selectedType.name.toLowerCase()) {
+        void saveChargeType(trimmedName, selectedType).then((created) => created && addCharge(created.id));
+        return;
+      }
+
+      void addCharge(selectedType.id);
     }
   };
 
@@ -505,9 +543,25 @@ export default function AdditionalCharges({
                   />
                 </label>
 
-                {!legacyMode && (editTarget ? undefined : selectedType) && (
-                  <div className="rounded bg-slate-50 p-2 text-xs text-slate-500">
-                    Tax: <span className="font-medium text-slate-700">{taxText(selectedType)}</span>
+                {!legacyMode && !editTarget && selectedType && (
+                  <div className="space-y-2 rounded bg-slate-50 p-2.5 text-xs text-slate-600">
+                    <div>
+                      Tax: <span className="font-medium text-slate-800">{taxText(selectedType)}</span>
+                    </div>
+                    {chargeName.trim() && chargeName.trim().toLowerCase() !== selectedType.name.toLowerCase() && (
+                      <label className="flex items-start gap-2 pt-0.5 text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={saveAsReusable}
+                          onChange={(e) => setSaveAsReusable(e.target.checked)}
+                          disabled={busy}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          Save <strong>&ldquo;{chargeName.trim()}&rdquo;</strong> for future orders (uses {selectedType.name}&rsquo;s tax &amp; income ledger)
+                        </span>
+                      </label>
+                    )}
                   </div>
                 )}
               </div>

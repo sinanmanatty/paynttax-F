@@ -5,12 +5,14 @@ import AdditionalCharges from "./AdditionalCharges";
 
 const svc = vi.hoisted(() => ({
   addPosCharge: vi.fn(),
+  createPosChargeType: vi.fn(),
   listPosChargeTypes: vi.fn(),
   updatePosCharge: vi.fn(),
 }));
 vi.mock("../../../services/billing/posOrderService", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   addPosCharge: svc.addPosCharge,
+  createPosChargeType: svc.createPosChargeType,
   listPosChargeTypes: svc.listPosChargeTypes,
   updatePosCharge: svc.updatePosCharge,
 }));
@@ -22,6 +24,31 @@ const ct = (o: Record<string, unknown>) => ({
 });
 
 afterEach(cleanup);
+
+describe("AdditionalCharges: save a new charge for later orders", () => {
+  it("a charge that fails after its type was saved is tried again without a second type", async () => {
+    const other = ct({ id: 5, name: "Other" });
+    svc.listPosChargeTypes.mockResolvedValue([other]);
+    svc.createPosChargeType.mockResolvedValue(ct({ id: 9, name: "Candle" }));
+    const order = { id: 3, version: 7, status: "open", charges: [] };
+    svc.addPosCharge.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ...order, version: 8 });
+    render(<AdditionalCharges order={order as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect(svc.listPosChargeTypes).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    fireEvent.change(await screen.findByPlaceholderText(/Service Charge/i), { target: { value: "Candle" } });
+    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "20" } });
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Add Charge" }));
+    await waitFor(() => expect(svc.addPosCharge).toHaveBeenCalledTimes(1));
+    expect(svc.createPosChargeType.mock.calls[0][0]).toMatchObject({ name: "Candle", tax_id: 14, revenue_ledger_id: 175 });
+
+    await waitFor(() => expect((screen.getByRole("button", { name: "Add Charge" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Add Charge" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(svc.createPosChargeType).toHaveBeenCalledTimes(1);
+    expect(svc.addPosCharge).toHaveBeenLastCalledWith(3, 9, 7, "20", "Candle");
+  });
+});
 
 describe("AdditionalCharges Popup UX", () => {
   it("renders compact single row with '+ Add' and ₹0.00 without inline inputs or redundant rows", () => {
