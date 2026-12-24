@@ -10,12 +10,14 @@ type CreateItemDrawerProps = {
   open: boolean;
   onClose: () => void;
   onCreated?: () => void;
+  defaultItemType?: "service";
 };
 
 export default function CreateItemDrawer({
   open,
   onClose,
   onCreated,
+  defaultItemType,
 }: CreateItemDrawerProps) {
   const [formData, setFormData] = useState<ProductFormPayload | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,6 +62,7 @@ export default function CreateItemDrawer({
         mode="create"
         initialData={null}
         setFormData={setFormData}
+        defaultItemType={defaultItemType}
       />
     </RightDrawer>
   );

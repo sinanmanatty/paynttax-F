@@ -609,6 +609,7 @@ export default function ServiceInvoicePage() {
         <CreateItemDrawer
           open={itemDrawerOpen}
           onClose={() => setItemDrawerOpen(false)}
+          defaultItemType="service"
         />
       </div>
       {unsavedNavigationWarning}

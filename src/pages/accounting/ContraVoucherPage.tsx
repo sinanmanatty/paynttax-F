@@ -44,6 +44,7 @@ export default function ContraVoucherPage() {
             ledger_code: l.ledger_code || l.ledger_name,
             account_group: l.kind === "bank" ? "BANK ACCOUNTS" : "CASH-IN-HAND",
             status: l.status === "Inactive" ? "Suspended" : "Active",
+            current_ledger_balance: l.current_ledger_balance,
           })),
         },
       };

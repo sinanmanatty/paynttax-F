@@ -53,7 +53,7 @@ import { isUnmappedTaxLine } from "../../utils/purchaseOrderTaxMapping";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { useAuthStore } from "../../store/authStore";
 import { canWrite } from "../../utils/permissionAliases";
-import { offerPreviewKey } from "../../services/billing/promotionSelection";
+import { enteredRate, offerPreviewKey } from "../../services/billing/promotionSelection";
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
 import { BillingRewardRow, type RewardPreviewDisplay } from "./PromotionRewardPreview";
 import ProductOfferIndicator from "./ProductOfferIndicator";
@@ -604,6 +604,9 @@ interface Props {
     normal_rate?: number;
     offer_rate?: number | null;
     offer_percent?: number | null;
+    segments?: { qty: number; rate: number; discount_pct: number; is_free: boolean; offer_priced?: boolean }[];
+    removed_combo_rate?: number | null;
+    price_fixed?: boolean;
   }>;
   /** Cart-preview catalogue, used only for Sales Invoice row indicators. */
   cartPromotionPreviews?: CartPromotionPreview[];
@@ -1530,10 +1533,13 @@ export default function ProductTable({
       const offerPercent = Number(preview?.offer_percent) || 0;
       const offerRate = normalRate * (1 - offerPercent / 100);
       if (!preview?.applies || eligibleQty <= 0 || qty <= 0 || normalRate <= 0) {
-        if (!row.offer_discount || row.offer_reward || row.bundle_id) return row;
+        // The combo of this row was removed: its price goes back to the normal price, a typed price stays.
+        const rate = enteredRate(Number(row.rate) || 0, preview);
+        const entered = rate === (Number(row.rate) || 0) ? row : calcRowWithComponents({ ...row, rate }, taxMode);
+        if (!row.offer_discount || row.offer_reward) return entered;
         // The loaded discount came from an offer. Until the server answers it is sent as an offer discount, so
         // that saving cannot turn it into a manual one. Once the server says no offer applies, it is removed.
-        return preview ? calcRowWithComponents({ ...row, dis_pct: 0, server_offer_preview: true }, taxMode)
+        return preview ? calcRowWithComponents({ ...entered, dis_pct: 0 }, taxMode)
           : { ...row, server_offer_preview: true };
       }
       const discountAmount = (normalRate - offerRate) * eligibleQty;
@@ -1546,6 +1552,7 @@ export default function ProductTable({
         rate: normalRate,
         dis_pct: effectivePercent,
         server_offer_preview: true,
+        offer_segments: preview.segments ?? [],
       }, taxMode);
     })),
     // calcRowWithComponents reads tax/component state listed here.
@@ -1702,6 +1709,8 @@ export default function ProductTable({
           rate: Number(r.rate),
           discount_pct: Number(r.dis_pct),
           server_offer_preview: Boolean(r.server_offer_preview),
+          ...(r.offer_reward ? { offer_reward: true } : {}),
+          ...(r.server_offer_preview && r.offer_segments ? { offer_segments: r.offer_segments } : {}),
           tax_id: Number(r.tax_id) || null,
           tax_pct: Number(r.tax_pct),
           scope: String(r.scope || ""),
@@ -2777,6 +2786,9 @@ export default function ProductTable({
                         </span>
                       </td>;
                     }
+                    // While an offer prices the line, a typed price or discount would be replaced by the offer's.
+                    const offerLocked = type === "billing" && Boolean(row.server_offer_preview)
+                      && (col.key === "rate" || col.key === "dis_pct");
                     return (
                       <td
                         key={col.key}
@@ -2785,6 +2797,8 @@ export default function ProductTable({
                         <input
                           type={col.inputType === "number" ? "number" : "text"}
                           value={val as string | number}
+                          disabled={offerLocked}
+                          title={offerLocked ? "From the offer. Remove the offer to change it." : undefined}
                           onChange={(e) =>
                             updateRow(
                               rowIdx,
@@ -2795,6 +2809,7 @@ export default function ProductTable({
                             )
                           }
                           className={`w-full border-0 bg-transparent px-2 py-1 text-xs focus:outline-none
+                            disabled:cursor-not-allowed disabled:text-gray-500
                             placeholder:text-gray-300 ${col.inputType === "number" ? "text-right" : ""}`}
                         />
                         {col.key === "rate" && row.sales_rate_source === "price_list" &&

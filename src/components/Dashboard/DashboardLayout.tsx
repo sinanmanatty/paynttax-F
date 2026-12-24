@@ -108,7 +108,7 @@ function money(value: number | undefined) {
 function compactMoney(value: number | undefined) {
   const amount = value ?? 0;
   if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)}M`;
-  if (amount >= 1000) return `${(amount / 1000).toFixed(0)}K`;
+  if (amount >= 1000) return `${Number((amount / 1000).toFixed(1))}K`;
   return String(amount);
 }
 

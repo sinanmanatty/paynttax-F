@@ -10,6 +10,7 @@ import {
 import { getQuotationsByCustomer } from "../../services/billing/quotationService";
 import { getProformasByCustomer } from "../../services/billing/proformaInvoiceService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatDisplayDate } from "../../utils/localDate";
 import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -354,7 +355,7 @@ export default function CreateInvoiceFromModal({
                           <p>
                             {sourceLabel} No : {d.doc_no}
                           </p>
-                          <p>Date : {d.date}</p>
+                          <p>Date : {formatDisplayDate(d.date) || "—"}</p>
                           <p>Amount : {formatMoney(d.amount)}</p>
                         </div>
                       </label>

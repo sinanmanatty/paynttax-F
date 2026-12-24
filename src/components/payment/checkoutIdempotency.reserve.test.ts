@@ -37,6 +37,15 @@ describe("reserved checkout key", () => {
     expect(store.start(content(2), {}).key).not.toBe(reserved);   // never reuse a key that may be saved
   });
 
+  it("is taken back by a held sale, and not passed on by one that left the screen", () => {
+    const store = createCheckoutStore(counter());
+    const held = store.reserveKey();
+    store.releaseKey();
+    expect(store.reserveKey()).not.toBe(held);
+    store.adoptKey(held);
+    expect(store.start(content(1), {}).key).toBe(held);
+  });
+
   it("changes nothing when no key is reserved", () => {
     const store = createCheckoutStore(counter());
     expect(store.start(content(1), {}).key).toBe("key-1");

@@ -193,6 +193,38 @@ describe("approval states from the server", () => {
   });
 });
 
+describe("a held POS sale", () => {
+  const props = { getItems: () => items, getDocumentKey: () => "held-key", openSignal: 0 };
+  const answer = (approvals) => ({ data: { data: { enabled: true, lines: [line(approvals)] } } });
+
+  it("opens by itself when it has a request, and a rejected one can be cancelled", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(on);
+    mocks.checkMinimumPrices.mockResolvedValue(answer([{ id: 9, status: "REJECTED", matches_price: true }]));
+    const onCancelBill = vi.fn();
+    render(<PriceApprovalPanel {...props} held onCancelBill={onCancelBill} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel bill" }, { timeout: 2000 }));
+    expect(onCancelBill).toHaveBeenCalled();
+    expect(mocks.checkMinimumPrices).toHaveBeenCalledWith({ lines: checkLines(items), customer_id: null,
+      document_key: "held-key" });
+  });
+
+  it("stays hidden until a save is refused, then reports how many lines are still to be asked", async () => {
+    mocks.getInventoryFeatures.mockResolvedValue(on);
+    mocks.checkMinimumPrices.mockResolvedValueOnce(answer([]))
+      .mockResolvedValueOnce(answer([{ id: 9, status: "PENDING", matches_price: true }]));
+    mocks.requestPriceApproval.mockResolvedValue({ data: { data: { id: 9 } } });
+    const onRequested = vi.fn();
+    const view = render(<PriceApprovalPanel {...props} onRequested={onRequested} />);
+    await waitFor(() => expect(mocks.getInventoryFeatures).toHaveBeenCalled());
+    expect(view.container.textContent).toBe("");
+    expect(mocks.checkMinimumPrices).not.toHaveBeenCalled();
+    view.rerender(<PriceApprovalPanel {...props} openSignal={1} onRequested={onRequested} />);
+    fireEvent.change(await screen.findByPlaceholderText("Reason for the lower price"), { target: { value: "damaged" } });
+    fireEvent.click(screen.getByRole("button", { name: "Request approval" }));
+    await waitFor(() => expect(onRequested).toHaveBeenCalledWith(0));
+  });
+});
+
 describe("a new bill starts clean", () => {
   it("drops the previous result when the billing document changes", async () => {
     mocks.getInventoryFeatures.mockResolvedValue(on);

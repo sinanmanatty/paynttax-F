@@ -7,6 +7,11 @@ export interface PriceApprovalPanelProps {
   getHeaderDiscount?: () => unknown;
   customerId?: number | null;
   documentKey?: string | null;
+  openSignal?: number;
+  loadedItems?: unknown;
+  held?: boolean;
+  onRequested?: (linesLeft: number) => void;
+  onCancelBill?: () => void;
   getDocumentKey?: () => string | null | undefined;
   invoiceId?: number | null;
   taxMode?: "exclusive" | "inclusive";

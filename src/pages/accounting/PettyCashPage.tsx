@@ -1,4 +1,5 @@
 import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
+import { formatDisplayDate } from "../../utils/localDate";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRightLeft, Plus } from "lucide-react";
@@ -35,6 +36,12 @@ type ExpenseLedgerOption = { id: number; name: string };
 // accounting entries, stock/COGS, tax, rounding). Backend still only requires
 // EXPENSE type; this just keeps routine petty cash pickers short.
 const NON_CASH_EXPENSE = /depreciation|amortiz|amortis|bad debt|provision|write.?off|cost of goods|cogs|purchase|round.?off|discount|tax|gst|tds|stock|inventory|opening|closing|exchange (gain|loss)|forex/i;
+
+// A back-office expense carries its business date (midnight); a POS drawer payout the moment it was paid.
+const expenseWhen = (value: string) =>
+  /T00:00(:00(\.0+)?)?(Z|\+00:?00)?$/.test(String(value))
+    ? formatDisplayDate(value)
+    : formatDateTimeInTenantTz(value);
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -375,7 +382,7 @@ export default function PettyCashPage() {
                         key={e.id}
                         className={`border-b border-gray-300 hover:bg-gray-50 ${e.status === "cancelled" ? "text-slate-400 line-through" : ""}`}
                       >
-                        <td className={tdClass}>{formatDateTimeInTenantTz(e.created_at)}</td>
+                        <td className={tdClass}>{expenseWhen(e.created_at)}</td>
                         <td className={tdClass}>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${

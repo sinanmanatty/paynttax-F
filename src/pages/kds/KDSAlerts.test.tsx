@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import KDSPage from "./KDSPage";
 import * as kotService from "../../services/creations/kotMasterService";
 import { useAuthStore } from "../../store/authStore";
@@ -101,7 +102,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       },
     });
 
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
 
     // Active queue renders normally
     await waitFor(() => {
@@ -150,7 +151,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       },
     });
 
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
 
     await waitFor(() => {
       expect(screen.getByText("KOT-105")).toBeTruthy();
@@ -208,7 +209,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       })
       .mockRejectedValueOnce(new Error("Network timeout"));
 
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
 
     await waitFor(() => {
       expect(screen.getByText("KOT-109")).toBeTruthy();
@@ -238,7 +239,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       .mockResolvedValueOnce({ data: { data: [], cancellations: [alert] } })
       .mockResolvedValueOnce({ data: { data: [], cancellations: [] } })
       .mockResolvedValueOnce({ data: { data: [], cancellations: [alert] } });
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(1));
     const refresh = screen.getByRole("button", { name: /refresh/i });
     fireEvent.click(refresh);
@@ -261,13 +262,13 @@ describe("KDSPage - Cancellation Alerts", () => {
       reason: "Guest left", actor_id: 9, actor_name: "Manager", created_at: null,
     };
     (kotService.getKitchenQueue as any).mockResolvedValue({ data: { data: [], cancellations: [alert] } });
-    const view = render(<KDSPage />);
+    const view = render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText("KOT-901")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /acknowledge/i }));
     expect(sessionStorage.getItem("kds:acknowledged_cancellations:910:7:user:77:10")).toContain("901");
     view.unmount();
     useAuthStore.setState({ role: "user", userId: 78, assignedKitchenId: 10 });
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText("KOT-901")).toBeTruthy());
     useAuthStore.setState({ role: null, userId: null, assignedKitchenId: null });
   });
@@ -279,7 +280,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       .mockImplementation(() => new Promise((resolve) => {
         finishPoll = resolve;
       }));
-    render(<KDSPage />);
+    render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText(/Queue empty/)).toBeTruthy());
     const refresh = screen.getByRole("button", { name: /refresh/i });
     fireEvent.click(refresh);

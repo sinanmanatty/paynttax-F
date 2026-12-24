@@ -9,6 +9,8 @@ import { useUIStore } from "../../store/uiStore";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { getAllAdmins } from "../../services/adminService";
+import CountBadge from "../common/CountBadge";
+import { usePriceApprovalStore } from "../../store/priceApprovalStore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type MenuChild = {
@@ -80,12 +82,13 @@ function getSmartHorizontal(
 // page itself uses (getAllAdmins, filtered to status === "Requested") —
 // no separate/fake count, no backend change.
 function RequestBadge({ count }: { count: number }) {
-  if (count <= 0) return null;
-  return (
-    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white">
-      {count > 99 ? "99+" : count}
-    </span>
-  );
+  return <CountBadge count={count} className="absolute -top-1 -right-1" />;
+}
+
+// Pending below-minimum price requests, on the Purchase module (its Units, Pricing & Returns page decides them).
+function PurchaseBadge() {
+  const pending = usePriceApprovalStore((state) => state.pending);
+  return <CountBadge count={pending} className="absolute -top-1 -right-1" />;
 }
 
 const L2_W = 224;
@@ -345,6 +348,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                       {item.name === "Requests" && (
                         <RequestBadge count={pendingRequestCount} />
                       )}
+                      {item.name === "Purchase" && <PurchaseBadge />}
                     </div>
                     <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
                       {t(item.name)}
@@ -363,6 +367,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                       {item.name === "Requests" && (
                         <RequestBadge count={pendingRequestCount} />
                       )}
+                      {item.name === "Purchase" && <PurchaseBadge />}
                     </div>
                     <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
                       {t(item.name)}
@@ -396,6 +401,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                   {item.name === "Requests" && (
                     <RequestBadge count={pendingRequestCount} />
                   )}
+                  {item.name === "Purchase" && <PurchaseBadge />}
                 </div>
                 <span
                   className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}
@@ -480,6 +486,17 @@ const Sidebar = () => {
   // AdminRequestsPage; refetches on navigation so it stays in step with
   // accept/reject/suspend actions taken there.
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  // Price requests, for approvers only (the server refuses the list to anyone else). Re-read on navigation and
+  // every 30 seconds, so a cashier's request shows up without reloading.
+  const mayApprovePrices = role === "admin" || !!permissions?.includes("ALL")
+    || hasPermission(permissions || [], "PRICE_OVERRIDE_APPROVE");
+  useEffect(() => {
+    const { refresh, clear } = usePriceApprovalStore.getState();
+    if (!mayApprovePrices || role === "administrator") { clear(); return; }
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30000);
+    return () => clearInterval(timer);
+  }, [mayApprovePrices, role, location.pathname]);
   const [isTablet, setIsTablet] = useState(() =>
     window.matchMedia("(min-width: 768px) and (max-width: 1279px)").matches,
   );
@@ -675,6 +692,7 @@ const Sidebar = () => {
                       {item.name === "Requests" && (
                         <RequestBadge count={pendingRequestCount} />
                       )}
+                      {item.name === "Purchase" && <PurchaseBadge />}
                     </div>
                     <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
                       {t(item.name)}
@@ -689,6 +707,7 @@ const Sidebar = () => {
                       {item.name === "Requests" && (
                         <RequestBadge count={pendingRequestCount} />
                       )}
+                      {item.name === "Purchase" && <PurchaseBadge />}
                     </div>
                     <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
                       {t(item.name)}

@@ -6,7 +6,7 @@
 // Audit F2: the minimum applies to the NET unit price (after line discount and header-discount share). Each
 // line is sent with qty, discount_pct and its header_discount_amt (minimumPriceLines.js), the server answers
 // with net_rate, and the approval is requested for exactly that net price (the price posting will compare).
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { checkMinimumPrices, getInventoryFeatures, requestPriceApproval } from "../../services/inventory/uomV3Service";
 import { buildMinimumCheckLines } from "./minimumPriceLines";
 
@@ -21,6 +21,9 @@ export function approvalPrice(line) {
 }
 
 const money = (value) => (value == null || value === "" ? "—" : Number(value).toFixed(2));
+
+// Line states in which the cashier can still ask for an approval.
+const NEEDS_REQUEST = ["none", "stale", "rejected", "expired", "qty_changed"];
 
 // The approval that posting would use for this line, or the reason none applies.
 export function lineState(line) {
@@ -51,7 +54,13 @@ export function lineState(line) {
 // checkout key lazily, so nothing changes in POS while enforcement is off). getHeaderDiscount: the document's
 // invoice-level discount (spread over the lines exactly as posting does); omitted = no header discount.
 export default function PriceApprovalPanel({ getItems, getHeaderDiscount, customerId, documentKey, getDocumentKey,
-                                             invoiceId, taxMode = "exclusive" }) {
+                                             invoiceId, taxMode = "exclusive", openSignal, loadedItems, held, onRequested,
+                                             onCancelBill }) {
+  // With openSignal the panel stays hidden until a save is refused for a below-minimum price (each refusal
+  // raises the number). Without it the panel is always shown. held: a POS sale kept in the Hold list with a
+  // request (the POS counterpart of a saved draft, known by its checkout key).
+  const [open, setOpen] = useState(false);
+  const checkRef = useRef(null);
   const [enabled, setEnabled] = useState(false);
   const [lines, setLines] = useState(null);
   const [sources, setSources] = useState([]);
@@ -77,11 +86,41 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
     setSources([]);
     setReasons({});
     setError("");
+    setOpen(false);
   }, [documentKey, invoiceId, customerId, taxMode]);
 
-  if (!enabled) return null;
+  useEffect(() => {
+    if (!enabled || !openSignal) return;
+    setOpen(true);
+    checkRef.current?.();
+  }, [openSignal, enabled]);
 
-  const docRef = invoiceId ? { invoice_id: Number(invoiceId) }
+  // A reopened draft or a recalled POS sale: show the panel only if an approval was already asked for one of its
+  // lines.
+  useEffect(() => {
+    if (!enabled || openSignal === undefined || !(invoiceId || held)) return undefined;
+    let alive = true;
+    let timer;
+    const probe = async (tries) => {
+      const built = buildMinimumCheckLines(getItems ? getItems() : [], getHeaderDiscount ? getHeaderDiscount() : 0);
+      if (!built.lines.length) {
+        if (tries > 0) timer = setTimeout(() => probe(tries - 1), 300);
+        return;
+      }
+      const res = await checkMinimumPrices({ lines: built.lines, customer_id: customerId ? Number(customerId) : null,
+                                             ...(taxMode === "inclusive" ? { tax_mode: "inclusive" } : {}),
+                                             ...docRef() });
+      const found = res.data?.data?.lines || [];
+      if (!alive || !found.some((line) => line.approvals?.length)) return;
+      setSources(built.sources);
+      setLines(found);
+      setOpen(true);
+    };
+    timer = setTimeout(() => probe(10).catch(() => {}), 300);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [enabled, invoiceId, held, customerId, taxMode, loadedItems]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const docRef = () => invoiceId ? { invoice_id: Number(invoiceId) }
     : { document_key: documentKey ?? (getDocumentKey ? getDocumentKey() : undefined) };
 
   const check = async () => {
@@ -100,8 +139,10 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
     try {
       const res = await checkMinimumPrices({ lines: payloadLines, customer_id: customerId ? Number(customerId) : null,
                                              ...(taxMode === "inclusive" ? { tax_mode: "inclusive" } : {}),
-                                             ...docRef });
-      setLines(res.data?.data?.lines || []);
+                                             ...docRef() });
+      const found = res.data?.data?.lines || [];
+      setLines(found);
+      return found;
     } catch (err) {
       setError(err?.response?.data?.detail || "Could not check minimum prices");
     } finally {
@@ -124,16 +165,21 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
         ...(line.content ? { content: line.content } : {}),
         qty: String(source.qty),
         ...(source.tax_pct > 0 ? { tax_pct: String(source.tax_pct) } : {}),
-        document_type: "INVOICE", ...docRef,
+        document_type: "INVOICE", ...docRef(),
       });
       setReasons((r) => ({ ...r, [line.index]: "" }));
-      await check();
+      const found = await check();
+      // How many lines still wait for the cashier to ask (POS keeps the screen until there are none).
+      onRequested?.((found || []).filter((row) => NEEDS_REQUEST.includes(lineState(row).kind)).length);
     } catch (err) {
       setError(err?.response?.data?.detail || "Could not request the approval");
     } finally {
       setSubmitting(null);
     }
   };
+
+  checkRef.current = check;
+  if (!enabled || (openSignal !== undefined && !open)) return null;
 
   return (
     <section className="rounded-xl border border-amber-200 bg-amber-50/40 p-3" aria-label="Minimum price approvals">
@@ -142,10 +188,21 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
           <h3 className="text-sm font-semibold text-gray-800">Minimum selling price</h3>
           <p className="text-xs text-gray-500">Prices are compared without tax. A line below the minimum needs an approval before the invoice posts.</p>
         </div>
+        <div className="flex gap-2">
+        {/* A saved draft or held sale whose price was refused can be thrown away; the request stays on the
+            approver's list. */}
+        {onCancelBill && (invoiceId || held) && lines?.some((line) => lineState(line).kind === "rejected")
+          && !lines.some((line) => lineState(line).kind === "pending") && (
+          <button type="button" onClick={onCancelBill}
+            className="h-8 rounded-lg border border-red-500 px-3 text-sm text-red-700 hover:bg-red-50">
+            Cancel bill
+          </button>
+        )}
         <button type="button" onClick={check} disabled={checking}
           className="h-8 rounded-lg border border-amber-600 px-3 text-sm text-amber-800 hover:bg-amber-100 disabled:opacity-60">
           {checking ? "Checking…" : lines === null ? "Check prices" : "Refresh"}
         </button>
+        </div>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
       {lines !== null && lines.length === 0 && !error && (
@@ -201,7 +258,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
                   <p className="mt-1 text-red-600">Rejected{a.decided_by_name ? ` by ${a.decided_by_name}` : ""}
                     {a.decision_reason ? `: ${a.decision_reason}` : ""}.</p>
                 )}
-                {["none", "stale", "rejected", "expired", "qty_changed"].includes(state.kind) && (
+                {NEEDS_REQUEST.includes(state.kind) && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <label className="flex-1 min-w-48">
                       <span className="sr-only">Reason for line {line.index + 1}</span>

@@ -25,7 +25,9 @@ import {
 import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
-import { offerPreviewKey, previewPrice, selectedPreviewRewardLines, setOfferApplied } from "../../services/billing/promotionSelection";
+import { posCheckoutStore } from "../../components/payment/checkoutIdempotency";
+import { getDocumentPriceApprovals } from "../../services/inventory/uomV3Service";
+import { enteredRate, offerPreviewKey, previewPrice, selectedPreviewRewardLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
 import { useAuthStore } from "../../store/authStore";
@@ -163,19 +165,29 @@ export default function POS() {
   const [defaultEmployee, setDefaultEmployee] = useState<any>(null);
   const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
+  // The Hold list entry of the sale on screen, when a minimum-price request was sent for it.
+  const [priceHoldId, setPriceHoldId] = useState<string | null>(null);
+
+  // The sale left the screen (held, saved, cleared): the next one gets its own checkout key.
+  useEffect(() => {
+    if (cart.length) return;
+    posCheckoutStore.releaseKey();
+    const timer = setTimeout(() => setPriceHoldId(null), 0);
+    return () => clearTimeout(timer);
+  }, [cart.length]);
 
   // Display-only Offer Campaigns preview -- see useOfferPreviews.ts.
   // create_invoice always re-resolves every line itself (existing
   // authoritative pricing, unchanged); this only lets the cashier see the
   // same price/cap before Pay.
   const offerPreviews = useOfferPreviews(
-    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
+    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, sales_unit_id: item.sales_unit_id, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
     selectedCustomer?.id ?? null,
     declinedOfferCampaignIds,
     selectedBundleIds,
   );
   const cartPromotionPreviews = useCartPromotionPreviews(
-    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
+    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, sales_unit_id: item.sales_unit_id, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
     selectedCustomer?.id ?? null,
     "exclusive",
     declinedOfferCampaignIds,
@@ -1162,9 +1174,9 @@ export default function POS() {
   };
 
   const pricedCart = cart.map((item) => {
-    const price = previewPrice(Number(item.price || item.rate || 0), Number(item.discount_pct || 0),
-      offerPreviews[offerPreviewKey(item.id, item.bundle_id, item.bundle_instance_id)]);
-    return { ...item, ...price, price: price.rate };
+    const preview = offerPreviews[offerPreviewKey(item.id, item.bundle_id, item.bundle_instance_id, item.sales_unit_id)];
+    const price = previewPrice(Number(item.price || item.rate || 0), Number(item.discount_pct || 0), preview);
+    return { ...item, ...price, price: price.rate, offer_segments: preview?.applies ? preview.segments : undefined };
   });
   const pricingCart = [...pricedCart, ...cartPromotionPreviews.filter((offer) => offer.selected)
     .flatMap((offer) => offer.reward_lines || []).map((line) => ({ ...line, id: line.product_id, price: line.rate }))];
@@ -1186,35 +1198,67 @@ export default function POS() {
   );
   const grandTotal = cartSummary.total;
 
+  // The sale on screen as a Hold list entry. With a price request (priceHoldId) it also keeps the checkout key the
+  // request is bound to, and it stays in the list until it is saved or cancelled, like an invoice draft.
+  const holdOfSale = (id: string, description: string, withRequest: boolean): HoldItem => ({
+    id,
+    invoiceNo: heldInvoices.find((held) => held.id === id)?.invoiceNo ?? heldInvoices.length + 1,
+    customerName: selectedCustomer?.name || "Cash Sale",
+    description: description.trim() || selectedCustomer?.name || "Cash Sale",
+    heldAt: new Date().toISOString(),
+    total: grandTotal,
+    cart,
+    customer: selectedCustomer,
+    employee: selectedEmployee,
+    salesInfo,
+    ...(withRequest
+      ? { approvalKey: posCheckoutStore.reserveKey(), declinedOfferCampaignIds, selectedBundleIds }
+      : {}),
+  });
+
+  const clearSale = () => {
+    setCartUndoStack([]);
+    setCartRedoStack([]);
+    setCart([]);
+  };
+
+  // A price request was sent from the payment screen: hold the sale at once so it cannot be lost. Once no line is
+  // left to ask for, the screen is freed for the next customer.
+  const handlePriceRequested = (linesLeft: number) => {
+    const id = priceHoldId ?? `${Date.now()}`;
+    if (!addHold(holdOfSale(id, "Price approval requested", true))) {
+      alert("Could not hold this invoice. Do not clear it until the price is approved and it is saved.");
+      return;
+    }
+    setPriceHoldId(id);
+    if (linesLeft > 0) return;
+    setShowPaymentPage(false);
+    clearSale();
+    toast.success("Bill held. Recall it after the price is approved.");
+  };
+
+  const handleCancelRefusedSale = () => {
+    if (!priceHoldId || !window.confirm("Cancel this bill? It is removed from the Hold list.")) return;
+    removeHold(priceHoldId);
+    setShowPaymentPage(false);
+    clearSale();
+    toast.success("Bill cancelled");
+  };
+
   const handleHoldInvoice = (description: string) => {
     if (cart.length === 0) {
       setShowHoldInvoice(false);
       return;
     }
 
-    const heldInvoice: HoldItem = {
-      id: `${Date.now()}`,
-      invoiceNo: heldInvoices.length + 1,
-      customerName: selectedCustomer?.name || "Cash Sale",
-      description: description.trim() || selectedCustomer?.name || "Cash Sale",
-      heldAt: new Date().toISOString(),
-      total: grandTotal,
-      cart,
-      customer: selectedCustomer,
-      employee: selectedEmployee,
-      salesInfo,
-    };
-
-    if (!addHold(heldInvoice)) {
+    if (!addHold(holdOfSale(priceHoldId ?? `${Date.now()}`, description, priceHoldId != null))) {
       alert(
         "Could not hold this invoice. Please try again or complete the sale.",
       );
       setShowHoldInvoice(false);
       return;
     }
-    setCartUndoStack([]);
-    setCartRedoStack([]);
-    setCart([]);
+    clearSale();
     setShowHoldInvoice(false);
   };
 
@@ -1291,7 +1335,17 @@ export default function POS() {
     }
     setCartUndoStack([]);
     setCartRedoStack([]);
-    removeHold(hold.id);
+    if (hold.approvalKey) {
+      // Stays in the list (like a draft) until saved or cancelled; Save sends the key the request is bound to.
+      posCheckoutStore.adoptKey(hold.approvalKey);
+      setPriceHoldId(hold.id);
+      setDeclinedOfferCampaignIds(hold.declinedOfferCampaignIds ?? []);
+      setSelectedBundleIds(hold.selectedBundleIds ?? []);
+    } else {
+      posCheckoutStore.releaseKey();
+      setPriceHoldId(null);
+      removeHold(hold.id);
+    }
     setShowRecall(false);
   };
 
@@ -1418,7 +1472,20 @@ export default function POS() {
     setInvoiceSearch("");
   };
 
-  const handleDeleteHold = (hold: HoldItem) => {
+  // A held sale whose price request is still waiting stays until the request is approved or rejected.
+  const handleDeleteHold = async (hold: HoldItem) => {
+    if (hold.approvalKey) {
+      try {
+        const res = await getDocumentPriceApprovals({ documentKey: hold.approvalKey });
+        if ((res.data?.data ?? []).some((row: any) => row.status === "PENDING")) {
+          toast.error("This bill has a price request waiting. Approve or reject it in Price approvals first.");
+          return;
+        }
+      } catch {
+        toast.error("Could not check the price request. The bill was not deleted.");
+        return;
+      }
+    }
     removeHold(hold.id);
   };
 
@@ -1464,7 +1531,10 @@ export default function POS() {
     updateQty,
     onEditItem: (item: (typeof cart)[number]) => {
       if (blockEdit()) return;
-      setEditingCartItem(cart.find((line) => line.line_key === item.line_key) || item);
+      const line = cart.find((row) => row.line_key === item.line_key) || item;
+      const rate = enteredRate(Number(line.price || line.rate || 0),
+        offerPreviews[offerPreviewKey(line.id, line.bundle_id, line.bundle_instance_id, line.sales_unit_id)]);
+      setEditingCartItem({ ...line, price: rate, rate });
     },
     offerPreviews,
     cartPromotionPreviews,
@@ -1807,7 +1877,8 @@ export default function POS() {
 
         <CartItemEditModal
           item={editingCartItem}
-          offerPreview={editingCartItem?.id ? offerPreviews[editingCartItem.id] : undefined}
+          offerPreview={editingCartItem?.id ? offerPreviews[offerPreviewKey(editingCartItem.id, editingCartItem.bundle_id,
+            editingCartItem.bundle_instance_id, editingCartItem.sales_unit_id)] : undefined}
           onClose={() => setEditingCartItem(null)}
           onDone={updateCartItem}
         />
@@ -1828,7 +1899,11 @@ export default function POS() {
           pricingCart={pricingCart}
           onCartAdjusted={setCart}
           onBack={() => setShowPaymentPage(false)}
+          priceHeld={priceHoldId != null}
+          onPriceRequested={handlePriceRequested}
+          onCancelBill={handleCancelRefusedSale}
           onSaved={() => {
+            if (priceHoldId) removeHold(priceHoldId);
             setCart([]);
             setCartUndoStack([]);
             setCartRedoStack([]);

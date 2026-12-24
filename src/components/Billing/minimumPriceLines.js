@@ -78,8 +78,41 @@ export function allocateHeaderDiscountUnits(bases, discount) {
   return shares;
 }
 
+// A Buy X Get Y free item is given by the offer itself: the server does not hold it to the minimum price.
+export function isFreeOfferLine(line) {
+  return Boolean(line?.is_free || line?.promotion_snapshot?.is_free
+    || (line?.offer_reward && Number(line?.discount_pct ?? 0) >= 100));
+}
+
+const less = (a, b) => Number((a - b).toFixed(10));
+
+// One row can be saved as several lines: an offer limited to 2 of 5 pieces, or a combo taken from a bigger row.
+// The offer preview carries the server's own split with exact percentages; rows of one product share it, in order,
+// as posting does. A split that does not cover the row (the preview is behind the cart) is not used.
+// offer_priced: the part's price comes from an offer or a combo, which the minimum price does not hold (2026-12-22);
+// only an invoice discount given at the counter can still bring it below the minimum.
+export function expandOfferSegments(items) {
+  const left = new Map();
+  return (items || []).flatMap((item) => {
+    const shared = item.offer_segments;
+    if (!Array.isArray(shared) || !shared.length) return [item];
+    if (!left.has(shared)) left.set(shared, shared.map((segment) => ({ ...segment, qty: Number(segment.qty) || 0 })));
+    const parts = [];
+    let need = Number(item.qty) || 0;
+    for (const segment of left.get(shared)) {
+      const qty = Math.min(need, segment.qty);
+      if (qty <= 0) continue;
+      segment.qty = less(segment.qty, qty);
+      need = less(need, qty);
+      parts.push({ ...item, qty, rate: segment.rate, discount_pct: segment.discount_pct, is_free: segment.is_free,
+                   offer_priced: Boolean(segment.offer_priced) });
+    }
+    return need > 0 || !parts.length ? [item] : parts;
+  });
+}
+
 // Retail POS (POSPaymentPage): every cart line Save sends, in order, with the payload's own rate/qty/discount.
-// Fee and bundle lines share the invoice discount but are not checked.
+// Fee and free offer lines share the invoice discount but are not checked. Combo lines are checked, as posting does.
 export function posPaymentApprovalItems(cart) {
   return (cart || []).map((item) => ({
     product_id: item.id ?? item.product_id,
@@ -90,12 +123,14 @@ export function posPaymentApprovalItems(cart) {
     discount_pct: Number(item.discount_pct || 0),
     tax_pct: Number(item.tax_pct || 0),
     package_content_qty: item.package_content_qty,
-    min_check: !item.isFeeLine && !item.bundle_id,
+    offer_segments: item.offer_segments,
+    min_check: !item.isFeeLine && !isFreeOfferLine(item),
   }));
 }
 
 // Restaurant POS: the bill's lines in cart order -- the KOT lines when the order has any (Settle bills KOT
-// items; charge and fee lines never share the bill discount). Combo lines share it but are not checked.
+// items; charge and fee lines never share the bill discount). A combo's component lines are checked, its
+// not-yet-sent parent row (no product) is not.
 export function restaurantApprovalItems(cart) {
   const lines = (cart || []).filter((l) => !l.isFeeLine);
   const billed = lines.some((l) => l.kot_item_id != null) ? lines.filter((l) => l.kot_item_id != null) : lines;
@@ -103,7 +138,7 @@ export function restaurantApprovalItems(cart) {
     product_id: l.product_id, sales_unit_id: l.sales_unit_id, batch_id: null,
     rate: l.rate, qty: l.qty, discount_pct: l.discount_pct ?? 0, tax_pct: l.tax_pct ?? 0,
     package_content_qty: l.package_content_qty,
-    min_check: !l.isComboParent && !l.isComboComponent && Boolean(l.product_id),
+    min_check: !l.isComboParent && !isFreeOfferLine(l) && Boolean(l.product_id),
   }));
 }
 
@@ -115,12 +150,12 @@ export function restaurantApprovalItems(cart) {
  * Returns { lines, sources }: sources[i] is the item behind lines[i] (the server's `index` refers to lines).
  */
 export function buildMinimumCheckLines(items, headerDiscount = 0) {
-  const all = items || [];
+  const all = expandOfferSegments(items);
   const shares = allocateHeaderDiscountUnits(all.map(headerDiscountBaseUnits), headerDiscount);
   const lines = [];
   const sources = [];
   all.forEach((item, i) => {
-    if (item.min_check === false || !(Number(item.product_id) > 0)) return;
+    if (item.min_check === false || isFreeOfferLine(item) || !(Number(item.product_id) > 0)) return;
     const qty = Number(item.qty);
     const hasQty = Number.isFinite(qty) && qty > 0;
     const pct = Number(item.discount_pct) || 0;
@@ -135,6 +170,7 @@ export function buildMinimumCheckLines(items, headerDiscount = 0) {
       ...(pct > 0 ? { discount_pct: String(pct) } : {}),
       ...(taxPct > 0 ? { tax_pct: String(taxPct) } : {}),
       ...(hasQty && shares[i] > 0n ? { header_discount_amt: units4ToString(shares[i]) } : {}),
+      ...(item.offer_priced ? { offer_priced: true } : {}),
     });
     sources.push({ qty: hasQty ? qty : null, discount_pct: pct, ...(taxPct > 0 ? { tax_pct: taxPct } : {}),
                    header_discount_amt: hasQty && shares[i] > 0n ? units4ToString(shares[i]) : null });

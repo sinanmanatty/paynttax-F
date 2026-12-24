@@ -539,6 +539,7 @@ const hi = {
     "Cancel KOT": "रद्द करें केओटी",
     "Cannot select": "Cannot चुनें",
     "Cash + Bank today": "नकद + बैंक आज",
+    "Cash + Bank today, less refunds": "आज का नकद + बैंक, रिफंड घटाकर",
     "Cash Expense": "नकद व्यय",
     "Cash in / cash out with running balance": "चालू शेष के साथ नकद इन / नकद आउट",
     "Cash in Hand": "नकद में Hand",

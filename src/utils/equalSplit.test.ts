@@ -26,6 +26,11 @@ describe("equal split", () => {
     expect(r2(shares.reduce((a, b) => a + b, 0))).toBe(100);
   });
 
+  it("a share that rounds up does not charge one guest for two", () => {
+    expect(allShares(200, 3, r2)).toEqual([66.67, 66.67, 66.66]);
+    expect(allShares(999.99, 4, r2)).toEqual([250, 250, 250, 249.99]);
+  });
+
   it("works with whole-number rounding", () => {
     const shares = allShares(100, 3, r0);
     expect(shares).toEqual([33, 33, 34]);

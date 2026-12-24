@@ -19,6 +19,7 @@ import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { formatMoney } from "../../utils/currency";
 import { tenantToday } from "../../utils/timezoneFormat";
 import { formatDisplayDate } from "../../utils/localDate";
+import { getTenantTaxProfile } from "../../utils/taxLabels";
 import { useAuthStore } from "../../store/authStore";
 import { PRICE_LOCKED_TITLE, canChangePrices } from "../../utils/pricePermission";
 import { canWrite } from "../../utils/permissionAliases";
@@ -233,6 +234,8 @@ interface ProductFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: ProductFormPayload) => void;
+  /** A form opened for one kind of item (the Service Invoice's Create Item) starts on it. */
+  defaultItemType?: "service";
 }
 
 export const DEFAULT = {
@@ -526,10 +529,14 @@ export default function ProductForm({
   mode = "create",
   initialData,
   setFormData,
+  defaultItemType,
 }: ProductFormProps) {
   const [mainTab, setMainTab] = useState<MainTab>("GENERAL");
   const [subTab, setSubTab] = useState<SubTab>("PRICING");
-  const [form, setForm] = useState(DEFAULT);
+  // Starting on Service sets what choosing "Service" in Item Type would set.
+  const [form, setForm] = useState(() => defaultItemType === "service"
+    ? { ...DEFAULT, item_type: "service", is_non_inventory: true, is_tax_on_margin: false, show_in_kot: false }
+    : DEFAULT);
   // Tenant currency symbol for the non-blocking below-cost note.
   const [currencySymbol, setCurrencySymbol] = useState("");
   useEffect(() => {
@@ -1749,7 +1756,7 @@ export default function ProductForm({
         </div>
 
         <div>
-          <label className="label">VAT</label>
+          <label className="label">{getTenantTaxProfile().taxLabel}</label>
           <Select
             name="sale_tax_percent"
             className="input"

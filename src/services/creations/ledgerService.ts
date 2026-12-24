@@ -48,8 +48,9 @@ export const getPaymentModeLedgers = async () => {
 
 export const getLedgerSummary = () => api.get("/ledger/summary");
 
-export const searchLedgers = (q: string) =>
-  api.get("/ledger/search", { params: { q } });
+// `purpose` "purchase_adjustment": only the expense / income ledgers a Purchase Adjustment Entry line may post to.
+export const searchLedgers = (q: string, purpose?: string) =>
+  api.get("/ledger/search", { params: purpose ? { q, purpose } : { q } });
 
 export const getLedgerById = (id: number) => api.get(`/ledger/${id}`);
 

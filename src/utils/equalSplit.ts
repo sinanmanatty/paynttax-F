@@ -11,13 +11,15 @@ export function equalShare(total: number, guests: number, round: Rounder): numbe
 }
 
 /**
- * Amount of the next share to add given what is still unpaid. When the
- * remainder after this share would be smaller than one share, this is the last
- * guest and takes the whole remainder (absorbs rounding).
+ * Amount of the next share to add given what is still unpaid. When less than
+ * half a share would be left after this one, only rounding is left: this is the
+ * last guest and takes the whole remainder. A share that rounds up leaves the
+ * last guest slightly less than a share (200 / 3 = 66.67, 66.67, 66.66), so
+ * comparing with a full share charged one guest for two.
  */
 export function nextEqualShare(total: number, remaining: number, guests: number, round: Rounder): number {
   if (!(remaining > 0)) return 0;
   const share = equalShare(total, guests, round);
   if (share <= 0 || guests < 2) return round(remaining);
-  return round(remaining - share) < share ? round(remaining) : share;
+  return round(remaining - share) < share / 2 ? round(remaining) : share;
 }

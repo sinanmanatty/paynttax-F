@@ -539,6 +539,7 @@ const ar = {
     "Cancel KOT": "إلغاء طلب المطبخ",
     "Cannot select": "لا يمكن الاختيار",
     "Cash + Bank today": "النقد والبنك اليوم",
+    "Cash + Bank today, less refunds": "النقد والبنك اليوم بعد خصم المبالغ المستردة",
     "Cash Expense": "مصروف نقدي",
     "Cash in / cash out with running balance": "النقد الداخل / الخارج مع الرصيد الجاري",
     "Cash in Hand": "النقد في اليد",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isComboLine, priceCartLines } from "./promotionSelection";
+import { enteredRate, isComboLine, previewPrice, priceCartLines } from "./promotionSelection";
 import { calcPreviewSalesInvoice } from "../../utils/marginPreview";
 import type { OfferPreview } from "./offerResolutionService";
 
@@ -35,5 +35,29 @@ describe("combo pricing never takes an individual product offer", () => {
   it("keeps sent lines at their frozen server price", () => {
     const cart = [{ line_key: "s", product_id: 101, qty: 1, rate: 100, discount_pct: 0, sentToKot: true }];
     expect(priceCartLines(cart, { "101": offer })[0]).toBe(cart[0]);
+  });
+});
+
+describe("a combo removed at the counter", () => {
+  const removed: OfferPreview = { ...offer, applies: false, normal_rate: 10, offer_rate: 10, offer_percent: 0, removed_combo_rate: 8.4 };
+
+  it("goes back from the combo price to the normal price", () => {
+    expect(enteredRate(8.4, removed)).toBe(10);
+    expect(previewPrice(8.4, 0, removed).rate).toBe(10);
+  });
+
+  it("keeps a price typed after the combo was removed, and its discount", () => {
+    expect(previewPrice(7, 0, removed).rate).toBe(7);
+    expect(previewPrice(8.4, 30, removed)).toEqual({ rate: 10, discount_pct: 30, server_offer_preview: false });
+  });
+
+  it("uses the normal price while an offer on the product is on", () => {
+    expect(enteredRate(7, { normal_rate: 10, price_fixed: true })).toBe(10);
+    expect(enteredRate(7, { normal_rate: 10, price_fixed: false })).toBe(7);
+  });
+
+  it("changes nothing for a row that had no combo", () => {
+    expect(enteredRate(8.4, { ...removed, removed_combo_rate: null })).toBe(8.4);
+    expect(enteredRate(8.4)).toBe(8.4);
   });
 });

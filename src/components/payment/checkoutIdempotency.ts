@@ -38,6 +38,15 @@ export function createCheckoutStore<P = unknown>(generate: () => string = () => 
     peekReservedKey(): string | null {
       return reserved;
     },
+    /** A held sale with a price request is back on screen: Save must send the key the request is bound to. */
+    adoptKey(key: string): void {
+      reserved = key;
+    },
+    /** The sale left the screen unsaved, so the next one must not take its key. An unconfirmed attempt stays
+     *  pending: sending that same sale again still cannot duplicate it. */
+    releaseKey(): void {
+      reserved = null;
+    },
     /** Call first. `content` = the sale itself (items, customer, discount, kots), not tender/date. */
     resume(content: unknown): CheckoutResume<P> {
       if (!pending) return { kind: "none" };
