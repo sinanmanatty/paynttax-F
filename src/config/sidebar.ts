@@ -460,6 +460,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           requiresCategory: ["RESTAURANT", "CAFE"],
         },
         {
+          name: "Refire Report",
+          path: "/report/refire-report",
+          permission: "KOT_MASTERS",
+          requiresCategory: ["RESTAURANT", "CAFE"],
+        },
+        {
           name: "Stock Report",
           path: "#",
           permission: "STOCK_REPORT",
@@ -835,6 +841,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "KOT Report",
           path: "/report/kot-report",
           permission: "SALES_REPORT",
+          requiresCategory: ["RESTAURANT", "CAFE"],
+        },
+        {
+          name: "Refire Report",
+          path: "/report/refire-report",
+          permission: "KOT_MASTERS",
           requiresCategory: ["RESTAURANT", "CAFE"],
         },
         {

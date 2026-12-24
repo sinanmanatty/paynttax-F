@@ -115,6 +115,7 @@ const ar = {
     "KOT Master": "إعدادات طلبات المطبخ",
     "KOT List": "قائمة طلبات المطبخ",
     "KOT Report": "تقرير طلبات المطبخ",
+    "Refire Report": "تقرير إعادة التحضير",
     "Order Type": "نوع الطلب",
     "Kitchen Master": "إعدادات المطبخ",
     "Floor Master": "إعدادات الطابق",

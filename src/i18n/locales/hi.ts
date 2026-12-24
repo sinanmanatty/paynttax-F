@@ -115,6 +115,7 @@ const hi = {
     "KOT Master": "केओटी मास्टर",
     "KOT List": "केओटी सूची",
     "KOT Report": "केओटी रिपोर्ट",
+    "Refire Report": "दोबारा पकाने की रिपोर्ट",
     "Order Type": "आदेश प्रकार",
     "Kitchen Master": "रसोई मास्टर",
     "Floor Master": "मंज़िल मास्टर",

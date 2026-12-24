@@ -904,6 +904,17 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     description: "Kitchen order tickets",
     requiresCategory: ["RESTAURANT", "CAFE"],
   },
+  {
+    id: "report-refire",
+    title: "Refire Report",
+    path: "/report/refire-report",
+    iconName: "ClipboardList",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "Reports",
+    description: "Dishes cooked again, and why",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
 
   // Settings
   {

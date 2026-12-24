@@ -18,6 +18,7 @@ export const pageTitles: Record<string, string> = {
 
   kot: "KOT",
   kot_report: "KOT Report",
+  refire_report: "Refire Report",
   floor: "Floor",
   section: "Section",
   table: "Table",

@@ -193,6 +193,7 @@ purchase: [
   service_report:         CRUD_ACTIONS,
   sales_return_report:    CRUD_ACTIONS,
   kot_report:             CRUD_ACTIONS_2,
+  refire_report:          CRUD_ACTIONS_2,
 
   settings: [],
 };
