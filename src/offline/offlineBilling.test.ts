@@ -109,11 +109,13 @@ describe("queueOfflineBill", () => {
 });
 
 describe("offline eligibility", () => {
-  it("allows plain cash retail only", () => {
-    expect(offlineBlockReason({ hasKotContext: false, multiMode: false, paymentModeKey: "cash" })).toBeNull();
-    expect(offlineBlockReason({ hasKotContext: true, multiMode: false, paymentModeKey: "cash" })).toMatch(/KOT/);
-    expect(offlineBlockReason({ hasKotContext: false, multiMode: true, paymentModeKey: "cash" })).toMatch(/Split/);
-    expect(offlineBlockReason({ hasKotContext: false, multiMode: false, paymentModeKey: "credit" })).toMatch(/cash/);
+  it("takes every tender but credit, and no KOT bill", () => {
+    expect(offlineBlockReason({ hasKotContext: false, modes: ["Cash"] })).toBeNull();
+    expect(offlineBlockReason({ hasKotContext: false, modes: ["UPI"] })).toBeNull();
+    expect(offlineBlockReason({ hasKotContext: false, modes: ["Cash", "CARD"] })).toBeNull();
+    expect(offlineBlockReason({ hasKotContext: true, modes: ["Cash"] })).toMatch(/KOT/);
+    expect(offlineBlockReason({ hasKotContext: false, modes: ["Credit"] })).toMatch(/Credit sales need a connection/);
+    expect(offlineBlockReason({ hasKotContext: false, modes: ["Cash", "credit"] })).toMatch(/Credit/);
   });
   it("network failure means no HTTP response", () => {
     expect(isNetworkFailure({ code: "ERR_NETWORK" })).toBe(true);

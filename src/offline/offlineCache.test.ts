@@ -70,18 +70,20 @@ describe("syncMasterData", () => {
 describe("leases", () => {
   it("leases when none exists, then stops while enough remain", async () => {
     const f = fetchers();
-    expect(await ensureLease(db, "POS1", f)).toEqual({ leased: true, remaining: 50 });
-    expect(await ensureLease(db, "POS1", f)).toEqual({ leased: false, reason: "enough", remaining: 50 });
+    expect(await ensureLease(db, "POS1", f)).toEqual({ leased: true, remaining: 200 });
+    expect(await ensureLease(db, "POS1", f)).toEqual({ leased: false, reason: "enough", remaining: 200 });
     expect(f.leaseBlock).toHaveBeenCalledTimes(1);
   });
 
-  it("tops up when fewer than 10 numbers remain", async () => {
+  it("tops up when fewer than 100 numbers remain", async () => {
     const f = fetchers();
     await ensureLease(db, "POS1", f);
-    for (let i = 0; i < 41; i++) await takeNextNumber(db, "POS1");
-    expect(await remainingNumbers(db, "POS1")).toBe(9);
+    for (let i = 0; i < 100; i++) await takeNextNumber(db, "POS1");
+    expect(await remainingNumbers(db, "POS1")).toBe(100);
+    expect((await ensureLease(db, "POS1", f)).leased).toBe(false);
+    await takeNextNumber(db, "POS1");
     expect((await ensureLease(db, "POS1", f)).leased).toBe(true);
-    expect(await remainingNumbers(db, "POS1")).toBe(59);
+    expect(await remainingNumbers(db, "POS1")).toBe(299);
   });
 
   it("does not call the server while offline", async () => {

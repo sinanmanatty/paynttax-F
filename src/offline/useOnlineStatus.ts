@@ -1,19 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { requestPersistentStorage } from "./persistentStorage";
+import { checkServer, serverReachable, subscribeServerReach } from "./serverReach";
 
+/** online: the app's server can be reached (offline/serverReach), not only "this computer has a network". */
 export function useOnlineStatus(): { online: boolean; persisted: boolean } {
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
+  const online = useSyncExternalStore(subscribeServerReach, serverReachable, () => true);
   const [persisted, setPersisted] = useState(false);
 
   useEffect(() => {
-    const up = () => setOnline(true);
-    const down = () => setOnline(false);
-    window.addEventListener("online", up);
-    window.addEventListener("offline", down);
-    return () => {
-      window.removeEventListener("online", up);
-      window.removeEventListener("offline", down);
-    };
+    // Opened with no network: find out now whether the server is still there (it can be on this computer).
+    if (typeof navigator !== "undefined" && navigator.onLine === false) void checkServer();
   }, []);
 
   useEffect(() => {

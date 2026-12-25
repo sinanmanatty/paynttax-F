@@ -28,7 +28,9 @@ export type OfferPreview = {
   reason: string;
   message: string;
   /** The lines this row will be saved as, with the exact percentage of each (empty when no offer applies). */
-  segments?: { qty: number; rate: number; discount_pct: number; is_free: boolean; offer_priced?: boolean }[];
+  segments?: { qty: number; rate: number; discount_pct: number; is_free: boolean; offer_priced?: boolean;
+    /** The offers on this part, as the server saves them with the line (an offline bill sends them back). */
+    campaigns?: Record<string, unknown>[] }[];
   /** The combo price of a row whose combo the cashier removed: a row that still holds it shows normal_rate. */
   removed_combo_rate?: number | null;
   /** An offer on this product is on: the sale uses normal_rate, a typed price stays only after the offer is removed. */

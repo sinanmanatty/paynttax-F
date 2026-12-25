@@ -43,11 +43,13 @@ import {
   updateProductVariantGroup,
 } from "../../services/creations/productService";
 import {
+  getBatches,
   resolveBatchForSale,
   getBatchByBarcode,
+  type Batch,
 } from "../../services/inventory/batchService";
 import { getAllBundles, getBundleByBarcode, type Bundle } from "../../services/inventory/bundleService";
-import { bundleAllocatedRate, bundlePriceScale } from "../../services/inventory/bundleCart";
+import { bundleAllocatedRate, bundlePriceScale, comboEndedMessage, comboExtraMessage } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getStockLocationPreference } from "../../services/creations/stockLocationService";
@@ -62,18 +64,28 @@ import { getPaymentBlock } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
-import { getTerminalId } from "../../offline/offlineBilling";
+import { getTerminalId, isNetworkFailure } from "../../offline/offlineBilling";
+import { withOfflineCopy } from "../../offline/offlineCopy";
+import { outOfReach } from "../../offline/serverReach";
+import { lessPending, pendingOfferUsage, pendingOfflineQuantities } from "../../offline/offlineStock";
+import {
+  companyNow, localBatchByBarcode, localBatchResolution, localBundleByBarcode, packNormalPrice, packOfferBase,
+  readPosPack, refreshPosPack, removedComboRate, validBatchesForSale, type PosPack,
+} from "../../offline/posPack";
+import { localOfferPreviews } from "../../offline/localOffers";
+import { loadBanks as keepBanks, loadPaymentModeLedgers as keepPaymentModes } from "../../offline/paymentCopies";
 import { blockEditWhileBrowsing, browsedInvoiceTotal, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
+import { resolveBatchPrice, type BatchPricingSource } from "../../utils/batchPricing";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
-import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
+import { useOfferPreviews, type LocalOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
-import { usePosListPrices } from "../../components/hooks/usePosListPrices";
+import { ANSWER_LIMIT_MS, usePosListPrices } from "../../components/hooks/usePosListPrices";
 import { formatMoney } from "../../utils/currency";
 import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
 import { POSStackedLayout, POSWideLayout } from "./pos/POSLayouts";
-import { addProductLine, changeLineQty, getUnsellableReason, isStockTracked, isUnitTracked, makeLineKey } from "./pos/posCartRules";
+import { addProductLine, changeLineQty, editedCartLine, getUnsellableReason, isStockTracked, isUnitTracked, makeLineKey, setComboLineQty } from "./pos/posCartRules";
 import { usePosHolds } from "./pos/usePosHolds";
 import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
 import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
@@ -127,9 +139,14 @@ export default function POS() {
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
-  const [cart, setCart] = useState<any[]>([]);
+  const [cart, setCartState] = useState<any[]>([]);
+  // The cart as it is now. Server answers (batch check, list price) come in between two renders, so every cart
+  // change starts from this one, never from a render's `cart`: a second quick tap would overwrite the first.
   const latestCart = useRef(cart);
-  useEffect(() => { latestCart.current = cart; }, [cart]);
+  const setCart = useCallback((nextCart: any[]) => {
+    latestCart.current = nextCart;
+    setCartState(nextCart);
+  }, []);
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const { heldInvoices, addHold, removeHold } = usePosHolds();
   const [, setCartUndoStack] = useState<any[][]>([]);
@@ -176,6 +193,34 @@ export default function POS() {
     return () => clearTimeout(timer);
   }, [cart.length]);
 
+  // Without internet the POS answers from what it keeps (offline/posPack.ts): the POS pack (price-list prices,
+  // product offers, the company's time zone) and the batches in stock.
+  const packRef = useRef<PosPack | null>(null);
+  const batchesRef = useRef<Batch[]>([]);
+  const pendingBatchesRef = useRef(new Map<number, number>());
+  const offlineCartRef = useRef<any[]>(cart);
+  offlineCartRef.current = cart;
+  const companyClock = () => companyNow(packRef.current?.timezone);
+  const companyToday = () => companyClock().slice(0, 10);
+  // The product offers of the sale worked out here when the server cannot be reached (offline/localOffers.ts).
+  const localOffers: LocalOfferPreviews = async (lines, customerId, declined) => {
+    const pack = packRef.current;
+    const pendingUsage = await pendingOfferUsage();
+    return localOfferPreviews({
+      pack, lines, customerId, declined, now: companyClock(), pendingUsage,
+      base: (productId) => packOfferBase(pack, productId, customerId),
+      normal: (productId) => packNormalPrice(pack, productId, customerId),
+      comboRate: (line) => removedComboRate(pack, bundles.find((row) => Number(row.id) === Number(line.bundle_id)),
+        Number(line.product_id)),
+      cartRate: (line) => {
+        const rows = offlineCartRef.current.filter((row) =>
+          offerPreviewKey(row.id, row.bundle_id, row.bundle_instance_id, row.sales_unit_id) === line.preview_key);
+        const qty = rows.reduce((sum, row) => sum + Number(row.qty || 0), 0);
+        return qty ? rows.reduce((sum, row) => sum + Number(row.price ?? row.rate ?? 0) * Number(row.qty || 0), 0) / qty : 0;
+      },
+    });
+  };
+
   // Display-only Offer Campaigns preview -- see useOfferPreviews.ts.
   // create_invoice always re-resolves every line itself (existing
   // authoritative pricing, unchanged); this only lets the cashier see the
@@ -185,6 +230,8 @@ export default function POS() {
     selectedCustomer?.id ?? null,
     declinedOfferCampaignIds,
     selectedBundleIds,
+    "exclusive",
+    localOffers,
   );
   const cartPromotionPreviews = useCartPromotionPreviews(
     browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, sales_unit_id: item.sales_unit_id, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
@@ -192,6 +239,7 @@ export default function POS() {
     "exclusive",
     declinedOfferCampaignIds,
     selectedBundleIds,
+    setSelectedBundleIds,
   );
   useEffect(() => {
     if (!cart.length) {
@@ -254,7 +302,7 @@ export default function POS() {
 
   useEffect(() => {
     let cancelled = false;
-    void getStockLocationPreference()
+    void withOfflineCopy("stock-location", () => getStockLocationPreference())
       .then((response) => {
         if (cancelled) return;
         const data = response?.data?.data ?? response?.data;
@@ -453,7 +501,7 @@ export default function POS() {
   const [productsLoading, setProductsLoading] = useState(true);
 
   const loadPosProducts = () =>
-    getProducts()
+    withOfflineCopy("products", () => getProducts())
       .then((res) => {
         const raw = extractRows(res);
 
@@ -479,13 +527,31 @@ export default function POS() {
 
   useEffect(() => {
     let cancelled = false;
-    getAllBundles().then((response) => {
+    withOfflineCopy("bundles", () => getAllBundles()).then((response) => {
       if (!cancelled) setBundles(response.data.data);
     }).catch(() => {
       if (!cancelled) toast.error("Combo catalog unavailable. Check connection and BUNDLE permission.");
     });
     return () => { cancelled = true; };
   }, []);
+
+  // The POS pack is asked for whenever the server can be reached (opening, reconnecting, every 10 minutes) and kept;
+  // without the server the kept one is used.
+  useEffect(() => {
+    let alive = true;
+    const load = () => (offlineSync.online ? refreshPosPack().catch(() => undefined) : Promise.resolve())
+      .then(() => readPosPack())
+      .then((pack) => { if (alive && pack) packRef.current = pack; })
+      .catch(() => undefined);
+    void load();
+    // The payment screen's modes and banks, kept once per opening: offline a sale can be paid by UPI, card or bank.
+    if (offlineSync.online) for (const keep of [keepPaymentModes, keepBanks]) void keep().catch(() => undefined);
+    const timer = offlineSync.online ? setInterval(() => void load(), 10 * 60_000) : null;
+    return () => {
+      alive = false;
+      if (timer) clearInterval(timer);
+    };
+  }, [offlineSync.online]);
 
   const handleOpenCreateItem = () => {
     setProductDrawerMode("create");
@@ -559,8 +625,9 @@ export default function POS() {
   };
 
   const loadStockByLocation = useCallback((locationId?: number | null) => {
-    getStockReport(locationId ? Number(locationId) : undefined)
-      .then((res) => {
+    withOfflineCopy(`stock:${locationId ? Number(locationId) : "all"}`,
+      () => getStockReport(locationId ? Number(locationId) : undefined))
+      .then(async (res) => {
         const raw = extractRows(res);
         const map = new Map<number, number>();
         (Array.isArray(raw) ? raw : []).forEach((row: any) => {
@@ -568,9 +635,19 @@ export default function POS() {
           // UOM v3 S9: stock in non-sellable locations (damaged, expired) is not offered for sale.
           if (pid) map.set(pid, Number(row.sellable_stock ?? row.stock ?? 0));
         });
-        setStockByProductId(map);
+        // Bills saved offline and not sent yet are in neither the server's stock nor the kept copy.
+        const pending = await pendingOfflineQuantities();
+        pendingBatchesRef.current = pending.batches;
+        setStockByProductId(lessPending(map, pending.products));
       })
       .catch(() => setStockByProductId(null));
+    // The batches in stock, for picking one without internet (offline/posPack.ts).
+    withOfflineCopy("batches", () => getBatches({ in_stock_only: true }))
+      .then((res: any) => {
+        const rows = res?.data?.data;
+        if (Array.isArray(rows)) batchesRef.current = rows;
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -578,7 +655,7 @@ export default function POS() {
   }, [loadStockByLocation, salesInfo.stockLocationId]);
 
   useEffect(() => {
-    getCategories()
+    withOfflineCopy("categories", () => getCategories())
       .then((res) => {
         const raw = extractRows(res);
 
@@ -593,7 +670,7 @@ export default function POS() {
   // so staff never see colleagues they are not assigned to.
   const loadEmployees = async (): Promise<any[]> => {
     try {
-      const res = await getEmployeeSelection();
+      const res = await withOfflineCopy("employee-selection", () => getEmployeeSelection());
       const data = res.data?.data ?? {};
       const employeeRows = (Array.isArray(data.employees) ? data.employees : [])
         .map((employee: any) => ({
@@ -624,7 +701,7 @@ export default function POS() {
 
   const loadCustomers = async () => {
     try {
-      const res = await getAllCustomers({ direct_only: false });
+      const res = await withOfflineCopy("customers", () => getAllCustomers({ direct_only: false }));
       const raw = extractRows(res);
       const customerRows = Array.isArray(raw)
         ? raw
@@ -699,11 +776,28 @@ export default function POS() {
 
 
   // Price-list prices of the active sale (rules in usePosListPrices). Declared after latestCart, which it updates.
-  const { priceProduct, priceAll, changeCustomer: changeListPriceCustomer, trackSale } =
+  const { priceProduct, priceAll, changeCustomer: changeListPriceCustomer, trackSale, pricesComing } =
     usePosListPrices(latestCart, setCart);
   const changeCustomer = (customer: any) => {
     setSelectedCustomer(customer);
     changeListPriceCustomer(customer);
+  };
+
+  // Tapped or scanned items the server has not answered for yet: they are not in the cart. The sale is not paid,
+  // held, cleared or replaced meanwhile, because an item that comes later would land in the next customer's bill.
+  const [itemsComing, setItemsComing] = useState(0);
+  const untilAdded = async <T,>(add: () => Promise<T>): Promise<T> => {
+    setItemsComing((count) => count + 1);
+    try {
+      return await add();
+    } finally {
+      setItemsComing((count) => count - 1);
+    }
+  };
+  const saleChanging = itemsComing > 0 || pricesComing > 0;
+  const refuseWhileChanging = () => {
+    if (saleChanging) toast("An item is still being added. Try again in a moment.", { id: "sale-changing", icon: "⏳" });
+    return saleChanging;
   };
 
   const commitCartChange = (nextCart: any[]) => {
@@ -712,12 +806,11 @@ export default function POS() {
     const previousCart = latestCart.current;
     setCartUndoStack((prev) => [...prev, previousCart]);
     setCartRedoStack([]);
-    latestCart.current = nextCart;
     setCart(nextCart);
   };
 
   const resetCart = () => {
-    if (blockEdit()) return;
+    if (blockEdit() || refuseWhileChanging()) return;
     if (cart.length === 0) return;
     commitCartChange([]);
   };
@@ -741,7 +834,7 @@ export default function POS() {
     } | null,
   ) => {
     const added = addProductLine(
-      cart,
+      latestCart.current,
       product,
       batchId,
       batchNo,
@@ -755,12 +848,28 @@ export default function POS() {
     }
   };
 
+  // The server's answer; when it cannot be reached, the same answer worked out from what the POS keeps, marked local.
+  const orLocal = async <T,>(online: () => Promise<T>, local: () => any): Promise<T> => {
+    try {
+      return await online();
+    } catch (error) {
+      if (!isNetworkFailure(error) || !(await outOfReach())) throw error;
+      return { data: { success: true, data: local() }, local: true } as T;
+    }
+  };
+  const batchResolution = (product: any) => orLocal(() => resolveBatchForSale(Number(product.id), ANSWER_LIMIT_MS),
+    () => localBatchResolution(product, batchesRef.current, pendingBatchesRef.current, companyToday()));
+  const bundleByBarcode = (code: string) => orLocal(() => getBundleByBarcode(code, ANSWER_LIMIT_MS),
+    () => localBundleByBarcode(code, bundles, companyClock()));
+  const batchByBarcode = (code: string) => orLocal(() => getBatchByBarcode(code, ANSWER_LIMIT_MS),
+    () => localBatchByBarcode(code, batchesRef.current, productsForPos as any[], pendingBatchesRef.current, companyToday()));
+
   // Resolves which batch (if any) a stock-out of `product` should use,
   // per the mandatory-batch-resolution design: 0 valid batches + required
   // -> block, exactly 1 -> silently auto-assign (FEFO), >1 -> open a
   // picker and let the cashier choose. Products with requires_batch=false
   // and no batches at all skip straight through unaffected (action="none").
-  const addToCart = async (product: any) => {
+  const addToCart = (product: any) => untilAdded(async () => {
     if (blockEdit()) return;
     const blockReason = getUnsellableReason(product);
     if (blockReason) {
@@ -777,7 +886,7 @@ export default function POS() {
     // on save, see handleUnitSelectionSaved below.
     if (isUnitTracked(product)) {
       const lineKey = makeLineKey(product.id);
-      const existingLine = cart.find((item) => item.line_key === lineKey);
+      const existingLine = latestCart.current.find((item) => item.line_key === lineKey);
       setUnitSelectTarget(existingLine || product);
       return;
     }
@@ -788,7 +897,7 @@ export default function POS() {
     }
 
     try {
-      const res = await resolveBatchForSale(Number(product.id));
+      const res = await batchResolution(product);
       const resolution = res?.data?.data;
 
       if (!resolution || resolution.action === "none") {
@@ -817,19 +926,16 @@ export default function POS() {
         `Could not check batch availability for ${product.name || "item"}. Try again.`,
       );
     }
-  };
+  });
 
   // Adds every component of a scanned Bundle/Combo to the cart as ONE
   // user action. Each component gets the same FEFO/batch resolution a
   // normal single-item scan would (resolveBatchForSale), but nothing is
   // committed to `cart` until every component has resolved — folding all
   // of them into a single commitCartChange call at the end. This matters:
-  // calling commitAddToCart/addToCart in a loop would have each awaited
-  // iteration close over the SAME pre-scan `cart` value (React state
-  // doesn't re-render between awaits in one handler), so the second
-  // component would silently clobber the first's line instead of both
-  // landing — and it also keeps the combo as one undo-stack entry rather
-  // than N.
+  // a combo is accepted only complete, so a component that cannot be sold
+  // must leave the cart untouched — and it also keeps the combo as one
+  // undo-stack entry rather than N.
   //
   // Price allocation: a Bundle's own `price` is usually a discount off
   // the sum of its components' normal prices — that's the entire point of
@@ -852,6 +958,7 @@ export default function POS() {
       batchNo?: string;
       expiryDate?: string | null;
       batchCost?: number | null;
+      batchRates?: BatchPricingSource;
       qty: number;
     };
     const resolved: Resolved[] = [];
@@ -877,7 +984,7 @@ export default function POS() {
       }
 
       try {
-        const res = await resolveBatchForSale(Number(product.id));
+        const res = await batchResolution(product);
         const resolution = res?.data?.data;
 
         if (!resolution || resolution.action === "none") {
@@ -890,6 +997,7 @@ export default function POS() {
             batchNo: batch.batch_no,
             expiryDate: batch.expiry_date,
             batchCost: batch.purchase_cost,
+            batchRates: batch,
             qty: bi.qty,
           });
         } else if (resolution.action === "block") {
@@ -928,6 +1036,7 @@ export default function POS() {
     for (const r of resolved) {
       const lineKey = `${makeLineKey(r.product.id, r.batchId)}:bundle:${bundleInstanceId}`;
       const price = bundleAllocatedRate(Number(r.product.price) || 0, scale);
+      const normal = resolveBatchPrice(r.batchRates, r.product, "exclusive");
       const idx = nextCart.findIndex((item) => item.line_key === lineKey);
       if (idx !== -1) {
         nextCart[idx] = { ...nextCart[idx], qty: nextCart[idx].qty + r.qty };
@@ -942,6 +1051,9 @@ export default function POS() {
           batch_cost: Number(r.batchCost) || 0,
           expiry_date: r.expiryDate ?? null,
           line_key: lineKey,
+          // Price outside the combo, for a part that leaves it (setComboLineQty).
+          list_base_price: normal.price,
+          list_base_rate: normal.rate,
           bundle_id: bundle.id,
           bundle_instance_id: bundleInstanceId,
           bundle_name: bundle.name,
@@ -953,17 +1065,17 @@ export default function POS() {
     return true;
   };
 
-  const handleBundleCard = async (bundle: Bundle) => {
+  const handleBundleCard = (bundle: Bundle) => untilAdded(async () => {
     if (blockEdit()) return;
     try {
       // Revalidate active status and tenant scope through the existing scan API.
-      const response = await getBundleByBarcode(bundle.barcode);
+      const response = await bundleByBarcode(bundle.barcode);
       const current = response.data.data;
       if (await addBundleToCart(current)) toast.success(`${current.name} added (${current.items.length} items).`);
     } catch {
       toast.error("Combo unavailable. Refresh the catalog or check scan permission.");
     }
-  };
+  });
 
   // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
   // Resolution order (2026-09-09, reordered for scan latency):
@@ -990,7 +1102,7 @@ export default function POS() {
   // message. The backend (expiryPolicyService.validate_and_consume_batches)
   // remains the sole place batch.quantity is actually decremented, at
   // invoice save.
-  const handleScan = async (rawValue: string) => {
+  const handleScan = (rawValue: string) => untilAdded(async () => {
     const value = rawValue.trim();
     if (!value) return;
     if (blockEdit()) return;
@@ -1003,8 +1115,8 @@ export default function POS() {
     }
 
     const [bundleResult, batchResult] = await Promise.allSettled([
-      getBundleByBarcode(value),
-      getBatchByBarcode(value),
+      bundleByBarcode(value),
+      batchByBarcode(value),
     ]);
 
     if (bundleResult.status === "fulfilled") {
@@ -1042,7 +1154,7 @@ export default function POS() {
 
         const lineKey = makeLineKey(product.id, batch.batch_id);
         const alreadyInCart =
-          cart.find((item) => item.line_key === lineKey)?.qty || 0;
+          latestCart.current.find((item) => item.line_key === lineKey)?.qty || 0;
         if (batch.quantity <= 0 || alreadyInCart + 1 > batch.quantity) {
           toast.error(
             `Batch ${batch.batch_no} does not have enough stock (${batch.quantity} available).`,
@@ -1050,6 +1162,12 @@ export default function POS() {
           return;
         }
 
+        if (batch.isExpired && (batchResult.value as any)?.local) {
+          // Without the server its expiry rule (allow, warn or block) cannot be asked, and an offline bill is already
+          // paid when the server sees it: expired stock is not sold offline.
+          toast.error(`Batch ${batch.batch_no} expired on ${batch.expiry_date}. Expired stock cannot be sold offline.`);
+          return;
+        }
         if (batch.isExpired) {
           // Warn only — do not block here. The server (expiryPolicyService,
           // reused unchanged) is the single source of truth for whether an
@@ -1082,6 +1200,19 @@ export default function POS() {
     }
 
     toast.error(`Barcode not found: ${value}`);
+  });
+
+  // A combo's line got another quantity (rules in setComboLineQty). `lines` is the cart it starts from.
+  const commitComboQty = (lines: any[], line: any, qty: number) => {
+    const priceRemoved = declinedOfferCampaignIds.includes(-Number(line.bundle_id));
+    const next = setComboLineQty(lines, line.line_key, qty, priceRemoved);
+    commitCartChange(next);
+    const ordinary = next.filter((item) => !item.bundle_id && !lines.includes(item));
+    new Set(ordinary.map((item) => Number(item.id))).forEach(priceProduct);
+    if (priceRemoved || !ordinary.length) return;
+    const held = Number(line.qty);
+    toast(qty > held ? comboExtraMessage(line.name || "item", held) : comboEndedMessage(line.bundle_name),
+      { id: "combo-change", icon: "ℹ️" });
   };
 
   // `lineKey` — the (product_id, batch_id) composite identity, NOT just
@@ -1093,9 +1224,13 @@ export default function POS() {
     // unit picker (addToCart pre-checks the current selection); "-" drops the
     // last unit; "remove" removes the line. Nothing is reserved server-side
     // for a draft selection, so there is nothing to release here.
-    const change = changeLineQty(cart, lineKey, type);
+    const change = changeLineQty(latestCart.current, lineKey, type);
     if (change.kind === "reopen-picker") {
       addToCart(change.item);
+      return;
+    }
+    if (change.kind === "combo") {
+      commitComboQty(latestCart.current, change.item, change.qty);
       return;
     }
     commitCartChange(change.cart);
@@ -1112,11 +1247,11 @@ export default function POS() {
     if (blockEdit()) return;
     if (!unitSelectTarget) return;
     const lineKey = makeLineKey(unitSelectTarget.id);
-    const exist = cart.find((item) => item.line_key === lineKey);
+    const exist = latestCart.current.find((item) => item.line_key === lineKey);
 
     if (exist) {
       commitCartChange(
-        cart.map((item) =>
+        latestCart.current.map((item) =>
           item.line_key === lineKey
             ? { ...item, qty: unitIds.length, unit_ids: unitIds }
             : item,
@@ -1124,7 +1259,7 @@ export default function POS() {
       );
     } else {
       commitCartChange([
-        ...cart,
+        ...latestCart.current,
         {
           ...unitSelectTarget,
           qty: unitIds.length,
@@ -1139,37 +1274,17 @@ export default function POS() {
 
   const updateCartItem = (updatedItem: any) => {
     if (blockEdit()) return;
-    const safePrice = Math.max(Number(updatedItem.price || updatedItem.rate || 0) || 0, 0);
-    const safeQty = Math.max(Number(updatedItem.qty || 0) || 0, 0);
-    const safeDiscPct = Math.min(Math.max(Number(updatedItem.discount_pct || 0) || 0, 0), 100);
-    commitCartChange(
-      cart
-        .map((item) => {
-          if (item.line_key !== updatedItem.line_key) return item;
-          const merged = {
-            ...item,
-            ...updatedItem,
-            price_source: safePrice === Number(item.price || item.rate || 0) ? item.price_source : "manual",
-            price: safePrice,
-            rate: safePrice,
-            qty: safeQty,
-            discount_pct: safeDiscPct,
-            unit: updatedItem.unit || item.unit || "Nos",
-            specification: updatedItem.specification || "",
-          };
-          // Defensive regen, not currently reachable: CartItemEditModal has
-          // no batch/product selector today, so product_id/batch_id never
-          // actually change here. If a future edit flow adds one, this keeps
-          // line_key correct instead of silently going stale (see the RULE
-          // comment on makeLineKey above).
-          merged.line_key = makeLineKey(
-            merged.id ?? merged.product_id,
-            merged.batch_id,
-          );
-          return merged;
-        })
-        .filter((item) => Number(item.qty || 0) > 0),
-    );
+    const lines = latestCart.current;
+    const line = lines.find((item) => item.line_key === updatedItem.line_key);
+    if (line) {
+      const edited = editedCartLine(line, updatedItem);
+      if (line.bundle_id && edited.qty !== Number(line.qty)) {
+        const kept = { ...edited, qty: line.qty };
+        commitComboQty(lines.map((item) => (item === line ? kept : item)), kept, edited.qty);
+      } else {
+        commitCartChange(lines.map((item) => (item === line ? edited : item)).filter((item) => Number(item.qty || 0) > 0));
+      }
+    }
     setEditingCartItem(null);
   };
 
@@ -1350,6 +1465,7 @@ export default function POS() {
   };
 
   const loadInvoiceIntoBrowse = async (invoiceId: number) => {
+    if (refuseWhileChanging()) return;
     setBrowseLoading(true);
     try {
       const res = await getInvoiceById(invoiceId);
@@ -1394,7 +1510,6 @@ export default function POS() {
     // when browsing began from a blank draft).
     const saved = browseStashRef.current.exit();
     const restoredCart = saved?.cart ?? [];
-    latestCart.current = restoredCart;
     setCart(restoredCart);
     setSelectedCustomer(saved?.customer ?? null);
     trackSale(saved?.customer);
@@ -1556,14 +1671,16 @@ export default function POS() {
       setShowSalesInfo(true);
     },
     onHoldClick: () => {
-      if (browsingInvoiceId != null) return;
+      if (browsingInvoiceId != null || refuseWhileChanging()) return;
       setShowHoldInvoice(true);
       setCartSheetOpen(false);
     },
-    onRecallClick: () => setShowRecall(true),
+    onRecallClick: () => {
+      if (!refuseWhileChanging()) setShowRecall(true);
+    },
     recallCount: heldInvoices.length,
     onPayClick: () => {
-      if (browsingInvoiceId != null) return;
+      if (browsingInvoiceId != null || refuseWhileChanging()) return;
       const block = getPaymentBlock(cart, !!selectedEmployee);
       if (block) {
         toast.error(block.message);
@@ -1743,6 +1860,9 @@ export default function POS() {
           onClose={() => setBatchPromptProduct(null)}
           productId={batchPromptProduct?.id}
           productName={batchPromptProduct?.name}
+          offlineBatches={batchPromptProduct
+            ? validBatchesForSale(batchesRef.current, Number(batchPromptProduct.id), pendingBatchesRef.current, companyToday())
+            : undefined}
           onSelect={(batch) => {
             if (batchPromptProduct) {
               commitAddToCart(
@@ -1897,6 +2017,7 @@ export default function POS() {
           declinedOfferCampaignIds={declinedOfferCampaignIds}
           selectedBundleIds={selectedBundleIds}
           pricingCart={pricingCart}
+          saleChanging={saleChanging}
           onCartAdjusted={setCart}
           onBack={() => setShowPaymentPage(false)}
           priceHeld={priceHoldId != null}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getTaxSettings } from "../services/creations/taxSettingsService";
 import { currencyDecimals } from "../utils/money";
+import { withOfflineCopy } from "../offline/offlineCopy";
 
 export type RoundingMode = "nearest" | "up" | "down";
 
@@ -12,7 +13,8 @@ export function useSalesRounding(): { step: number; mode: RoundingMode } {
   const [rounding, setRounding] = useState<{ step: number; mode: RoundingMode }>({ step: 0, mode: "nearest" });
   useEffect(() => {
     let cancelled = false;
-    getTaxSettings()
+    // Kept for offline work: an offline POS bill is rounded the same way.
+    withOfflineCopy("tax-settings", () => getTaxSettings())
       .then((res) => {
         const raw = res?.data?.data?.total_rounding;
         const step = STEPS[String(raw)] ?? 0;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { getBatches, type Batch } from "../../services/inventory/batchService";
+import { isNetworkFailure } from "../../offline/offlineBilling";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { formatMoney } from "../../utils/currency";
 
@@ -10,6 +11,8 @@ interface BatchPickerModalProps {
   productId?: number | null;
   productName?: string;
   onSelect: (batch: Batch) => void;
+  /** Retail POS without internet: the batches it may sell now (in stock, not expired), from what it keeps. */
+  offlineBatches?: Batch[];
 }
 
 const formatExpiry = (value?: string | null) => {
@@ -63,6 +66,7 @@ export default function BatchPickerModal({
   productId,
   productName,
   onSelect,
+  offlineBatches,
 }: BatchPickerModalProps) {
   const [search, setSearch] = useState("");
   const [includeOutOfStock, setIncludeOutOfStock] = useState(false);
@@ -78,7 +82,12 @@ export default function BatchPickerModal({
       in_stock_only: !includeOutOfStock,
     })
       .then((res) => setBatches(res?.data?.data ?? []))
-      .catch(() => setBatches([]))
+      .catch((error) => {
+        const term = search.trim().toLowerCase();
+        setBatches(offlineBatches && isNetworkFailure(error)
+          ? offlineBatches.filter((batch) => !term || String(batch.batch_no).toLowerCase().includes(term))
+          : []);
+      })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, productId, search, includeOutOfStock]);

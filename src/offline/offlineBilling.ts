@@ -68,10 +68,15 @@ export class OutOfNumbersError extends Error {
  * split tender (those need server-side checks that cannot run offline). Returns the reason it
  * is not allowed, or null when it is.
  */
-export function offlineBlockReason(opts: { hasKotContext: boolean; multiMode: boolean; paymentModeKey: string }): string | null {
+/** Why this sale cannot be billed offline, or null. `modes`: the sale's tenders (all parts of a split).
+ *  Cash, UPI, card and bank are taken offline, the cashier confirming the money on the shop's own QR or card
+ *  machine (2026-12-25, as Shopify POS takes manual payments offline). Credit needs the server: the customer's
+ *  limit and balance cannot be checked without it. */
+export function offlineBlockReason(opts: { hasKotContext: boolean; modes: string[] }): string | null {
   if (opts.hasKotContext) return "KOT bills need a connection.";
-  if (opts.multiMode) return "Split payments need a connection. Use cash.";
-  if (opts.paymentModeKey !== "cash") return "Only cash sales can be billed offline.";
+  if (opts.modes.some((mode) => ["credit", "customer_credit"].includes(String(mode || "").trim().toLowerCase()))) {
+    return "Credit sales need a connection. Use cash, UPI, card or bank.";
+  }
   return null;
 }
 

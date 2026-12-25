@@ -9,7 +9,7 @@ export const getInventoryFeatures = () => api.get("/inventory/feature-settings")
 export const setInventoryFeature = (feature, enabled) =>
   api.put(`/inventory/feature-settings/${feature}`, { enabled });
 
-export const resolvePrice = (params) => api.get("/pricing/resolve", { params });
+export const resolvePrice = (params, timeout = 0) => api.get("/pricing/resolve", { params, timeout });
 export const getPriceLists = () => api.get("/price-lists");
 export const createPriceList = (payload) => api.post("/price-lists", payload);
 export const updatePriceList = (listId, payload) => api.put(`/price-lists/${listId}`, payload);

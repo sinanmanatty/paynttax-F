@@ -17,6 +17,8 @@ export interface InvoiceItemCreate {
   bundle_instance_id?: string;
   bundle_name?: string;
   bundle_price?: number;
+  // Offline POS bill only: the offers on this printed line (the server checks them against its own campaigns).
+  promotion_snapshot?: Record<string, unknown>;
   /** Editing: the InvoiceItem.id this line was loaded from -- lets the
    *  backend keep a POSTED line's frozen Tax-on-Margin snapshot. */
   invoice_item_id?: number;
@@ -212,7 +214,8 @@ export interface InvoiceOut {
 
 export const getNextInvoiceNo = () => api.get("/sale/next-no");
 
-export const createInvoice = (data: InvoiceCreate) => api.post("/sale", data);
+/** `config.timeout` in milliseconds (none by default). */
+export const createInvoice = (data: InvoiceCreate, config?: { timeout?: number }) => api.post("/sale", data, config);
 
 export const updateInvoice = (id: number, data: InvoiceCreate) =>
   api.put(`/sale/${id}`, data);

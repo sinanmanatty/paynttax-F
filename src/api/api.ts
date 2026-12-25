@@ -5,10 +5,18 @@ import { useAuthStore } from "../store/authStore";
 // @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
 import { endSupportSession, getSupportReturn } from "../utils/supportSession";
+import {
+  asPing, configureServerReach, noteAnswer, noteFailure, PING_TIMEOUT_MS, trackRequest,
+} from "../offline/serverReach";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
 });
+
+// Is the server there? A failed or very slow request makes offline/serverReach check the API root (needs no
+// login); while the server is out of reach requests fail at once, so the POS can bill offline without waiting.
+configureServerReach(() => api.get("/", asPing({ timeout: PING_TIMEOUT_MS })));
+api.interceptors.request.use(trackRequest);
 
 // ADD TOKEN AUTOMATICALLY
 api.interceptors.request.use(
@@ -145,5 +153,7 @@ api.interceptors.response.use((response) => {
   }
   return Promise.reject(error);
 });
+
+api.interceptors.response.use(noteAnswer, (error) => Promise.reject(noteFailure(error)));
 
 export default api;

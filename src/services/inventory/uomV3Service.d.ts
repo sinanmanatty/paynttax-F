@@ -12,7 +12,8 @@ export function adoptBaseUnit(productId: number | string, unitId: number | strin
 export function getInventoryFeatures(): ApiCall;
 export function setInventoryFeature(feature: string, enabled: boolean): ApiCall;
 
-export function resolvePrice(params: Record<string, unknown>): ApiCall;
+/** `timeout` in milliseconds; 0 = no limit. */
+export function resolvePrice(params: Record<string, unknown>, timeout?: number): ApiCall;
 export function getPriceLists(): ApiCall;
 export function createPriceList(payload: Record<string, unknown>): ApiCall;
 export function updatePriceList(listId: number | string, payload: Record<string, unknown>): ApiCall;
