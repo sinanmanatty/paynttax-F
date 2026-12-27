@@ -133,5 +133,6 @@ export const getQuotationSummary = () => api.get("/quotation/summary");
  * (same base path as getAllQuotations — no "/billing" prefix, `api`
  * already carries whatever base the rest of this file's calls use)
  */
-export const getQuotationsByCustomer = (customerId: number) =>
-  api.get("/quotation", { params: { customer_id: customerId } });
+// unbilled=true leaves out quotations already billed or rejected, for "Create Invoice From".
+export const getQuotationsByCustomer = (customerId: number, unbilled = false) =>
+  api.get("/quotation", { params: { customer_id: customerId, ...(unbilled ? { unbilled: true } : {}) } });

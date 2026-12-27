@@ -1314,23 +1314,30 @@ const TABS = [
   ["returns", "Returned goods", "RETURN_RECEIPTS"], ["settings", "Settings"],
 ];
 
-export default function UomGovernancePage() {
+/** returnsOnly: Sales > Returned Goods, the Returned goods tab alone and labelled as a Sales page. */
+export default function UomGovernancePage({ returnsOnly = false }) {
   const role = useAuthStore((state) => state.role);
   const permissions = useAuthStore((state) => state.permissions);
   const mayPrice = canWrite(role, permissions, "ITEM");       // same rule as editing one item
   const returnId = new URLSearchParams(window.location.search).get("return") || "";
-  const [tab, setTab] = useState(returnId ? "returns" : mayPrice ? "items" : "lists");
+  const [tab, setTab] = useState(returnId || returnsOnly ? "returns" : mayPrice ? "items" : "lists");
   const [pricesOpened, setPricesOpened] = useState(false);
   const features = useFeatures();
   const pendingPrices = usePriceApprovalStore((state) => state.pending);
   // A feature the server has not released has no tab at all.
-  const tabs = TABS.filter(([key, , feature]) => (key !== "items" || mayPrice) && (!feature || features.released(feature)));
-  const active = tabs.some(([key]) => key === tab) ? tab : "lists";
+  // A tab is offered only to someone who can use it (the server refuses the rest): a cashier with Sales Return
+  // sees Returned goods only, not the price lists' Delete buttons or the company switches.
+  const can = (permission) => canWrite(role, permissions, permission);
+  const allowed = { items: mayPrice, lists: can("PRICE_LIST") || can("INVENTORY"),
+    approvals: can("PRICE_OVERRIDE_APPROVE"), returns: can("SALES_RETURN") || can("INVENTORY"), settings: role === "admin" };
+  const tabs = TABS.filter(([key, , feature]) => allowed[key] && (!feature || features.released(feature))
+    && (!returnsOnly || key === "returns"));
+  const active = tabs.some(([key]) => key === tab) ? tab : tabs.some(([key]) => key === "lists") ? "lists" : tabs[0]?.[0];
   // Once opened, the price sheet stays mounted so typed prices survive a look at another tab.
   if (active === "items" && !pricesOpened) setPricesOpened(true);
   return <Layout><div className="min-w-0 space-y-3 p-2 sm:p-4">
-    <Breadcrumb type="purchase" label="Units, Pricing & Returns" />
-    <ModuleTabs type="inventory" />
+    {returnsOnly ? <Breadcrumb type="billing" label="Returned Goods" /> : <Breadcrumb type="purchase" label="Units, Pricing & Returns" />}
+    <ModuleTabs type={returnsOnly ? "billing" : "inventory"} />
     {features.error && <p role="alert" className="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{features.error}</p>}
     {!features.loaded ? <p className={help}>Loading…</p> : <>
       <div role="tablist" aria-label="Sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
@@ -1354,6 +1361,7 @@ export default function UomGovernancePage() {
         <ReturnReceipts initialReturnId={returnId} />
       </>}
       {active === "settings" && <Settings features={features} />}
+      {tabs.length === 0 && <p className={help}>Returned goods is not turned on for this company.</p>}
     </>}
   </div></Layout>;
 }

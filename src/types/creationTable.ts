@@ -304,7 +304,15 @@ export type StockLocation = {
 export type Counter = {
   id: number;
   name: string;
-  localName: string;
+  code?: string | null;
+  branch_id?: number | null;
+  branch_name?: string | null;
+  is_active?: boolean;
+  local_name?: string | null;
+  localName?: string;
+  display_order?: number | null;
+  /** Who has the counter open now (null when it is closed). */
+  open_shift?: { shift_id: number; opened_at: string; opened_by: string } | null;
   createdDate: string;
 };
 

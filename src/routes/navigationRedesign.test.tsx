@@ -146,6 +146,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Supplier",
         "Branch",
         "Warehouse",
+        "Counters",
         "Users",
         "Employee",
         "Vehicle",

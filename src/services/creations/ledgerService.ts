@@ -5,8 +5,14 @@ import { getPaymentModes } from "./paymentModeService";
 // (hidden by default so it doesn't clutter the manual voucher-entry ledger
 // picker / Ledger Master list). Ledger Report needs it true — pulling a
 // bank account's own statement is a standard accounting requirement.
-export const getAllLedgers = (includeBankLedgers = false) =>
-  api.get("/ledger", { params: includeBankLedgers ? { include_bank_ledgers: true } : {} });
+// includeAutoParties=true also returns the built-in Cash Sale / Cash Purchase ledgers, for totals of money owed.
+export const getAllLedgers = (includeBankLedgers = false, includeAutoParties = false) =>
+  api.get("/ledger", {
+    params: {
+      ...(includeBankLedgers ? { include_bank_ledgers: true } : {}),
+      ...(includeAutoParties ? { include_auto_parties: true } : {}),
+    },
+  });
 
 export const getPaymentModeLedgers = async () => {
   const [ledgerRes, modeRes] = await Promise.all([

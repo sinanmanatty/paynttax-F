@@ -47,6 +47,7 @@ import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode, resolveBatchForSale } from "../../services/inventory/batchService";
 import { getBundleByBarcode } from "../../services/inventory/bundleService";
+import { getStockLocationPreference } from "../../services/creations/stockLocationService";
 import { changeComboQuantity, comboEndedMessage, comboExtraMessage, comboKey, prepareBundleComponents } from "../../services/inventory/bundleCart";
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { isUnmappedTaxLine } from "../../utils/purchaseOrderTaxMapping";
@@ -933,18 +934,39 @@ export default function ProductTable({
   const [locationStockCatalog, setLocationStockCatalog] = useState<Record<number, { qty: number; unit?: string }>>({});
   const [stockLoadFailed, setStockLoadFailed] = useState(false);
   const [locationStockUnavailable, setLocationStockUnavailable] = useState(false);
+  // Quotation, order, delivery note and proforma have no store of their own: their item search showed every
+  // branch's stock added up (2026-12-26). They now show the store the user's documents default to.
+  const isOfferDocument = type === "quotation" || type === "sales_order" || type === "delivery_note" || type === "proforma_invoice";
+  const [documentStockLocation, setDocumentStockLocation] = useState<{ id: number; name: string } | null>(null);
+  useEffect(() => {
+    if (!isOfferDocument || salesStockLocationId) {
+      setDocumentStockLocation(null);
+      return;
+    }
+    let live = true;
+    Promise.resolve()
+      .then(() => getStockLocationPreference())
+      .then((response: any) => {
+        if (!live) return;
+        const data = response?.data?.data ?? response?.data;
+        const id = Number(data?.stock_location_id);
+        setDocumentStockLocation(Number.isInteger(id) && id > 0 ? { id, name: String(data?.stock_location_name || "") } : null);
+      })
+      .catch(() => { if (live) setDocumentStockLocation(null); });
+    return () => { live = false; };
+  }, [isOfferDocument, salesStockLocationId]);
+  const catalogLocationId = salesStockLocationId
+    ? ((type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") ? salesStockLocationId : null)
+    : (isOfferDocument ? documentStockLocation?.id ?? null : null);
+  const catalogLocationName = salesStockLocationId ? salesStockLocationName : documentStockLocation?.name;
   useEffect(() => {
     setLocationStockUnavailable(false);
-    const hasSelectedLocation = Boolean(
-      (type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") &&
-      salesStockLocationId,
-    );
-    if (!hasSelectedLocation || !salesStockLocationId) {
+    if (!catalogLocationId) {
       setLocationStockCatalog({});
       return;
     }
     let live = true;
-    getStockReport(salesStockLocationId)
+    getStockReport(catalogLocationId)
       .then((res) => {
         if (!live) return;
         const rowsList: any[] = res?.data?.data ?? [];
@@ -966,7 +988,7 @@ export default function ProductTable({
         setLocationStockUnavailable(true);
       });
     return () => { live = false; };
-  }, [type, salesStockLocationId]);
+  }, [catalogLocationId]);
   const stockProductIds = useMemo(() => [...new Set(rows.filter((row) =>
     Number(row.product_id) > 0 && row.is_inventory_tracked !== false).map((row) => Number(row.product_id)))].sort(), [rows]);
   const stockProductKey = stockProductIds.join(",");
@@ -2578,8 +2600,8 @@ export default function ProductTable({
                             <ProductSearchInput
                               value={String(val)}
                               forPurchase={forPurchase}
-                              locationStock={(type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") && salesStockLocationId ? locationStockCatalog : undefined}
-                              stockLocationName={salesStockLocationName}
+                              locationStock={catalogLocationId ? locationStockCatalog : undefined}
+                              stockLocationName={catalogLocationName}
                               stockUnavailable={locationStockUnavailable}
                               onBarcode={type === "billing" && !isPresetMode ? handleBarcodeScanned : undefined}
                               serviceOnly={type === "service_invoice"}

@@ -66,6 +66,17 @@ export interface UnassignedLegacyPurchaseSummary {
 }
 
 export interface UserDashboardData {
+  /** This user's buying and money work today (purchase and accounts staff). Absent from an older server. */
+  work?: {
+    purchaseCount: number;
+    purchaseTotal: number;
+    purchaseReturnCount: number;
+    purchaseReturnTotal: number;
+    receiptCount: number;
+    receiptTotal: number;
+    paymentCount: number;
+    paymentTotal: number;
+  };
   kpis: {
     mySales: number;
     myBillCount: number;

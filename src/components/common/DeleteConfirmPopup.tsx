@@ -52,6 +52,8 @@ export default function DeleteConfirmPopup({
   };
 
   const displayMessage = formatMessage(message);
+  // A box that only reports an error asks nothing: one "OK", not "Cancel / Yes".
+  const isError = title === "Error";
 
   // Lock body scroll when open
   useEffect(() => {
@@ -79,19 +81,21 @@ export default function DeleteConfirmPopup({
         <p className="text-sm text-gray-500">{displayMessage}</p>
 
         <div className="flex justify-end gap-3">
-          <button
-            onClick={onClose}
-            disabled={confirmLoading}
-            className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
+          {!isError && (
+            <button
+              onClick={onClose}
+              disabled={confirmLoading}
+              className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          )}
           <button
             onClick={onConfirm}
             disabled={confirmLoading}
             className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {confirmLoading ? "Working…" : "Yes"}
+            {confirmLoading ? "Working…" : isError ? "OK" : "Yes"}
           </button>
         </div>
       </div>

@@ -263,7 +263,7 @@ export const creationRoutes = (
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
-            permission="COUNTRIES"
+            permission="BRANCH"
           >
             <CounterPage />
           </ProtectedRoute>

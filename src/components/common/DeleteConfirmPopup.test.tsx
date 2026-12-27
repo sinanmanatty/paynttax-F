@@ -51,3 +51,12 @@ it("renders nothing when closed", () => {
   render(<DeleteConfirmPopup open={false} onClose={() => {}} onConfirm={() => {}} />);
   expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
 });
+
+it("an error box has one OK button, not Cancel and Yes", () => {
+  const onConfirm = vi.fn();
+  render(<DeleteConfirmPopup open title="Error" message="Stock location required" onClose={() => {}} onConfirm={onConfirm} />);
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});

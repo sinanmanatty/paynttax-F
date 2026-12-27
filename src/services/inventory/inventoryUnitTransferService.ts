@@ -15,6 +15,7 @@ export type QuantityTransferLine = {
 };
 export type QuantityTransfer = {
     id: number; transfer_no: string; source_location_id: number; destination_location_id: number;
+    source_location_name?: string | null; destination_location_name?: string | null;
     status: string; created_at: string; updated_at: string; quantity_items: QuantityTransferLine[];
 };
 export type QuantityTransferCreate = {

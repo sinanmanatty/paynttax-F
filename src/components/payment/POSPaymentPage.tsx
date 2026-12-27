@@ -48,6 +48,8 @@ import type { PrintMode } from "../../context/PrintSettingsContext";
 import { formatMoney } from "../../utils/currency";
 
 type Props = {
+  // The cashier's open counter shift (components/POS/till): every bill of the counter carries it. Null without counters.
+  shiftId?: number | null;
   total: number;
   customerName?: string;
   customer?: any;
@@ -166,6 +168,7 @@ function loggedInName(): string {
 }
 
 export default function POSPaymentPage({
+  shiftId = null,
   total,
   customerName = "Cash Sale",
   customer,
@@ -259,6 +262,9 @@ export default function POSPaymentPage({
   const grandTotal = roundMoney(grandTotalBeforeRoundOff + roundOffAmount);
   const effectiveAdjustment = roundMoney(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  // A Credit part of a split is still owed, so it is not shown as paid.
+  const creditTotal = payments.reduce(
+    (sum, payment) => sum + (payment.mode.trim().toLowerCase() === "credit" ? Number(payment.amount || 0) : 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
   const paymentModes = useMemo(() => {
@@ -436,6 +442,7 @@ export default function POSPaymentPage({
   };
 
   const buildPayload = (): InvoiceCreate => ({
+    shift_id: shiftId ?? undefined,
     declined_offer_campaign_ids: hasKotContext ? [] : declinedOfferCampaignIds,
     selected_bundle_ids: hasKotContext ? [] : selectedBundleIds,
     customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
@@ -1003,7 +1010,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={formatMoney(paidTotal)}
+                        value={formatMoney(roundMoney(paidTotal - creditTotal))}
                         className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
                       />
                     </label>
@@ -1014,7 +1021,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={formatMoney(grandTotal - paidTotal)}
+                        value={formatMoney(roundMoney(grandTotal - paidTotal + creditTotal))}
                         className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
                       />
                     </label>
@@ -1090,6 +1097,9 @@ export default function POSPaymentPage({
         saleTotal={grandTotal}
         paymentModes={paymentModes}
         initialPayments={multiMode ? payments : []}
+        partyName={customer?.id && Number(customer.id) > 0
+          ? `Credit to ${customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName}`
+          : "Choose a customer on the bill first"}
         eligibleBanks={eligibleBanks}
         defaultBankId={defaultEligibleBank ? getBankId(defaultEligibleBank) ?? null : null}
       />

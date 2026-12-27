@@ -130,6 +130,8 @@ function mapTransaction(transaction: TransactionOut) {
     date: fmtDate(transaction.date, transaction.created_at),
     rawDate: transaction.date || "",
     method: getPaymentMethod(transaction.payment_method),
+    user: transaction.created_by || "-",
+    branch: transaction.branch_name || "-",
     total: fmtMoney(transaction.sub_total, currency),
     discount: fmtMoney(transaction.discount_amount, currency),
     tax: fmtMoney(transaction.tax_amount, currency),
@@ -145,6 +147,7 @@ function mapTransaction(transaction: TransactionOut) {
       { label: "Phone", value: transaction.phone || "—" },
       { label: "TRN No", value: transaction.trn_no || "—" },
       { label: "Branch", value: transaction.branch_name || "—" },
+      { label: "User", value: transaction.created_by || "-" },
       {
         label: "Payment Mode",
         value: getPaymentMethod(transaction.payment_method),
@@ -255,6 +258,9 @@ export default function TransactionHistoryPage() {
     );
   }, [filteredData, statusParam]);
   const statusLabel = statusParam ? `${statusParam.toUpperCase()} invoices` : "";
+  // Search By > Branch picks from the branches in the loaded invoices.
+  const branchOptions = useMemo(() => [...new Set(transactions.map((row) => String(row.branch || "")).filter(
+    (name) => name && name !== "-"))].sort().map((name) => ({ value: name, label: name })), [transactions]);
 
   const filterColumns = transactionColumns
     .filter((column) => column.key && column.label)
@@ -294,6 +300,8 @@ export default function TransactionHistoryPage() {
         { key: "tax", label: "Tax", align: "right" },
         { key: "adjustment", label: "Adjustment", align: "right" },
         { key: "net", label: "Net Total", align: "right" },
+        { key: "user", label: "User" },
+        { key: "branch", label: "Branch" },
         { key: "status", label: "Status" },
       ],
       rows: reportRows,
@@ -312,6 +320,8 @@ export default function TransactionHistoryPage() {
       ["tax", "Tax"],
       ["adjustment", "Adjustment"],
       ["net", "Net Total"],
+      ["user", "User"],
+      ["branch", "Branch"],
       ["status", "Status"],
     ];
     const escapeCsv = (value: unknown) =>
@@ -350,6 +360,7 @@ export default function TransactionHistoryPage() {
 
           <SearchAndNavigateRow
             columns={filterColumns}
+            selectOptionsByColumn={{ branch: branchOptions }}
             showDate
             initialFromDate={dateMode === "all" ? undefined : today}
             initialToDate={dateMode === "all" ? undefined : today}

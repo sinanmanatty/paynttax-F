@@ -40,7 +40,7 @@ export default function AdminFinancialPosition() {
     setLoading(true);
     Promise.all([
       Promise.resolve(getBanks()).catch(() => null),
-      Promise.resolve(getAllLedgers()).catch(() => null),
+      Promise.resolve(getAllLedgers(false, true)).catch(() => null),
     ])
       .then(([bankRes, ledgerRes]) => {
         if (!active) return;

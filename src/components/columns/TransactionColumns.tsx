@@ -7,6 +7,8 @@ export type TransactionRow = {
     customer: string;
     initials: string;
     method: string;
+    user?: string;
+    branch?: string;
     total: string;
     discount: string;
     tax: string;
@@ -95,6 +97,19 @@ export const transactionColumns: Column<TransactionRow>[] = [
             </span>
         ),
         renderTotal: (total) => formatMoney(total),
+    },
+
+    {
+        key: "user",
+        label: "USER",
+        render: (row) => <span className="text-gray-700">{row.user || "-"}</span>,
+    },
+
+    {
+        // Which branch billed it (2026-12-26): the admin sees every branch's invoices here.
+        key: "branch",
+        label: "BRANCH",
+        render: (row) => <span className="text-gray-700">{row.branch || "-"}</span>,
     },
 
     {

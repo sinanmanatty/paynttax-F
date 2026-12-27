@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import cashBookColumns from "../../components/reports/cashBookColumns";
 import { getCashBook, getReportErrorMessage } from "../../services/reports/reportsService";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
+import { useStatementBranchScope } from "../../components/hooks/useStatementBranchScope";
 import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 
 const localDate = (date: Date) => {
@@ -24,14 +27,17 @@ export default function CashBookReportPage() {
   const [activeFilters, setActiveFilters] = useState<{ fromDate?: string; toDate?: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const branchScope = useStatementBranchScope();
+  const lastFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadCashBook = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    lastFilters.current = filters ?? null;
     setErrorMessage(null);
     setActiveFilters(filters ?? null);
     setLoading(true);
     getCashBook({
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
-    })
+    }, branchScope)
       .then(setData)
       .catch((error) => {
         setData([]);
@@ -41,8 +47,9 @@ export default function CashBookReportPage() {
   };
 
   useEffect(() => {
-    loadCashBook(initialFilters);
-  }, [initialFilters]);
+    loadCashBook(lastFilters.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "cash_book",
@@ -65,6 +72,7 @@ export default function CashBookReportPage() {
       navigate(`/report/ledger-report?${params.toString()}`);
     },
     initialFilters,
+    filtersSlot: <AdminBranchSelector />,
     serverDateFilter: true,
     onFilterChange: loadCashBook,
     loading,

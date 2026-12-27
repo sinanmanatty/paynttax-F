@@ -189,7 +189,7 @@ export default function QuantityTransfersPanel() {
       {detail && (
         <div className="bg-white shadow rounded p-4 mb-4">
           <div className="flex justify-between mb-2">
-            <div className="font-semibold">{detail.transfer_no}: {locName(detail.source_location_id)} to {locName(detail.destination_location_id)}
+            <div className="font-semibold">{detail.transfer_no}: {detail.source_location_name ?? locName(detail.source_location_id)} to {detail.destination_location_name ?? locName(detail.destination_location_id)}
               <span className={`ml-2 px-2 text-xs rounded-full ${badge(detail.status)}`}>{detail.status.toUpperCase()}</span></div>
             <button onClick={() => setDetail(null)}>Close</button>
           </div>
@@ -228,8 +228,8 @@ export default function QuantityTransfersPanel() {
           <tbody className="divide-y divide-gray-200">
             {transfers.map((t) => (
               <tr key={t.id}>
-                <td className="px-6 py-3">{t.transfer_no}</td><td className="px-6 py-3">{locName(t.source_location_id)}</td>
-                <td className="px-6 py-3">{locName(t.destination_location_id)}</td>
+                <td className="px-6 py-3">{t.transfer_no}</td><td className="px-6 py-3">{t.source_location_name ?? locName(t.source_location_id)}</td>
+                <td className="px-6 py-3">{t.destination_location_name ?? locName(t.destination_location_id)}</td>
                 <td className="px-6 py-3">{t.quantity_items.reduce((s, l) => s + l.pending_qty, 0)}</td>
                 <td className="px-6 py-3"><span className={`px-2 text-xs rounded-full ${badge(t.status)}`}>{t.status.toUpperCase()}</span></td>
                 <td className="px-6 py-3">{new Date(t.created_at).toLocaleDateString()}</td>

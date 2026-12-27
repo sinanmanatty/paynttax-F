@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Download, Filter, Printer, Send } from "lucide-react";
 import toast from "react-hot-toast";
 import { useLocation } from "react-router-dom";
@@ -9,6 +9,9 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getBanks } from "../../services/creations/bankService";
 import { getLedgerReport } from "../../services/reports/reportsService";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
+import { useStatementBranchScope } from "../../components/hooks/useStatementBranchScope";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { getResponseList } from "../../utils/apiResponse";
 import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
@@ -266,6 +269,16 @@ export default function LedgerReportPage() {
       ? banks.filter((bank) => (bank.name || "").toLowerCase().includes(ledgerSearch))
       : [];
 
+  const branchScope = useStatementBranchScope();
+  // The admin picked another branch: show the open ledger again for that branch's books.
+  const scopeShown = useRef(branchScope);
+  useEffect(() => {
+    if (scopeShown.current === branchScope) return;
+    scopeShown.current = branchScope;
+    if (rows.length > 0 && ledgerName.trim()) void loadReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchScope]);
+
   async function loadReport(
     selectedLedger = ledgerName,
     selectedFrom = fromDate,
@@ -297,7 +310,7 @@ export default function LedgerReportPage() {
               ? initialBankId
               : undefined,
         include_pdc: selectedIncludePdc,
-      });
+      }, branchScope);
       const rawRows = Array.isArray(data) ? data : [];
       setRows(
         rawRows.map((r: any) => ({
@@ -533,6 +546,10 @@ export default function LedgerReportPage() {
                       )}
                     </div>
                   )}
+                </div>
+
+                <div className="w-full sm:w-auto self-end">
+                  <AdminBranchSelector />
                 </div>
 
                 <div className="w-full sm:w-[150px]">

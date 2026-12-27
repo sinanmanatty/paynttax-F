@@ -149,11 +149,11 @@ export default function CreateInvoiceFromModal({
       case "sales_order":
         return getSalesOrdersByCustomer(customerId);
       case "quotation":
-        return getQuotationsByCustomer(customerId);
+        return getQuotationsByCustomer(customerId, true);
       case "delivery_note":
         return getDeliveryNotesByCustomer(customerId);
       case "proforma":
-        return getProformasByCustomer(customerId);
+        return getProformasByCustomer(customerId, true);
       case "kot":
         return getKotsByCustomer(customerId);
     }

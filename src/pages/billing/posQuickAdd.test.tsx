@@ -214,3 +214,25 @@ describe("a sale with an item still on its way", () => {
     expect(server.limits.every((limit) => Number(limit) > 0)).toBe(true);
   });
 });
+
+describe("the customer of a finished sale", () => {
+  const sidebar = () => page.frame as { sidebar: { selectedCustomer: { name: string } | null; onCustomerClick: () => void } };
+  const chooseRahim = async () => {
+    await act(async () => { sidebar().sidebar.onCustomerClick(); });
+    await settle();
+    await click(/Rahim/);
+    expect(sidebar().sidebar.selectedCustomer?.name).toBe("Rahim");
+  };
+
+  it("is not carried to the next bill after a save", async () => {
+    await chooseRahim();
+    await tap(WATER);
+    await answer();
+    await pay();
+    await act(async () => { fireEvent.click(saveButton()!); });
+    await settle();
+    expect(server.bills).toHaveLength(1);
+    expect(cart()).toEqual({});
+    expect(sidebar().sidebar.selectedCustomer).toBeNull();
+  });
+});

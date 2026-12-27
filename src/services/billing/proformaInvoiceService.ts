@@ -172,5 +172,5 @@ export const deleteDraftProforma = (id: number) =>
  * Fetch all proforma invoices belonging to a given customer.
  * Backend: GET /proforma?customer_id={id}
  */
-export const getProformasByCustomer = (customerId: number) =>
-  api.get("/proforma", { params: { customer_id: customerId } });
+export const getProformasByCustomer = (customerId: number, unbilled = false) =>
+  api.get("/proforma", { params: { customer_id: customerId, ...(unbilled ? { unbilled: true } : {}) } });

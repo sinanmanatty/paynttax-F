@@ -108,6 +108,8 @@ purchase: [
 
   ledger_fund: EXPORT_ACTION,
   user_activity_report: EXPORT_ACTION,
+  user_wise_report: EXPORT_ACTION,
+  counter_shift_report: EXPORT_ACTION,
   audit_report: EXPORT_ACTION,
   branch_report: EXPORT_ACTION,
   cheque_register_report: CRUD_ACTIONS_2,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
@@ -69,9 +69,10 @@ import { withOfflineCopy } from "../../offline/offlineCopy";
 import { outOfReach } from "../../offline/serverReach";
 import { lessPending, pendingOfferUsage, pendingOfflineQuantities } from "../../offline/offlineStock";
 import {
-  companyNow, localBatchByBarcode, localBatchResolution, localBundleByBarcode, packNormalPrice, packOfferBase,
-  readPosPack, refreshPosPack, removedComboRate, validBatchesForSale, type PosPack,
+  companyNow, localBatchByBarcode, localBatchResolution, localBundleByBarcode, packListPrice, packNormalPrice,
+  packOfferBase, readPosPack, refreshPosPack, removedComboRate, validBatchesForSale, type PosPack,
 } from "../../offline/posPack";
+import { listPriceFrom } from "../../components/Billing/usePriceListResolver";
 import { localOfferPreviews } from "../../offline/localOffers";
 import { loadBanks as keepBanks, loadPaymentModeLedgers as keepPaymentModes } from "../../offline/paymentCopies";
 import { blockEditWhileBrowsing, browsedInvoiceTotal, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
@@ -91,6 +92,8 @@ import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
 import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
 import CartItemEditModal from "./pos/CartItemEditModal";
 import MoreSalesInfoModal, { type SalesInfo } from "./pos/MoreSalesInfoModal";
+import { useTill } from "../../components/POS/till/useTill";
+import { OpenCounterModal, TillPanel } from "../../components/POS/till/TillModals";
 
 
 export default function POS() {
@@ -98,12 +101,30 @@ export default function POS() {
   const [showOfflineConflicts, setShowOfflineConflicts] = useState(false);
   const [showTerminalSetup, setShowTerminalSetup] = useState(false);
   const [terminalId, setTerminalIdState] = useState(() => getTerminalId());
+  // Billing counters (2026-12-25): only when the company has added counters; otherwise none of this shows.
+  const till = useTill({
+    online: offlineSync.online,
+    pendingOffline: offlineSync.pending,
+    onTerminalChange: (id) => {
+      setTerminalIdState(id);
+      void offlineSync.runSync();
+    },
+  });
+  const [showOpenCounter, setShowOpenCounter] = useState(false);
+  const [showTillPanel, setShowTillPanel] = useState(false);
+  const askedToOpenCounter = useRef(false);
+  useEffect(() => {
+    if (till.needsOpen && !askedToOpenCounter.current) {
+      askedToOpenCounter.current = true;
+      setShowOpenCounter(true);
+    }
+  }, [till.needsOpen]);
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canAddEmployee = useAuthStore((state) => canManageEmployees(state.role, state.permissions));
   const canCreateItem = useAuthStore((state) => canWrite(state.role, state.permissions, "ITEM"));
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
-  const { currencySymbol: tenantCurrency } = usePrintCompanyProfile();
+  const { currencySymbol: tenantCurrency, companyName: tenantCompanyName } = usePrintCompanyProfile();
 
   const [openDrawer, setOpenDrawer] = useState(false);
   // Product Create/Edit drawer -- shared by the header's "Add Item" button
@@ -196,6 +217,8 @@ export default function POS() {
   // Without internet the POS answers from what it keeps (offline/posPack.ts): the POS pack (price-list prices,
   // product offers, the company's time zone) and the batches in stock.
   const packRef = useRef<PosPack | null>(null);
+  // Raised each time a pack is read, so what is drawn from it (the tiles' prices) is drawn again.
+  const [packReadAt, setPackReadAt] = useState(0);
   const batchesRef = useRef<Batch[]>([]);
   const pendingBatchesRef = useRef(new Map<number, number>());
   const offlineCartRef = useRef<any[]>(cart);
@@ -541,7 +564,12 @@ export default function POS() {
     let alive = true;
     const load = () => (offlineSync.online ? refreshPosPack().catch(() => undefined) : Promise.resolve())
       .then(() => readPosPack())
-      .then((pack) => { if (alive && pack) packRef.current = pack; })
+      .then((pack) => {
+        if (alive && pack) {
+          packRef.current = pack;
+          setPackReadAt(Date.now());
+        }
+      })
       .catch(() => undefined);
     void load();
     // The payment screen's modes and banks, kept once per opening: offline a sale can be paid by UPI, card or bank.
@@ -774,6 +802,22 @@ export default function POS() {
 
 
 
+
+  // What a tile shows for an item: the price its new line gets from the customer's or the default price list, the
+  // same answer usePosListPrices puts on the line (before tax; a list priced with tax does not apply). Items without
+  // a list price keep their own price. Display only: the line still asks the server for its price when added.
+  const tilePrices = useMemo(() => {
+    const pack = packRef.current;
+    const prices: Record<number, number> = {};
+    if (!pack?.list_prices?.enabled) return prices;
+    const customerId = Number(selectedCustomer?.id) > 0 ? Number(selectedCustomer?.id) : undefined;
+    for (const product of filteredProducts) {
+      const listed = listPriceFrom(packListPrice(pack, Number(product.id), customerId), "exclusive");
+      if (listed) prices[Number(product.id)] = listed.price;
+    }
+    return prices;
+    // packReadAt: the pack is kept in a ref; this redraws the prices once a new one has been read.
+  }, [filteredProducts, selectedCustomer?.id, packReadAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Price-list prices of the active sale (rules in usePosListPrices). Declared after latestCart, which it updates.
   const { priceProduct, priceAll, changeCustomer: changeListPriceCustomer, trackSale, pricesComing } =
@@ -1331,10 +1375,12 @@ export default function POS() {
       : {}),
   });
 
+  // The sale is over (held or saved): the next one starts as a walk-in, never on the last customer's account.
   const clearSale = () => {
     setCartUndoStack([]);
     setCartRedoStack([]);
     setCart([]);
+    changeCustomer(null);
   };
 
   // A price request was sent from the payment screen: hold the sale at once so it cannot be lost. Once no line is
@@ -1687,10 +1733,20 @@ export default function POS() {
         if (block.openEmployee) setShowEmployee(true);
         return;
       }
+      if (till.needsOpen) {
+        toast.error("Open your counter before billing.");
+        setShowOpenCounter(true);
+        return;
+      }
       setShowPaymentPage(true);
       setCartSheetOpen(false);
     },
-    onReload: () => window.location.reload(),
+    // A reload starts a fresh page and the cart lives only in memory: ask before a bill in progress is lost.
+    onReload: () => {
+      if (latestCart.current.length > 0
+        && !window.confirm("Reload the page? The current bill will be cleared. Hold it first to keep it.")) return;
+      window.location.reload();
+    },
     invoiceNo:
       browsingInvoiceId != null
         ? browsingInvoiceMeta?.invoice_no
@@ -1750,6 +1806,7 @@ export default function POS() {
   };
   const gridProps = {
     products: filteredProducts,
+    listPrices: tilePrices,
     bundles: visibleBundles,
     onAddBundle: handleBundleCard,
     addToCart,
@@ -1784,14 +1841,29 @@ export default function POS() {
         role="status"
         className="fixed right-3 top-2 z-[60] flex items-center gap-1.5"
       >
-        <button
-          type="button"
-          onClick={() => setShowTerminalSetup(true)}
-          title="Configure Terminal Register ID"
-          className="rounded-md bg-gray-800/80 hover:bg-gray-900 px-2 py-1 text-xs font-mono font-semibold text-white shadow backdrop-blur transition-colors"
-        >
-          {terminalId}
-        </button>
+        {till.enabled ? (
+          <button
+            type="button"
+            onClick={() => (till.shift ? setShowTillPanel(true) : setShowOpenCounter(true))}
+            title={till.shift ? "Counter: cash in, cash out, close" : "Open your counter"}
+            className={`rounded-md px-2 py-1 text-xs font-semibold text-white shadow backdrop-blur transition-colors ${
+              till.shift ? "bg-green-700/90 hover:bg-green-800" : "bg-amber-600/90 hover:bg-amber-700"
+            }`}
+          >
+            {till.shift
+              ? `${till.shift.counter_code} · ${till.shift.counter_name} · open`
+              : offlineSync.online ? "Open counter" : "Counter not open"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowTerminalSetup(true)}
+            title="Configure Terminal Register ID"
+            className="rounded-md bg-gray-800/80 hover:bg-gray-900 px-2 py-1 text-xs font-mono font-semibold text-white shadow backdrop-blur transition-colors"
+          >
+            {terminalId}
+          </button>
+        )}
         {(!offlineSync.online || offlineSync.pending > 0 || offlineSync.conflicts > 0) && (
           <div
             className={`rounded-md px-3 py-1 text-xs font-bold text-white shadow ${
@@ -1816,6 +1888,13 @@ export default function POS() {
           setTerminalIdState(newId);
           void offlineSync.runSync();
         }}
+      />
+      <OpenCounterModal till={till} open={showOpenCounter} onClose={() => setShowOpenCounter(false)} />
+      <TillPanel
+        till={till}
+        open={showTillPanel}
+        companyName={tenantCompanyName}
+        onClose={() => setShowTillPanel(false)}
       />
       <OfflineConflictsModal
         open={showOfflineConflicts}
@@ -2006,6 +2085,7 @@ export default function POS() {
 
       {showPaymentPage && (
         <POSPaymentPage
+          shiftId={till.shift?.id ?? null}
           total={grandTotal}
           customerName={selectedCustomer?.name || "Cash Sale"}
           customer={selectedCustomer}
@@ -2025,9 +2105,7 @@ export default function POS() {
           onCancelBill={handleCancelRefusedSale}
           onSaved={() => {
             if (priceHoldId) removeHold(priceHoldId);
-            setCart([]);
-            setCartUndoStack([]);
-            setCartRedoStack([]);
+            clearSale();
             setShowPaymentPage(false);
             refreshNextInvoiceNo();
             loadStockByLocation(salesInfo.stockLocationId);
