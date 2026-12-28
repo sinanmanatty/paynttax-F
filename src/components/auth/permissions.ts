@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   // Per-company licences ticked by the super admin: kitchen display and waiter (captain) screen.
   KDS_SCREEN: "KDS_SCREEN",
   WAITER_SCREEN: "WAITER_SCREEN",
+  // Moving and joining tables. Every company with KOT has it and can give it to its staff, person by person.
+  KOT_TABLE_TRANSFER: "KOT_TABLE_TRANSFER",
 
   // INVENTORY
   INVENTORY: "INVENTORY",

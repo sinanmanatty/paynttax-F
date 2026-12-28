@@ -459,7 +459,7 @@ export default function RestaurantCafePOS() {
   const [todayKots, setTodayKots] = useState<any[]>([]);
   const [todayKotsLoaded, setTodayKotsLoaded] = useState(false);
   // Multi-KOT table transfer: offered ONLY when the backend capability probe
-  // says the branch-table feature is on and this user may manage. Fails closed
+  // says the branch-table feature is on and this user may move tables. Fails closed
   // (disabled) on any error; no frontend env flag is consulted.
   // V2 settlement is Batch B. With the flag on, every new order is a V2
   // order (Send to KOT links it), so Save/Print would only fail -- or, for

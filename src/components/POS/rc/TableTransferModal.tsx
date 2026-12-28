@@ -31,8 +31,8 @@ type Props = {
 // Whole units for the card; three-decimal currencies keep their fils (3.750 is not "4").
 const money = (n: number) => `${currencySign()}${currencyDecimals() === 3 ? formatMoney(Number(n || 0)) : Number(n || 0).toFixed(0)}`;
 
-// Opened from TopNav's Transfer button (only offered when the BACKEND capability
-// probe says the feature is on and the caller may manage). Step 1: pick an
+// Opened from the POS (TopNav) and from the waiter's phone, only when the BACKEND capability
+// probe says the feature is on and this login may move tables. Step 1: pick an
 // occupied source table. Step 2: pick an empty table (transfer) or occupied
 // table (merge) of the same branch.
 // Step 3: confirmation dialog -> one atomic POST. On a conflict it refreshes
@@ -153,17 +153,20 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
   }, [plan, source, dest, isMerge, onTransferred, onRefresh, onClose]);
 
   if (!open) return null;
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  // Tickets from before order-level charges belong to no order.
+  const contents = plan && [count(plan.kots.length, "KOT round"), ...(plan.orderIds.length ? [count(plan.orderIds.length, "order")] : [])].join(" · ");
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#F1F3F6]" role="dialog" aria-label="Transfer Table">
-      <div className="flex items-center justify-between bg-[#0D47A1] px-6 py-3 text-white shadow">
+      <div className="flex items-center justify-between bg-[#0D47A1] px-3 py-3 text-white shadow sm:px-6">
         <span className="text-lg font-bold">Transfer Table</span>
         <button type="button" onClick={onClose} aria-label="Close" className="text-white/80 hover:text-white">
           <X size={22} />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto px-3 pt-4 sm:px-6 sm:pt-6">
         {error && (
           <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
             {error.message}
@@ -185,15 +188,15 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                 tables={occupiedTables}
                 activeKots={activeKots as never}
                 onSelectTable={handlePickSource}
-                columnsClassName="grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+                columnsClassName="grid-cols-2 pb-6 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
               />
             )}
           </>
         )}
 
         {source && plan && (
-          <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-            <div className="rounded-lg border border-[#E0E0E0] bg-white p-4">
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-[360px_1fr]">
+            <div className="rounded-lg border border-[#E0E0E0] bg-white p-4 lg:self-start">
               <div className="mb-1 flex items-center justify-between">
                 <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Moving from</h2>
                 <button
@@ -205,10 +208,9 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                 </button>
               </div>
               <div className="mb-3 text-2xl font-extrabold text-slate-900">{source.name}</div>
-              <div className="mb-2 text-xs font-semibold text-slate-500">
-                {plan.kots.length} KOT round{plan.kots.length === 1 ? "" : "s"} · {plan.orderIds.length} order{plan.orderIds.length === 1 ? "" : "s"}
-              </div>
-              <ul className="space-y-2" aria-label="KOT rounds to transfer">
+              <div className="text-xs font-semibold text-slate-500">{contents}</div>
+              {/* A phone goes straight on to the tables. */}
+              <ul className="mt-2 hidden space-y-2 sm:block" aria-label="KOT rounds to transfer">
                 {plan.kots.map((k) => (
                   <li key={k.id} className="rounded-md border border-slate-200 px-3 py-2 text-sm">
                     <div className="flex items-center justify-between font-semibold text-slate-800">
@@ -217,7 +219,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                     </div>
                     <div className="text-xs text-slate-500">
                       {(k.items?.length ?? 0)} item{(k.items?.length ?? 0) === 1 ? "" : "s"}
-                      {k.pos_order_id ? ` · Order #${k.pos_order_id}` : " · no linked order"}
+                      {k.pos_order_id ? ` · Order #${k.pos_order_id}` : ""}
                     </div>
                   </li>
                 ))}
@@ -243,15 +245,16 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
                   activeKots={activeKots as never}
                   selectedTableId={destId}
                   onSelectTable={handlePickDest}
-                  columnsClassName="grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                  columnsClassName="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
                 />
               )}
-              <div className="mt-6 flex justify-end">
+              {/* In reach however many tables there are. */}
+              <div className="sticky bottom-0 -mx-3 mt-3 flex justify-end bg-[#F1F3F6] p-3">
                 <button
                   type="button"
                   disabled={!dest || plan.blockers.length > 0 || plan.kots.length === 0}
                   onClick={() => setConfirming(true)}
-                  className="h-11 rounded-md bg-[#1565C0] px-6 text-sm font-bold text-white transition hover:bg-[#0d4e9e] disabled:cursor-not-allowed disabled:bg-slate-300"
+                  className="h-11 rounded-md bg-[#1565C0] px-6 text-sm font-bold text-white transition hover:bg-[#0d4e9e] disabled:cursor-not-allowed disabled:bg-slate-300 max-sm:grow"
                 >
                   {isMerge ? "Review merge" : "Review transfer"}
                 </button>
@@ -273,7 +276,7 @@ export default function TableTransferModal({ open, tables, activeKots, onClose, 
               <span>{dest.name}</span>
             </div>
             <p className="mb-1 text-center text-sm font-semibold text-slate-600">
-              {plan.kots.length} KOT round{plan.kots.length === 1 ? "" : "s"} · {plan.orderIds.length} order{plan.orderIds.length === 1 ? "" : "s"}
+              {contents}
               {isMerge ? ` + ${destKots.length} existing on ${dest.name}` : ""}
             </p>
             <p className="mb-5 text-center text-xs text-slate-500">

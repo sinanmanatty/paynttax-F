@@ -450,12 +450,12 @@ export default function KotDetailPage() {
                               {log.action}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
-                              {log.meta?.approved_by || (log.actor_id ? `User #${log.actor_id}` : "System")}
+                              {log.meta?.approved_by || log.actor_name || (log.actor_id ? `User #${log.actor_id}` : "System")}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
                               {log.from_status || log.to_status ? (
                                 <span>{log.from_status || "none"} → {log.to_status || "none"}</span>
-                              ) : log.action === "table_transfer" && (log.meta?.from_table_name || log.meta?.to_table_name) ? (
+                              ) : ["table_transfer", "table_merge"].includes(log.action) && (log.meta?.from_table_name || log.meta?.to_table_name) ? (
                                 <span>Table: {log.meta.from_table_name || `#${log.meta.from_table_id}`} → {log.meta.to_table_name || `#${log.meta.to_table_id}`}</span>
                               ) : log.action === "kitchen_slip" ? (
                                 <span>{log.meta?.kitchen || "Kitchen"}: {log.meta?.done}</span>

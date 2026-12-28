@@ -57,6 +57,9 @@ export default function WaiterTableGrid() {
   const loadTables = useCallback(async (silent = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    // Offered only when the server says so: the branch-table switch is on and this login may move tables. Asked again
+    // with the tables, so a permission given or taken during the shift needs no new sign-in.
+    void getTableTransferCapability().then((cap) => setCanTransfer(cap.enabled && cap.can_transfer));
     try {
       const rows = extractRows(await getTables({ forPos: true }));
       setTables(
@@ -94,8 +97,6 @@ export default function WaiterTableGrid() {
         setKitchenScreen(toKitchenMode(row?.kitchen_mode) === "screen");
       })
       .catch(() => setKitchenScreen(false));
-    // Offered only when the server says so: the branch-table switch is on and this login may move tables.
-    void getTableTransferCapability().then((cap) => setCanTransfer(cap.enabled && cap.can_transfer));
     const interval = setInterval(() => loadTables(true), TABLES_MS);
     return () => clearInterval(interval);
   }, [loadTables]);
@@ -155,8 +156,8 @@ export default function WaiterTableGrid() {
 
   return (
     <div className="min-h-screen bg-[#F1F3F6] pb-6" onClickCapture={playClick}>
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-[#0D47A1] px-4 py-3 text-white shadow lg:px-5 lg:py-3.5">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-[#0D47A1] px-4 py-3 text-white shadow lg:px-5 lg:py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
           {role === "admin" && (
             <button
               type="button"
@@ -168,19 +169,21 @@ export default function WaiterTableGrid() {
               <Home size={16} />
             </button>
           )}
-          <div>
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-wide text-white/70">Tables</p>
-            <p className="text-sm font-bold lg:text-[17px]">{userName || "Waiter"}</p>
+            <p className="truncate text-sm font-bold lg:text-[17px]">{userName || "Waiter"}</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           {canTransfer && (
             <button
               type="button"
               onClick={() => setTransferOpen(true)}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-3 text-xs font-bold hover:bg-white/25"
+              title="Move a table's orders"
+              aria-label="Transfer"
+              className="flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full bg-white/15 text-xs font-bold hover:bg-white/25 min-[400px]:px-3"
             >
-              <ArrowLeftRight size={15} /> Transfer
+              <ArrowLeftRight size={15} /> <span className="max-[399px]:hidden">Transfer</span>
             </button>
           )}
           <button
@@ -285,7 +288,7 @@ export default function WaiterTableGrid() {
           compact
         />
       </div>
-      {canTransfer && (
+      {(canTransfer || transferOpen) && (
         <TableTransferModal
           open={transferOpen}
           tables={tables}

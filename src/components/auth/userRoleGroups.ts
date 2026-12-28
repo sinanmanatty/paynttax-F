@@ -116,6 +116,7 @@ export const FIXED_USER_ROLE_PRESETS: Record<FixedUserRolePreset, string[]> = {
     PERMISSIONS.SALES_RETURN,
     PERMISSIONS.CUSTOMER,
     PERMISSIONS.KOT,
+    PERMISSIONS.KOT_TABLE_TRANSFER,
   ],
 
   SALES: [
@@ -178,7 +179,7 @@ export const FIXED_USER_ROLE_PRESETS: Record<FixedUserRolePreset, string[]> = {
   ],
 
   // Restaurant / Cafe only (RESTAURANT_ROLE_PRESET_ORDER). The waiter sends KOTs from the waiter screen; the
-  // kitchen login only works the kitchen display.
+  // kitchen login only works the kitchen display. Moving tables is ticked for the waiters who may (KOT_TABLE_TRANSFER).
   WAITER: [PERMISSIONS.KOT, PERMISSIONS.WAITER_SCREEN],
   KITCHEN: [PERMISSIONS.KDS_SCREEN],
 };

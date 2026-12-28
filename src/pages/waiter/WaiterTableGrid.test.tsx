@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import WaiterTableGrid from "./WaiterTableGrid";
 import * as kotService from "../../services/creations/kotMasterService";
@@ -96,6 +96,26 @@ describe("waiter tables", () => {
     capability.mockResolvedValueOnce({ enabled: true, can_transfer: true, branch_id: 1 });
     render(<WaiterTableGrid />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
+    expect(screen.getByRole("dialog", { name: "Transfer Table" })).toBeTruthy();
+  });
+
+  it("shows and hides Transfer when the company gives or takes the permission during the shift", async () => {
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    const refresh = await screen.findByRole("button", { name: "Refresh" });
+    expect(screen.queryByRole("button", { name: "Transfer" })).toBeNull();
+    capability.mockResolvedValueOnce({ enabled: true, can_transfer: true, branch_id: 1 });
+    fireEvent.click(refresh);
+    await screen.findByRole("button", { name: "Transfer" });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Transfer" })).toBeNull());
+  });
+
+  it("does not close the dialog under the waiter's finger when the permission goes; the server refuses", async () => {
+    capability.mockResolvedValueOnce({ enabled: true, can_transfer: true, branch_id: 1 });
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Transfer" })).toBeNull());
     expect(screen.getByRole("dialog", { name: "Transfer Table" })).toBeTruthy();
   });
 });

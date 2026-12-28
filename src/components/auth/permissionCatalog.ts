@@ -183,6 +183,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   KOT_MASTERS: "KOT Masters",
   KDS_SCREEN: "Kitchen display (KDS)",
   WAITER_SCREEN: "Waiter screen",
+  KOT_TABLE_TRANSFER: "Transfer tables",
 
   // Purchase
   PURCHASE: "Purchase",

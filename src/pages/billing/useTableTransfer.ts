@@ -16,7 +16,7 @@ export interface TableTransferDeps {
 }
 
 /** Multi-KOT table transfer: offered ONLY when the backend capability probe says the branch-table feature is
- *  on and this user may manage. Fails closed (disabled) on any error; no frontend env flag is consulted.
+ *  on and this user may move tables (KOT_TABLE_TRANSFER). Fails closed (disabled) on any error; no frontend env flag is consulted.
  *  Moved verbatim out of RestaurantCafePOS.tsx. */
 export function useTableTransfer(deps: TableTransferDeps) {
   const { activeRole, cart, activeKotIds, discardDraftIfAny, resetOrder, clearLastKot, loadTodayKots } = deps;

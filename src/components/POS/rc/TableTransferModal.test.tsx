@@ -57,7 +57,7 @@ describe("TableTransferModal", () => {
     setup([kot(1, 1)]);
     fireEvent.click(card("T1"));
     expect(screen.getByLabelText("KOT rounds to transfer").textContent).toContain("KOT-1");
-    expect(screen.getByText(/1 KOT round · 0 orders/)).toBeTruthy();
+    expect(screen.getByText("1 KOT round")).toBeTruthy();      // a ticket without an order: nothing about orders
     expect(screen.getByText("T2")).toBeTruthy();
     expect(screen.queryByText("T4")).toBeNull();   // other branch
     expect(screen.queryByText("T5")).toBeNull();   // unassigned

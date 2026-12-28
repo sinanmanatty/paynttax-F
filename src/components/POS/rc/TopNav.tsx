@@ -40,7 +40,7 @@ type Props = {
   // already the order, so there is no table or token step to open first).
   onNewOrder?: () => void;
   // Only passed when the BACKEND reports multi-KOT table transfer enabled and
-  // the caller may manage; absent == the button does not exist.
+  // this login may move tables; absent == the button does not exist.
   onTransferTable?: () => void;
   onReprintKot: () => void;
   // Saved-bill reprint (Batch 4B). Optional: the button only exists when passed.
