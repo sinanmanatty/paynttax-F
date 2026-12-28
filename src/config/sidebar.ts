@@ -186,6 +186,11 @@ const kotSubmenuItems = [
     permission: "KOT_MASTERS",
   },
   {
+    name: "Kitchen Printers",
+    path: "/kot-masters/printers",
+    permission: "KOT_MASTERS",
+  },
+  {
     name: "Floor Master",
     path: "/kot-masters/floors",
     permission: "KOT_MASTERS",

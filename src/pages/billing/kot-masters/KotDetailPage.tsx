@@ -11,10 +11,12 @@ import {
   getKotAuditLog,
 } from "../../../services/creations/kotMasterService";
 import { useKotPrint } from "../../../hooks/useKotPrint";
+import { useKotReprint } from "../../../hooks/useKotReprint";
 import { useRefire } from "../../../hooks/useRefire";
 import { buildKotCancelItems, buildKotReprintItems } from "../../../utils/kotTicketLines";
 import { getPosSettings } from "../../../services/creations/posSettingsService";
 import { shouldAutoPrintKot, toKitchenMode } from "../../../utils/kitchenMode";
+import { leftForBrowser } from "../../../utils/kitchenPrint";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
@@ -27,6 +29,7 @@ export default function KotDetailPage() {
   const { kotId } = useParams();
 
   const { printKot, printCancellation, printRefire } = useKotPrint();
+  const reprint = useKotReprint(printKot);
   const [kot, setKot] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,19 +89,21 @@ export default function KotDetailPage() {
       const itemId = cancelTarget.type === "item" ? cancelTarget.item.id : undefined;
       let res: any;
       if (cancelTarget.type === "kot") {
-        res = await cancelKot(kot.id, { reason });
+        res = await cancelKot(kot.id, { reason }, true);
         toast.success(`KOT ${kot.kot_no} cancelled successfully`);
       } else if (cancelTarget.type === "item") {
-        res = await updateKotItemStatus(kot.id, cancelTarget.item.id, "cancelled", { reason });
+        res = await updateKotItemStatus(kot.id, cancelTarget.item.id, "cancelled", { reason }, true);
         toast.success(`Item "${cancelTarget.item.product_name}" voided successfully`);
       }
       setCancelModalOpen(false);
       setCancelTarget(null);
       loadData();
+      const left = leftForBrowser(buildKotCancelItems(res.data?.data, itemId), res.data?.data);
+      if (left.length === 0) return; // the outlet's print PC prints it, or no kitchen ever saw it
       const mode = await getPosSettings().then((r) => toKitchenMode(r.data?.data?.kitchen_mode)).catch(() => null);
       if (mode === null) toast.error("Cancelled, but the kitchen slip was not printed. Please tell the kitchen.");
       else if (shouldAutoPrintKot(mode)) {
-        printCancellation([{ kot: res.data?.data, items: buildKotCancelItems(res.data?.data, itemId) }], reason);
+        printCancellation([{ kot: res.data?.data, items: left }], reason);
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || err?.message || "Cancellation failed");
@@ -142,15 +147,8 @@ export default function KotDetailPage() {
               {kot && (
                 <button
                   type="button"
-                  onClick={() => {
-                    // Same lines as the POS reprint: this KOT's kitchen lines only (no cancelled or direct-service lines).
-                    const items = buildKotReprintItems(kot);
-                    if (items.length === 0) {
-                      toast.error("No kitchen items to print (direct-service items only)");
-                      return;
-                    }
-                    printKot({ ...kot, items });
-                  }}
+                  // Same lines as the POS reprint: this KOT's kitchen lines only (no cancelled or direct-service lines).
+                  onClick={() => void reprint(kot.id, { ...kot, items: buildKotReprintItems(kot) })}
                   className="flex h-9 items-center gap-2 rounded-md bg-[#087bc1] px-4 text-sm font-semibold text-white hover:bg-[#066aa7]"
                 >
                   <Printer size={16} />
@@ -459,6 +457,8 @@ export default function KotDetailPage() {
                                 <span>{log.from_status || "none"} → {log.to_status || "none"}</span>
                               ) : log.action === "table_transfer" && (log.meta?.from_table_name || log.meta?.to_table_name) ? (
                                 <span>Table: {log.meta.from_table_name || `#${log.meta.from_table_id}`} → {log.meta.to_table_name || `#${log.meta.to_table_id}`}</span>
+                              ) : log.action === "kitchen_slip" ? (
+                                <span>{log.meta?.kitchen || "Kitchen"}: {log.meta?.done}</span>
                               ) : log.meta?.product_name ? (
                                 <span>Item: {log.meta.product_name}</span>
                               ) : log.meta?.status_at_cancel ? (
@@ -466,7 +466,7 @@ export default function KotDetailPage() {
                               ) : "-"}
                             </td>
                             <td className="px-3 py-2 font-medium text-red-600">
-                              {log.meta?.reason || "-"}
+                              {log.meta?.reason || log.meta?.problem || "-"}
                             </td>
                             <td className="px-3 py-2 text-right text-slate-400">
                               {log.created_at ? formatDate(log.created_at) : "-"}

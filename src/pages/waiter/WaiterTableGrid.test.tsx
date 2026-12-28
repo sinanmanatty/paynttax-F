@@ -77,6 +77,17 @@ describe("waiter tables", () => {
     expect(await screen.findByRole("button", { name: /TA-1\s*1\/2/ })).toBeTruthy();
   });
 
+  it("shouts when the print agent is offline or a slip is not on paper, and offers no printing on the phone", async () => {
+    const slip = { id: 3, kot_id: 9, kot_no: "KOT-9", event_type: "new", kitchen_name: "Grill", table_name: "A1", token: null, copy_no: 1, total_copies: 1,
+      status: "failed", error: "The printer was removed", created_at: ago(1) };
+    service.getFloorState.mockResolvedValue({ data: { ...floor([kot(9, 1)]).data, print: { live: true, online: false, problems: [slip] } } });
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Print agent offline.*1 kitchen slip not printed/);
+    fireEvent.click(screen.getByRole("button", { name: "1 kitchen slip not printed" }));
+    expect(screen.getByRole("button", { name: "Print again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Print here" })).toBeNull();
+  });
+
   it("offers Transfer only when the server allows it", async () => {
     render(<WaiterTableGrid />, { wrapper: MemoryRouter });
     await screen.findByText("A1");

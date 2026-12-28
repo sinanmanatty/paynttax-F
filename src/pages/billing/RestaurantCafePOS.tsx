@@ -41,6 +41,8 @@ import { addonsOf } from "../../utils/cartAddons";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
+import { leftForBrowser } from "../../utils/kitchenPrint";
+import KitchenPrintAlerts from "../../components/POS/rc/KitchenPrintAlerts";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { type Bundle } from "../../services/inventory/bundleService";
 import {
@@ -75,6 +77,7 @@ import {
   type RestaurantLiveMeta,
 } from "../../utils/restaurantBillPrint";
 import { useKotPrint } from "../../hooks/useKotPrint";
+import { useKotReprint } from "../../hooks/useKotReprint";
 import { useRefire } from "../../hooks/useRefire";
 import { useRestaurantScreenData } from "./useRestaurantScreenData";
 import { useRestaurantHeldOrders } from "./useRestaurantHeldOrders";
@@ -638,7 +641,7 @@ export default function RestaurantCafePOS() {
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
   // KOT tickets print with the tenant's kitchen-ticket settings, one ticket per kitchen station.
   const kotStations = useMemo(() => Object.fromEntries(kitchens.map((k) => [k.id, k.name])), [kitchens]);
-  const { printKot, printCancellation, printRefire, printDelivery } = useKotPrint(kotStations);
+  const { printKot, printCancellation, printRefire, printDelivery, config: kotConfig } = useKotPrint(kotStations);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
   // CartLine.kot_item_id) -- lets CartPanel show Pending/Cooking/Ready per
   // line instead of a static "SENT" tag. Polled, not pushed -- matches
@@ -692,7 +695,7 @@ export default function RestaurantCafePOS() {
   }, [loadTodayKots]);
 
   // Something changed on the floor (a round, a Ready, a bill request, a sold-out dish): ask at once, not in 20 s.
-  useFloorAlerts({
+  const { print: kitchenPrint, reloadFloor } = useFloorAlerts({
     onSoldOut: setSoldOut,
     onFloorChanged: useCallback(() => {
       void loadTodayKots();
@@ -1166,8 +1169,9 @@ export default function RestaurantCafePOS() {
     });
   }, [cart, orderMeta, lastKot, buildKotModeTag, printDelivery, cartPayable]);
 
+  // `browserPrints`: the caller prints this KOT here afterwards (printSentKot), so the server names what is left to print.
   const sendToKot = useCallback(
-    async (silent = false) => {
+    async (silent = false, browserPrints = false) => {
       const unsent = cart.filter((l) => !l.sentToKot);
       // Charge-only (packaging / delivery / manual charge) is not a KOT.
       if (!hasSendableUnsentLines(unsent)) return null;
@@ -1242,7 +1246,7 @@ export default function RestaurantCafePOS() {
 
       let res: any;
       try {
-        res = await createKot({ ...payload, idempotency_key: kotKey });
+        res = await createKot({ ...payload, idempotency_key: kotKey }, undefined, browserPrints);
       } catch (err: any) {
         const uncertain = isUncertainOutcome(err);
         kotStoreRef.current.settle(uncertain ? "uncertain" : "rejected");
@@ -1273,13 +1277,15 @@ export default function RestaurantCafePOS() {
   );
 
   // The kitchen tickets of a KOT just sent, off its own data (not the lastKot state var, which is not updated yet in
-  // this same tick) so they can't show a stale KOT no.
+  // this same tick) so they can't show a stale KOT no. Stations of the outlet's print PC are not printed here.
   const printSentKot = useCallback((kot: any, silent = false) => {
     const kitchenItems = kot.items ? buildKitchenTicketItemsFromKot(kot.items) : null;
     if (kitchenItems && kitchenItems.length === 0) {
       if (!silent) toast.success(`Direct-service items only — no kitchen ticket (KOT ${kot.kot_no})`);
       return;
     }
+    const items = leftForBrowser(kitchenItems ?? buildKitchenTicketItems(cart, directProductIds), kot);
+    if (items.length === 0) return;
     printKot({
       kot_no: kot.kot_no,
       kot_date: kot.kot_date,
@@ -1291,7 +1297,7 @@ export default function RestaurantCafePOS() {
       mode_tag: buildKotModeTag(),
       packaging_note: buildPackagingNote(),
       narration: orderMeta.narration || undefined,
-      items: kitchenItems ?? buildKitchenTicketItems(cart, directProductIds),
+      items,
     });
   }, [orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
 
@@ -1301,7 +1307,7 @@ export default function RestaurantCafePOS() {
     sendLockRef.current = true;
     setSending(true);
     try {
-      const kot = await sendToKot(false);
+      const kot = await sendToKot(false, true);
       if (kot) printSentKot(kot);
     } catch (err) {
       console.error(err);
@@ -1473,17 +1479,18 @@ export default function RestaurantCafePOS() {
     async (reason: string) => {
       if (!cancellationTarget) return;
       setCancellationLoading(true);
+      const printsHere = shouldAutoPrintKot(kitchenMode);
       try {
         if (cancellationTarget.type === "kot") {
           const slips: { kot: any; items: ReturnType<typeof buildKotCancelItems> }[] = [];
           try {
             for (const id of cancellationTarget.kotIds) {
-              const kot = (await cancelKot(id, { reason })).data?.data;
-              slips.push({ kot, items: buildKotCancelItems(kot) });
+              const kot = (await cancelKot(id, { reason }, printsHere)).data?.data;
+              slips.push({ kot, items: leftForBrowser(buildKotCancelItems(kot), kot) });
             }
           } finally {
             // Also when a later round is refused: the kitchen must hear of the ones that are cancelled.
-            if (shouldAutoPrintKot(kitchenMode)) printCancellation(slips, reason);
+            if (printsHere) printCancellation(slips, reason);
           }
           toast.success(
             cancellationTarget.kotIds.length > 1
@@ -1499,9 +1506,11 @@ export default function RestaurantCafePOS() {
             cancellationTarget.itemId,
             "cancelled",
             { reason },
+            printsHere,
           );
-          if (shouldAutoPrintKot(kitchenMode)) {
-            printCancellation([{ kot: voided?.data, items: buildKotCancelItems(voided?.data, cancellationTarget.itemId) }], reason);
+          if (printsHere) {
+            const items = leftForBrowser(buildKotCancelItems(voided?.data, cancellationTarget.itemId), voided?.data);
+            printCancellation([{ kot: voided?.data, items }], reason);
           }
           toast.success(`Item "${cancellationTarget.itemName}" voided`);
           await loadTodayKots();
@@ -1638,6 +1647,7 @@ export default function RestaurantCafePOS() {
   // (fresh from the server when reachable, else the create response), never
   // the whole cart / other rounds. Kitchen lines only, by the per-line
   // requires_kitchen snapshot. Read-only: no invoice or stock call.
+  const reprint = useKotReprint(printKot, kitchenPrint?.live);
   const handleReprintKot = useCallback(async () => {
     if (!lastKot) {
       toast.error("No KOT sent yet on this screen");
@@ -1650,12 +1660,7 @@ export default function RestaurantCafePOS() {
     } catch {
       /* fall back to the create response, same lines */
     }
-    const reprintItems = buildKotReprintItems(source);
-    if (reprintItems.length === 0) {
-      toast.error("No kitchen items to print (direct-service items only)");
-      return;
-    }
-    printKot({
+    await reprint(lastKot.id, {
       kot_no: lastKot.kot_no,
       kot_date: lastKot.kot_date,
       order_type_name: orderMeta.orderType?.name,
@@ -1663,12 +1668,12 @@ export default function RestaurantCafePOS() {
       table_no: orderMeta.tokenNumber,
       customer_name: orderMeta.customerName,
       waiter_name: orderMeta.waiterName,
-      mode_tag: buildKotModeTag(),
+      mode_tag: ["REPRINT", buildKotModeTag()].filter(Boolean).join(" - "),
       packaging_note: buildPackagingNote(),
       narration: orderMeta.narration || undefined,
-      items: reprintItems,
+      items: buildKotReprintItems(source),
     });
-  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote, printKot]);
+  }, [lastKot, orderMeta, buildKotModeTag, buildPackagingNote, reprint]);
 
 
   // ── Hotkeys: F1 New Order, F3 Reprint KOT, F10 Send to KOT, F12 Settle
@@ -1751,6 +1756,8 @@ export default function RestaurantCafePOS() {
         onResumeHeld={handleResumeHeld}
         onDeleteHeld={handleDeleteHeld}
       />
+
+      <KitchenPrintAlerts state={kitchenPrint} onChanged={reloadFloor} tillPaperMm={kotConfig.printable_mm} />
 
       {canTransferTables && (
         <TableTransferModal

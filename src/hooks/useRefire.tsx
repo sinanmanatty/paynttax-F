@@ -5,6 +5,7 @@ import RefireModal from "../components/POS/rc/RefireModal";
 import { getKotById, refireKotItem, undoKotRefire } from "../services/creations/kotMasterService";
 import { getPosSettings } from "../services/creations/posSettingsService";
 import { shouldAutoPrintKot, toKitchenMode } from "../utils/kitchenMode";
+import { leftForBrowser } from "../utils/kitchenPrint";
 import type { KotPrintData, KotPrintItem } from "../utils/kotPrint";
 import { refireOnce, type KotRefire, type RefireRequest } from "../utils/kotRefire";
 
@@ -33,6 +34,7 @@ export function useRefire(printRefire: PrintRefire, onDone: () => void) {
 
   const tellPrinter = useCallback(async (kot: Kot, refire: KotRefire, undone?: string) => {
     if (refire.kitchen_id == null) return; // no kitchen ever prepares it
+    if (leftForBrowser([refire], refire).length === 0) return; // the outlet's print PC prints it
     const mode = await getPosSettings().then((r) => toKitchenMode(r.data?.data?.kitchen_mode)).catch(() => null);
     if (mode === null) toast.error(`${undone === undefined ? "Refired" : "Undone"}, but no slip was printed. Please tell the kitchen.`);
     else if (shouldAutoPrintKot(mode)) printRefire(kot, slipLine(refire), refire, undone);
@@ -62,7 +64,7 @@ export function useRefire(printRefire: PrintRefire, onDone: () => void) {
     setError(null);
     try {
       const { kot, item } = target;
-      const res = await refireOnce(localStorage, item.id, request, (body, timeout) => refireKotItem(kot.id, item.id, body, timeout));
+      const res = await refireOnce(localStorage, item.id, request, (body, timeout) => refireKotItem(kot.id, item.id, body, timeout, true));
       const refire = res.data?.data as KotRefire;
       toast.success(`${refire.refire_no}: ${refire.product_name} ${refire.kitchen_id == null ? "replaced" : "sent to the kitchen again"}`);
       setTarget(null);
@@ -81,10 +83,10 @@ export function useRefire(printRefire: PrintRefire, onDone: () => void) {
     inFlight.current = true;
     setBusy(true);
     try {
-      await undoKotRefire(kot.id, refire.id, reason);
+      const undone = (await undoKotRefire(kot.id, refire.id, reason, true)).data?.data as KotRefire | undefined;
       toast.success(`${refire.refire_no} undone. Stock and cost are back.`);
       onDone();
-      await tellPrinter(kot, refire, reason);
+      await tellPrinter(kot, { ...refire, direct_print_kitchen_ids: undone?.direct_print_kitchen_ids }, reason);
       return true;
     } catch (err) {
       toast.error(errorText(err));

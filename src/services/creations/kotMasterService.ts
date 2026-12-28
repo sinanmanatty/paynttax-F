@@ -99,9 +99,21 @@ export const getKotById = (id: number) => api.get(`/kot/${id}`);
 export const getNextKotNo = () => api.get("/kot/next-no");
 // Server-atomic, resets daily -- see KotRepository.get_next_takeaway_token.
 export const getNextTakeawayToken = () => api.get("/kot/next-takeaway-token");
-export const createKot = (data: any, timeout?: number) => api.post("/kot", data, timeout ? { timeout } : undefined);
-export const cancelKot = (id: number, data?: { reason?: string }) =>
-  api.put(`/kot/${id}/cancel`, data ?? {});
+// `browserPrints`: this screen prints, in the browser, the kitchen slips the outlet's print PC does not take. The answer
+// names the ones it does take (utils/kitchenPrint.ts). A phone never sends it: its slips without a printer are alarms.
+const options = (browserPrints?: boolean, timeout?: number) =>
+  browserPrints || timeout
+    ? { ...(timeout ? { timeout } : {}), ...(browserPrints ? { headers: { "X-Kot-Browser-Print": "1" } } : {}) }
+    : undefined;
+export const createKot = (data: any, timeout?: number, browserPrints?: boolean) => api.post("/kot", data, options(browserPrints, timeout));
+export const cancelKot = (id: number, data?: { reason?: string }, browserPrints?: boolean) =>
+  api.put(`/kot/${id}/cancel`, data ?? {}, options(browserPrints));
+/** The sent KOT again on the kitchen printers, marked REPRINT. The caller prints the stations the answer leaves out. */
+export const reprintKot = (id: number, idempotencyKey: string, kitchenId?: number | null) =>
+  api.post(`/kot/${id}/reprint`, { idempotency_key: idempotencyKey, ...forKitchen(kitchenId) }, options(true));
+export const retryPrintJob = (id: number) => api.post(`/kot/print-jobs/${id}/retry`);
+/** The slip is dealt with: the kitchen was told, or (`paperMm`) it is printed here and the answer has its picture. */
+export const closePrintJob = (id: number, paperMm?: 58 | 80) => api.post(`/kot/print-jobs/${id}/close`, paperMm ? { paper_mm: paperMm } : {});
 export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
 /** Rider, payment choice, address and phone of a delivery already sent to the kitchen (all its open rounds). */
@@ -114,12 +126,13 @@ export const updateKotItemStatus = (
   itemId: number,
   status: string,
   data?: { reason?: string },
-) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status, ...(data ?? {}) });
+  browserPrints?: boolean,
+) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status, ...(data ?? {}) }, options(browserPrints));
 /** Cook one dish again at the restaurant's cost (utils/kotRefire.ts). */
-export const refireKotItem = (kotId: number, itemId: number, data: Record<string, unknown>, timeout?: number) =>
-  api.post(`/kot/${kotId}/items/${itemId}/refire`, data, timeout ? { timeout } : undefined);
-export const undoKotRefire = (kotId: number, refireId: number, reason: string) =>
-  api.put(`/kot/${kotId}/refires/${refireId}/cancel`, { reason });
+export const refireKotItem = (kotId: number, itemId: number, data: Record<string, unknown>, timeout?: number, browserPrints?: boolean) =>
+  api.post(`/kot/${kotId}/items/${itemId}/refire`, data, options(browserPrints, timeout));
+export const undoKotRefire = (kotId: number, refireId: number, reason: string, browserPrints?: boolean) =>
+  api.put(`/kot/${kotId}/refires/${refireId}/cancel`, { reason }, options(browserPrints));
 export const getRefireLog = (params: { from_date?: string; to_date?: string }) => api.get("/kot/refires", { params });
 export const getKotAuditLog = (kotId: number) => api.get(`/kot/${kotId}/audit-log`);
 // Kitchen staff are bound to their assigned kitchen server-side. An admin has none, so the KDS passes the

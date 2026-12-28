@@ -108,7 +108,23 @@ describe("useRefire", () => {
     render(<Screen />);
     fireEvent.click(screen.getByText("undo"));
     await waitFor(() => expect(printRefire).toHaveBeenCalledTimes(1));
-    expect(kotService.undoKotRefire).toHaveBeenCalledWith(3, 1, "Dish was fine");
+    expect(kotService.undoKotRefire).toHaveBeenCalledWith(3, 1, "Dish was fine", true); // "I print it here"
     expect(printRefire.mock.calls[0][3]).toBe("Dish was fine");
+  });
+
+  it("prints nothing here when the outlet's print PC has the station, neither the refire nor its undo", async () => {
+    mode("printer");
+    refireItem.mockResolvedValue({ data: { created: true, data: { ...saved, direct_print_kitchen_ids: [7] } } });
+    (kotService.undoKotRefire as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { data: { ...saved, direct_print_kitchen_ids: [7] } } });
+    const button = await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Dropped" }));
+    fireEvent.click(button);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(refireItem.mock.calls[0][4]).toBe(true);
+    fireEvent.click(screen.getByText("undo"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(printRefire).not.toHaveBeenCalled();
+    expect(posSettings.getPosSettings).not.toHaveBeenCalled();
   });
 });

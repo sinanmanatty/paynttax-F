@@ -52,6 +52,20 @@ describe("waiter order", () => {
   });
   afterEach(cleanup);
 
+  it("shouts when the print agent is offline, also while the waiter takes an order", async () => {
+    service.getFloorState.mockResolvedValue({ data: { ...floor([running]).data, print: { live: true, online: false, problems: [] } } });
+    show(T5);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Print agent offline/);
+  });
+
+  it("never says that a phone prints the kitchen slips itself", async () => {
+    show(T5);
+    fireEvent.click(await screen.findByRole("button", { name: /^Tikka/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "SEND TO KOT" })[0]);
+    await waitFor(() => expect(service.createKot).toHaveBeenCalledTimes(1));
+    expect(service.createKot.mock.calls[0][2]).toBeUndefined();
+  });
+
   it("sends guests, note, allergy and priority with the round", async () => {
     show(T5);
     fireEvent.click(await screen.findByRole("button", { name: /^Tikka/ }));

@@ -14,7 +14,7 @@ function isUnconfirmed(error: any): boolean {
 }
 
 // crypto.randomUUID only exists on https and localhost; a shop PC opening the app over plain LAN has neither.
-const newKey = () =>
+export const newKey = () =>
   crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
 export function createRetryKey(generate: () => string = newKey) {

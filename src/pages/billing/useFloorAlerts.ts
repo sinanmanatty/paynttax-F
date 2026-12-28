@@ -1,10 +1,11 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import type { ActiveKot } from "../../components/POS/TableGridPicker";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useVersionedPoll } from "../../hooks/useVersionedPoll";
 import { getFloorState } from "../../services/creations/kotMasterService";
 import { placeLabel } from "../../utils/kdsTickets";
+import type { KitchenPrintState } from "../../utils/kitchenPrint";
 import { soldOutIds } from "../../utils/soldOut";
 import { billRequested } from "../../utils/tableFloor";
 
@@ -19,14 +20,17 @@ export function tablesWantingBill(kots: FloorKot[]): Map<number, string> {
   return new Map([...byTable].filter(([, rounds]) => billRequested(rounds)).map(([id, rounds]) => [id, placeLabel(rounds[0]) || `Table ${id}`]));
 }
 
-/** The cashier's ear on the floor: a table asking for its bill, sold-out dishes, and "something changed, load again". */
+/** The cashier's ear on the floor: a table asking for its bill, sold-out dishes, and "something changed, load again".
+ *  `print` is what became of the outlet's kitchen slips (null until the first answer). */
 export function useFloorAlerts({ onSoldOut, onFloorChanged }: {
   onSoldOut: (ids: ReadonlySet<number>) => void;
   onFloorChanged: () => void;
 }) {
   const { playNewOrder } = useUiClickSound();
   const asked = useRef<Map<number, string> | null>(null);
-  useVersionedPoll(getFloorState, (state) => {
+  const [print, setPrint] = useState<KitchenPrintState | null>(null);
+  const { reload } = useVersionedPoll(getFloorState, (state) => {
+    setPrint(state.print ?? null);
     onSoldOut(soldOutIds(state.sold_out));
     const now = tablesWantingBill(state.data ?? []);
     // Also those already waiting when the screen opens: nobody else tells the cashier.
@@ -38,4 +42,5 @@ export function useFloorAlerts({ onSoldOut, onFloorChanged }: {
     if (asked.current !== null) onFloorChanged(); // the first answer comes with the screen's own first load
     asked.current = now;
   });
+  return { print, reloadFloor: reload };
 }

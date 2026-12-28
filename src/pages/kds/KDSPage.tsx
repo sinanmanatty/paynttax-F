@@ -33,6 +33,7 @@ import KdsExpoView from "./KdsExpoView";
 import KdsTicketBadges from "./KdsTicketBadges";
 import { nestKotItems } from "../../utils/cartAddons";
 import { useKotPrint } from "../../hooks/useKotPrint";
+import { useKotReprint } from "../../hooks/useKotReprint";
 import { kotReprintData } from "../../utils/kotReprint";
 import KdsRefireTickets, { type KitchenRefire } from "./KdsRefireTickets";
 import {
@@ -327,6 +328,7 @@ export default function KDSPage() {
     setView(next);
   };
   const { printKot } = useKotPrint();
+  const reprint = useKotReprint(printKot);
   const knownIdsRef = useRef<Set<number> | null>(null);
 
   const [cancellationAlerts, setCancellationAlerts] = useState<CancellationAlert[]>([]);
@@ -1258,7 +1260,7 @@ export default function KDSPage() {
                       type="button"
                       aria-label={`Print ${k.kot_no} again`}
                       title="Print this ticket again"
-                      onClick={() => printKot(kotReprintData(k))}
+                      onClick={() => void reprint(k.id, kotReprintData(k), stationId)}
                       className="rounded bg-neutral-700 px-2 py-1 hover:bg-neutral-600"
                     >
                       <Printer size={14} />

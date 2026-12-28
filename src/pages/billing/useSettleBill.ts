@@ -166,7 +166,7 @@ export function useSettleBill(deps: SettleBillDeps) {
           toast.error("Add an item before billing -- charges alone cannot be settled");
           return;
         }
-        const kot = await sendToKot(true);
+        const kot = await sendToKot(true, shouldAutoPrintKot(kitchenMode));
         if (kot) {
           paidFirstKot = kot;
           activeKotIds = [...activeKotIds, kot.id];

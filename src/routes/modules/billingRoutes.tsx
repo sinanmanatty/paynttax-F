@@ -15,6 +15,7 @@ import FloorPage from "../../pages/billing/kot-masters/FloorPage";
 import SectionPage from "../../pages/billing/kot-masters/SectionPage";
 import TablePage from "../../pages/billing/kot-masters/TablePage";
 import KitchenPage from "../../pages/billing/kot-masters/KitchenPage";
+import KitchenPrintersPage from "../../pages/billing/kot-masters/KitchenPrintersPage";
 import OrderTypePage from "../../pages/billing/kot-masters/OrderTypePage";
 import ChargeTypesPage from "../../pages/billing/kot-masters/ChargeTypesPage";
 import PreparationMessagePage from "../../pages/billing/kot-masters/PreparationMessagePage";
@@ -234,6 +235,15 @@ export const billingRoutes = (
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <KitchenPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/kot-masters/printers"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
+            <KitchenPrintersPage />
           </ProtectedRoute>
         }
       />

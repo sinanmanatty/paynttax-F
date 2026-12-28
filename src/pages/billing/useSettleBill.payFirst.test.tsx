@@ -43,7 +43,7 @@ describe("pay first", () => {
   it("prints the kitchen slip after the bill is saved", async () => {
     createInvoice.mockImplementation(async () => (order.push("invoice"), { data: { data: { id: 1, invoice_no: "INV-1" } } }));
     await settle("printer");
-    expect(sendToKot).toHaveBeenCalledExactlyOnceWith(true);
+    expect(sendToKot).toHaveBeenCalledExactlyOnceWith(true, true);
     expect(printSentKot).toHaveBeenCalledExactlyOnceWith(kot, true);
     expect(order).toEqual(["kot", "invoice", "print"]); // the print window stops everything else
   });
@@ -57,7 +57,7 @@ describe("pay first", () => {
   it("prints nothing where the kitchen has a screen, and nothing twice for an order already sent", async () => {
     createInvoice.mockResolvedValue({ data: { data: { id: 1, invoice_no: "INV-1" } } });
     await settle("screen");
-    expect(sendToKot).toHaveBeenCalledExactlyOnceWith(true);
+    expect(sendToKot).toHaveBeenCalledExactlyOnceWith(true, false);
     await settle("printer", {
       cart: [{ line_key: "a", product_id: 1, product_name: "Tikka", qty: 1, rate: 10, sentToKot: true, kot_item_id: 51 }],
       orderMeta: { activeKotIds: [5], activeKotNos: ["KOT-0005"], orderType: { id: 1, name: "Dine In", order_mode: "Dine In" } },

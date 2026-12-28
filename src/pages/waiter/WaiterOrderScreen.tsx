@@ -52,6 +52,8 @@ import { useVersionedPoll } from "../../hooks/useVersionedPoll";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
+import KitchenPrintAlerts from "../../components/POS/rc/KitchenPrintAlerts";
+import type { KitchenPrintState } from "../../utils/kitchenPrint";
 import WaiterOrderDetailsModal from "./WaiterOrderDetailsModal";
 import WaiterSentKots from "./WaiterSentKots";
 import {
@@ -312,8 +314,10 @@ export default function WaiterOrderScreen() {
 
   // The whole floor in one question, every 2.5 s: the state of the dishes already sent, and what is sold out.
   const [floor, setFloor] = useState<FloorKot[]>([]);
+  const [kitchenPrint, setKitchenPrint] = useState<KitchenPrintState | null>(null);
   const { reload: reloadFloor } = useVersionedPoll(getFloorState, (answer) => {
     setFloor(answer.data ?? []);
+    setKitchenPrint(answer.print ?? null);
     setSoldOut(soldOutIds(answer.sold_out));
   });
   const sentKots = useMemo(
@@ -631,6 +635,7 @@ export default function WaiterOrderScreen() {
             <span className="flex items-center gap-1"><StickyNote size={15} /> {details.note.trim() ? "Note ✓" : "Note"}</span>
           </button>
         </header>
+        <KitchenPrintAlerts state={kitchenPrint} onChanged={reloadFloor} />
 
         {/* Menu: category rail on the left at every width (narrow on phones), search + an equal-size
             tile grid (2 per row on phones) on the right. */}

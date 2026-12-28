@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import KDSPage from "./KDSPage";
 import * as kotService from "../../services/creations/kotMasterService";
@@ -9,7 +9,7 @@ const printKot = vi.fn();
 vi.mock("../../hooks/useKotPrint", () => ({ useKotPrint: () => ({ printKot }) }));
 vi.mock("../../services/creations/kotMasterService", () => ({
   getKitchenQueue: vi.fn(), getKdsSettings: vi.fn(), getKitchens: vi.fn(), setSoldOut: vi.fn(), setKotFlags: vi.fn(),
-  getExpoQueue: vi.fn(), setKotServed: vi.fn(),
+  getExpoQueue: vi.fn(), setKotServed: vi.fn(), reprintKot: vi.fn(),
 }));
 const playNewOrder = vi.fn();
 vi.mock("../../hooks/useUiClickSound", () => ({ useUiClickSound: () => ({ playNewOrder, playClick: vi.fn() }) }));
@@ -75,11 +75,21 @@ describe("kitchen screen in service", () => {
   });
 
   it("prints a ticket again, marked as a reprint", async () => {
+    service.reprintKot.mockResolvedValue({ data: { data: { direct_print_kitchen_ids: [] } } });
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Print KOT-2 again" }));
-    expect(printKot).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(printKot).toHaveBeenCalledWith(expect.objectContaining({
       kot_no: "KOT-2", table_no: "TA-1", mode_tag: "REPRINT - TOKEN TA-1", items: [expect.objectContaining({ product_name: "Dish 2" })],
-    }));
+    })));
+  });
+
+  it("prints it on the kitchen's own printer where the outlet has direct printing", async () => {
+    service.reprintKot.mockResolvedValue({ data: { data: { direct_print_kitchen_ids: [7] } } });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Print KOT-2 again" }));
+    await waitFor(() => expect(service.reprintKot).toHaveBeenCalledExactlyOnceWith(2, expect.any(String), null));
+    await act(async () => {});
+    expect(printKot).not.toHaveBeenCalled();
   });
 
   it("marks a dish sold out only after a yes, and brings it back from the list", async () => {

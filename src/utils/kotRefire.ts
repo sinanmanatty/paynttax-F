@@ -34,6 +34,8 @@ export type KotRefire = {
   cancel_reason: string | null;
   /** Only for managers; null for a dish that is not stock-tracked. */
   cost?: number | null;
+  /** In the answer to a refire or its undo: its slip comes out of the kitchen printer (utils/kitchenPrint.ts). */
+  direct_print_kitchen_ids?: number[];
 };
 
 export type RefireRequest = { qty: number; reason_code: RefireReason; note: string | null };

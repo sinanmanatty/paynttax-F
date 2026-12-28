@@ -18,6 +18,8 @@ import { withReadyRefires } from "../../utils/kotRefire";
 import { useVersionedPoll } from "../../hooks/useVersionedPoll";
 import { getTableTransferCapability } from "../../services/billing/tableTransferService";
 import TableTransferModal from "../../components/POS/rc/TableTransferModal";
+import KitchenPrintAlerts from "../../components/POS/rc/KitchenPrintAlerts";
+import type { KitchenPrintState } from "../../utils/kitchenPrint";
 import { takeawayOrders, type FloorKot, type TakeawayOrder } from "./waiterFloor";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import TableGridPicker, {
@@ -77,7 +79,11 @@ export default function WaiterTableGrid() {
     }
   }, []);
 
-  const { reload: reloadFloor, lastAnswerAt, failed } = useVersionedPoll(getFloorState, (state) => setActiveKots(state.data ?? []));
+  const [kitchenPrint, setKitchenPrint] = useState<KitchenPrintState | null>(null);
+  const { reload: reloadFloor, lastAnswerAt, failed } = useVersionedPoll(getFloorState, (state) => {
+    setActiveKots(state.data ?? []);
+    setKitchenPrint(state.print ?? null);
+  });
   const floorLoaded = lastAnswerAt !== null;
 
   useEffect(() => {
@@ -205,6 +211,8 @@ export default function WaiterTableGrid() {
           No connection. Table states may be out of date. Trying again…
         </div>
       )}
+
+      <KitchenPrintAlerts state={kitchenPrint} onChanged={reloadFloor} />
 
       {takeaways.length > 0 && (
         <div aria-label="Takeaway orders" role="group" className="flex gap-2 overflow-x-auto px-2 pt-3 sm:px-3 lg:px-4">
