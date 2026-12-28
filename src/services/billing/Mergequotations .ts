@@ -29,6 +29,8 @@ export interface MergedSalesOrderPrefill {
   sales_ledger?: string;
   pricelist?: string;
   narration?: string;
+  // The first quotation's customer reference starts the order's; it can be changed.
+  customer_reference?: string;
   quotation_ids: number[];
   quotation_nos: string[];
   items: MergedQuotationItem[];
@@ -90,6 +92,7 @@ export async function mergeQuotationsIntoSalesOrder(
     sales_ledger: first.sales_ledger,
     pricelist: first.pricelist,
     narration: first.narration,
+    customer_reference: first.reference_no || undefined,
     quotation_ids: quotations.map((q: any) => q.id),
     quotation_nos: quotations.map((q: any) => q.quotation_no),
     items,

@@ -105,6 +105,8 @@ export interface ProformaOut {
   payment_received:  string;   // pending | partial | completed
   narration?:        string;
   status:            string;   // draft | sent | advance_pending | converted
+  billing_status?:   string | null;   // open | billed, from the list endpoint
+  billing_ref?:      string | null;   // bill number when billed
   created_at:        string;
   updated_at?:       string;
   items:             ProformaItemOut[];

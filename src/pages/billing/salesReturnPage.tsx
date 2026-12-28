@@ -756,9 +756,9 @@ export default function SalesReturnPage() {
       submissionKey.current = crypto.randomUUID();
       historicalReturn.current = false;
       if (status !== "draft" && payload.receipt_mode) {
-        const savedId = (saveResponse as any)?.data?.data?.id;
-        toast(`Return ${savedNo} added no stock yet. Record the goods received under Units, Pricing & Returns`
-          + (savedId ? ` (return ID ${savedId}).` : "."), { duration: 9000 });
+        // The goods are received on Sales > Returned Goods, where this return is listed by its number.
+        toast(`Return ${savedNo} added no stock yet. Record the goods received on Sales > Returned Goods `
+          + `(choose ${savedNo}).`, { duration: 9000 });
       }
 
       if (status === "draft") {

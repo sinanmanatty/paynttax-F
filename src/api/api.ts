@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 // @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
 import { endSupportSession, getSupportReturn } from "../utils/supportSession";
+import { stripServerErrorCode } from "../utils/apiError";
 import {
   asPing, configureServerReach, noteAnswer, noteFailure, PING_TIMEOUT_MS, trackRequest,
 } from "../offline/serverReach";
@@ -122,6 +123,8 @@ api.interceptors.response.use((response) => {
   if (axios.isAxiosError(error) && error.config) {
     logBillingTiming(error.config, error.response?.headers, error.response?.status);
   }
+  // "PURCHASE_PO_QTY_EXCEEDED: ..." reaches the screen as the readable message only.
+  stripServerErrorCode(error);
   if (axios.isAxiosError(error) && error.response?.status === 401) {
     const reqUrl = String(error.config?.url || "");
     // /support/end answers 401 for a session that already ended: never a sign-out.

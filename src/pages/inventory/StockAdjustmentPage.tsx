@@ -139,6 +139,10 @@ export default function StockAdjustmentPage() {
   const [adjustmentTypes, setAdjustmentTypes] = useState<StockAdjustmentType[]>([]);
 
   const [formState, setFormState] = useState<Record<string, any>>({});
+  // Stock of every product at the selected stock location (GET /stock/report?location_id=).
+  // null until it loads, or when it cannot load: rows then show the product's total stock.
+  const [locationStock, setLocationStock] = useState<Record<number, { qty: number; unit?: string }> | null>(null);
+  const locationStockRef = useRef<Record<number, { qty: number; unit?: string }> | null>(null);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [rows, setRows] = useState<LineRow[]>([emptyRow()]);
   const [submitting, setSubmitting] = useState(false);
@@ -179,21 +183,28 @@ export default function StockAdjustmentPage() {
       setUnitsRowKey(null);
       setPickRowKey(null);
       const locId = value ? Number(value) : null;
-      getStockReport(locId)
-        .then((res) => {
-          const items: any[] = res?.data?.data ?? [];
-          const byId = new Map<number, number>(
-            items.map((item) => [Number(item.product_id), toNumber(item.stock)]),
-          );
-          setRows((prev) =>
-            prev.map((row) =>
-              row.product_id && byId.has(Number(row.product_id))
-                ? { ...row, stock: byId.get(Number(row.product_id))! }
-                : row,
-            ),
-          );
-        })
-        .catch(() => {});
+      locationStockRef.current = null;
+      setLocationStock(null);
+      if (locId) {
+        getStockReport(locId)
+          .then((res) => {
+            const items: any[] = res?.data?.data ?? [];
+            const byId: Record<number, { qty: number; unit?: string }> = {};
+            for (const item of items) {
+              const productId = Number(item.product_id);
+              if (productId) byId[productId] = { qty: toNumber(item.stock), unit: item.unit || undefined };
+            }
+            locationStockRef.current = byId;
+            setLocationStock(byId);
+            // A product with no stock row at this location has none there.
+            setRows((prev) =>
+              prev.map((row) =>
+                row.product_id ? { ...row, stock: byId[Number(row.product_id)]?.qty ?? 0 } : row,
+              ),
+            );
+          })
+          .catch(() => {});
+      }
     }
     setFormState((prev) => ({ ...prev, [key]: value }));
   };
@@ -206,7 +217,10 @@ export default function StockAdjustmentPage() {
       product_id: String(product.id),
       product_name: product.name ?? product.product_name ?? "",
       product_code: product.code ?? product.product_code ?? "",
-      stock: toNumber(product.stock_qty),
+      // Stock at the selected location (the server checks the same), not the all-location total.
+      stock: locationStockRef.current
+        ? locationStockRef.current[Number(product.id)]?.qty ?? 0
+        : toNumber(product.stock_qty),
       unit: product.base_unit_name || product.stock_unit || product.unit_name || "Nos",
       entered_unit_id: product.base_unit_id ? Number(product.base_unit_id) : null,
       package_content_qty: "",
@@ -724,6 +738,7 @@ export default function StockAdjustmentPage() {
                           ) : (
                             <ProductSearchInput
                               forPurchase
+                              locationStock={locationStock ?? undefined}
                               onSelect={(product) => handleProductSelect(row.key, product)}
                             />
                           )}

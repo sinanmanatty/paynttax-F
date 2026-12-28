@@ -20,6 +20,7 @@ interface SourceDocOption {
   doc_no: string;
   date: string;
   amount: number;
+  remaining?: number | null;
 }
 
 type Step = "source_type" | "supplier" | "documents";
@@ -131,6 +132,8 @@ export default function CreatePurchaseFromModal({
             doc_no: d.po_no ?? d.order_no ?? d.grn_no ?? `#${d.id}`,
             date: String(d.po_date ?? d.order_date ?? d.grn_date ?? d.date ?? "").split("T")[0],
             amount: Number(d.grand_total ?? d.amount ?? 0),
+            // A partly received order: what is still to come (the bill loads only that).
+            remaining: d.remaining_amount == null ? null : Number(d.remaining_amount),
           }))
       );
     } catch {
@@ -289,6 +292,9 @@ export default function CreatePurchaseFromModal({
                           <p>{sourceLabel} No : {d.doc_no}</p>
                           <p>Date : {d.date}</p>
                           <p>Amount : {formatMoney(d.amount)}</p>
+                          {d.remaining != null && d.remaining < d.amount - 0.005 && (
+                            <p className="font-medium text-amber-700">Still to receive : {formatMoney(d.remaining)}</p>
+                          )}
                         </div>
                       </label>
                     );

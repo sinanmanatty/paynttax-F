@@ -109,7 +109,8 @@ export default function CreateSalesOrderFromModal({
     setStep("quotations");
     setLoadingQuotations(true);
     try {
-      const res = await getQuotationsByCustomer(customer.id);
+      // Only quotations not yet billed or moved to another order / delivery note.
+      const res = await getQuotationsByCustomer(customer.id, true);
       const raw = res?.data?.data ?? res?.data ?? [];
       setQuotations(
         raw.map((q: any) => ({
