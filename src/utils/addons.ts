@@ -29,7 +29,7 @@ export function offeredAddons(product: any, catalog: any[]): AddonOffer[] {
   const list: AddonOffer[] = Array.isArray(product?.addons) ? product.addons : [];
   return list.filter((a) => {
     const found = catalog.find((p) => Number(p?.id) === Number(a.product_id));
-    return !(found && found.is_available === false);
+    return !(found && (found.is_available === false || found.is_sold_out));
   });
 }
 

@@ -23,7 +23,7 @@ const isVariantTracked = (p: any): boolean =>
 
 // stock === null means the figure could not be loaded: unknown, not out of stock.
 const isVariantOutOfStock = (p: any): boolean =>
-  isVariantTracked(p) && p.stock !== null && (Number(p.stock) || 0) <= 0;
+  p.is_sold_out === true || (isVariantTracked(p) && p.stock !== null && (Number(p.stock) || 0) <= 0);
 
 // Size picker for the Distinct-SKU portion model (Quarter/Half/Full,
 // 2026-09-03) -- shown when a collapsed POS/KOT tile (grouped by
@@ -46,7 +46,7 @@ export default function VariantPickerModal({ open, displayName, variants, onSele
                 onSelect(v);
                 onClose();
               }}
-              title={outOfStock ? "Out of stock" : undefined}
+              title={outOfStock ? (v.is_sold_out ? "Sold out" : "Out of stock") : undefined}
               className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-sm font-semibold ${
                 outOfStock
                   ? "cursor-not-allowed border-slate-200 text-slate-400 opacity-60"
@@ -60,7 +60,7 @@ export default function VariantPickerModal({ open, displayName, variants, onSele
                 )}
               </span>
               {outOfStock ? (
-                <span className="text-xs font-semibold text-red-500">Out of stock</span>
+                <span className="text-xs font-semibold text-red-500">{v.is_sold_out ? "Sold out" : "Out of stock"}</span>
               ) : (
                 <span className="text-emerald-600">{currencySign()}{formatMoney(priceOf(v))}</span>
               )}

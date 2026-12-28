@@ -14,10 +14,11 @@
 // returned by GET /tables -- just wasn't wired through to this grid or
 // its callers' row-mapping until now). Each table card stays a single
 // button -- no sub-buttons -- so it remains one massive touch target.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import type { LoadStatus } from "../../utils/loadStatus";
 import { currencySign } from "../../utils/currency";
+import { billRequested, coversOf, occupiedFor } from "../../utils/tableFloor";
 
 export type TableGridRow = {
   id: number;
@@ -42,6 +43,10 @@ export type ActiveKot = {
   items?: Array<{ line_status?: string | null; qty?: number | string | null; kitchen_id?: number | null }>;
   // Staff login that rang the order in (null for the owner account / older KOTs); drives the waiter's ready alert.
   created_by_user_id?: number | null;
+  kot_date?: string | null;
+  /** The waiter told the cashier that the guest wants the bill. */
+  bill_requested_at?: string | null;
+  order_meta_json?: { cover_count?: number | string | null; token_number?: string | null } | null;
 };
 
 export function kotsForTable(activeKots: ActiveKot[], tableId: number) {
@@ -126,6 +131,12 @@ export default function TableGridPicker({
   readyCountByTable,
 }: Props) {
   const groups = groupBySection(tables);
+  // The occupied time moves on although nothing new comes from the server.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const [activeSection, setActiveSection] = useState<string>("all");
   const railMode = sectionLayout === "rail" && groups.length > 1;
   const pickedSection = railMode && groups.some(([name]) => name === activeSection) ? activeSection : "all";
@@ -135,6 +146,9 @@ export default function TableGridPicker({
               const occupied = running.length > 0;
               const total = running.reduce((sum, k) => sum + kotOpenAmount(k), 0);
               const selected = selectedTableId === table.id;
+              const covers = coversOf(running);
+              const since = occupiedFor(running, now);
+              const wantsBill = billRequested(running);
               const readyCount = readyCountByTable?.get(table.id) ?? 0;
 
               return (
@@ -185,9 +199,19 @@ export default function TableGridPicker({
                       Food ready{readyCount > 1 ? ` · ${readyCount}` : ""}
                     </span>
                   )}
+                  {wantsBill && (
+                    <span role="status" className={`rounded-full bg-amber-400 font-bold text-amber-950 ${compact ? "px-2 py-0.5 text-[10px] lg:text-xs" : "px-2.5 py-0.5 text-xs"}`}>
+                      Bill requested
+                    </span>
+                  )}
                   {occupied && (
                     <span className={`font-semibold text-slate-500 ${compact ? "text-[11px] lg:text-[13px]" : "text-xs"}`}>
                       {running.length} KOT{running.length > 1 ? "s" : ""} · {currencySign()}{total.toFixed(0)}
+                    </span>
+                  )}
+                  {occupied && (covers || since) && (
+                    <span className={`font-medium text-slate-500 ${compact ? "text-[10px] lg:text-[13px]" : "text-[11px]"}`}>
+                      {[covers && `${covers} guest${covers === 1 ? "" : "s"}`, since].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </button>

@@ -4,7 +4,11 @@ import { MemoryRouter } from "react-router-dom";
 import WaiterTableGrid from "./WaiterTableGrid";
 import * as kotService from "../../services/creations/kotMasterService";
 
-vi.mock("../../services/creations/kotMasterService", () => ({ getTables: vi.fn(), getKots: vi.fn() }));
+vi.mock("../../services/creations/kotMasterService", () => ({ getTables: vi.fn(), getFloorState: vi.fn() }));
+const capability = vi.fn(async () => ({ enabled: false, can_transfer: false, branch_id: null as number | null }));
+vi.mock("../../services/billing/tableTransferService", async (original) => ({
+  ...(await original<object>()), getTableTransferCapability: () => capability(),
+}));
 vi.mock("../../services/creations/posSettingsService", () => ({
   getPosSettings: vi.fn(async () => ({ data: { data: { kitchen_mode: "screen" } } })),
 }));
@@ -17,10 +21,13 @@ const kot = (id: number, table_id: number) => ({
   items: [{ line_status: "pending", qty: 1, kitchen_id: 1 }],
 });
 
+const floor = (data: object[]) => ({ data: { version: String(Math.random()), data, sold_out: [] } });
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+
 describe("waiter tables", () => {
   beforeEach(() => {
     service.getTables.mockResolvedValue({ data: { data: [table(1, "A1", "Ground"), table(2, "A2", "Ground"), table(3, "R1", "Roof")] } });
-    service.getKots.mockResolvedValue({ data: { data: [kot(9, 1)] } });
+    service.getFloorState.mockResolvedValue(floor([kot(9, 1)]));
   });
   afterEach(cleanup);
 
@@ -46,5 +53,38 @@ describe("waiter tables", () => {
     service.getTables.mockResolvedValue({ data: { data: [] } });
     render(<WaiterTableGrid />, { wrapper: MemoryRouter });
     expect(await screen.findByText("No tables configured yet.")).toBeTruthy();
+  });
+
+  it("shows guests, occupied time and a bill request that a later round takes away", async () => {
+    const first = { ...kot(9, 1), kot_date: ago(80), bill_requested_at: ago(5), order_meta_json: { cover_count: 4 } };
+    service.getFloorState.mockResolvedValue(floor([first]));
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    expect(await screen.findByText("4 guests · 1h 20m")).toBeTruthy();
+    expect(screen.getByText("Bill requested")).toBeTruthy();
+    cleanup();
+    service.getFloorState.mockResolvedValue(floor([first, { ...kot(10, 1), kot_date: ago(1), bill_requested_at: null }]));
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    await screen.findByText("4 guests · 1h 20m");
+    expect(screen.queryByText("Bill requested")).toBeNull();
+  });
+
+  it("lists running takeaway orders with their token and progress", async () => {
+    const line = (line_status: string) => ({ line_status, qty: 1, kitchen_id: 1 });
+    service.getFloorState.mockResolvedValue(floor([{
+      ...kot(11, 0), table_id: null, order_mode: "Takeaway", order_meta_json: { token_number: "TA-1" }, items: [line("completed"), line("pending")],
+    }]));
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    expect(await screen.findByRole("button", { name: /TA-1\s*1\/2/ })).toBeTruthy();
+  });
+
+  it("offers Transfer only when the server allows it", async () => {
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    await screen.findByText("A1");
+    expect(screen.queryByRole("button", { name: "Transfer" })).toBeNull();
+    cleanup();
+    capability.mockResolvedValueOnce({ enabled: true, can_transfer: true, branch_id: 1 });
+    render(<WaiterTableGrid />, { wrapper: MemoryRouter });
+    fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
+    expect(screen.getByRole("dialog", { name: "Transfer Table" })).toBeTruthy();
   });
 });

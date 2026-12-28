@@ -1,5 +1,5 @@
 // Waiter order screen (/waiter/order) -- reached only via table-grid tap
-// (needs {tableId, tableName, activeKotIds} in router state; a direct
+// (needs {tableId, tableName} or {takeaway} in router state; a direct
 // URL hit / refresh with no state bounces back to the grid).
 //
 // 2026-09-04 mobile/tablet overhaul: the vertical product LIST with tiny
@@ -12,10 +12,10 @@
 // size-picker modal) reuses the exact same utils/productVariants.ts +
 // VariantPickerModal already proven on the cashier's ProductCatalog.tsx --
 // no separate logic invented here.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowLeft, ClipboardList, Flame, Minus, Plus, Search, Star, StickyNote, UtensilsCrossed, X } from "lucide-react";
+import { ArrowLeft, ClipboardList, Flame, Minus, Plus, Search, Star, StickyNote, Users, UtensilsCrossed, X } from "lucide-react";
 import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
 import {
@@ -30,7 +30,9 @@ import {
 } from "../../services/billing/restaurantMenuService";
 import type { Bundle } from "../../services/inventory/bundleService";
 import { eligibleFavoriteIds, eligibleSections, loadRestaurantCatalogSafe } from "../billing/restaurantMenuEligibility";
-import { getOrderTypes, createKot, getKotById } from "../../services/creations/kotMasterService";
+import {
+  createKot, getFloorState, getNextTakeawayToken, getOrderTypes, requestTableBill, updateKotItemStatus,
+} from "../../services/creations/kotMasterService";
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import AddonPickerModal from "../../components/POS/AddonPickerModal";
@@ -39,33 +41,32 @@ import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { addToCart, changeLineQty, productQty, setLineNote, type CartLine } from "./waiterCart";
-import { forgetPendingSend, SEND_TIMEOUT_MS, sendOnce } from "./waiterSend";
-import { refireBadge, type KotRefire } from "../../utils/kotRefire";
+import { forgetPendingSend, readPendingSend, SEND_TIMEOUT_MS, sendOnce } from "./waiterSend";
+import { canRefire } from "../../utils/kotRefire";
+import { comboSoldOut, markSoldOut, soldOutIds } from "../../utils/soldOut";
+import { billRequested, coversOf } from "../../utils/tableFloor";
+import { useVersionedPoll } from "../../hooks/useVersionedPoll";
+import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
+import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
+import WaiterOrderDetailsModal from "./WaiterOrderDetailsModal";
+import WaiterSentKots from "./WaiterSentKots";
+import {
+  detailsPayload, NO_DETAILS, roundsOnScreen, type FloorItem, type FloorKot, type OrderDetails,
+} from "./waiterFloor";
 
+/** A table picked on the grid, a new takeaway order, or a running takeaway order (its token and key). */
 type LocationState = {
-  tableId: number;
-  tableName: string;
-  activeKotIds: number[];
+  tableId?: number;
+  tableName?: string;
+  takeaway?: boolean;
+  token?: string | null;
+  takeawayKey?: string;
 };
 
 // A combo (bundle) added from the Combos tab. Priced by the combo price only; the server expands it into
 // its component KOT lines (same as the POS), so only {bundle_id, qty} is sent.
 type ComboLine = { key: string; bundle_id: number; name: string; price: number; qty: number; components: string[] };
-
-type SentKotItem = { id: number; product_name: string; qty: number; unit: string; line_status: string };
-
-// Same 3-stage vocabulary as KDSPage.tsx (KOTItem.line_status).
-const STATUS_BADGE: Record<string, string> = {
-  pending: "bg-slate-200 text-slate-600",
-  in_progress: "bg-amber-200 text-amber-800",
-  completed: "bg-emerald-200 text-emerald-800",
-};
-const STATUS_LABEL: Record<string, string> = {
-  pending: "PENDING",
-  in_progress: "COOKING",
-  completed: "READY",
-};
-type SentKot = { id: number; kot_no: string; items: SentKotItem[]; refires?: KotRefire[] };
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -91,7 +92,7 @@ const isUnitTracked = (p: any) => {
 };
 const isStockTracked = (p: any) =>
   p.is_inventory_tracked ?? (!p.is_non_inventory && String(p.item_type || "product").toLowerCase() !== "service");
-const isOutOfStock = (p: any) => isStockTracked(p) && (Number(p.stock) || 0) <= 0;
+const isOutOfStock = (p: any) => p.is_sold_out === true || (isStockTracked(p) && (Number(p.stock) || 0) <= 0);
 
 // A variant group is out of stock only when EVERY sibling variant is --
 // not a raw stock sum, which would wrongly flag a group containing a
@@ -136,11 +137,12 @@ export default function WaiterOrderScreen() {
   const location = useLocation();
   const state = location.state as LocationState | null;
 
-  const [products, setProducts] = useState<any[]>([]);
+  const [catalogProducts, setProducts] = useState<any[]>([]);
+  const [soldOut, setSoldOut] = useState<ReadonlySet<number>>(() => new Set());
+  const products = useMemo(() => markSoldOut(catalogProducts, soldOut), [catalogProducts, soldOut]);
   const [categories, setCategories] = useState<{ id: number; name: string }[]>([]);
   const [orderTypeId, setOrderTypeId] = useState<number | null>(null);
   const [orderTypeName, setOrderTypeName] = useState<string | null>(null);
-  const [sentKots, setSentKots] = useState<SentKot[]>([]);
 
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [favorites, setFavorites] = useState<number[]>([]);
@@ -155,7 +157,10 @@ export default function WaiterOrderScreen() {
   // phone tab reload/background/back-button doesn't silently wipe an
   // in-progress order. Keyed by tableId, not a single global key, so two
   // different tables' drafts never collide.
-  const draftKey = state?.tableId ? `paynttax_waiter_draft_${state.tableId}` : null;
+  const takeaway = Boolean(state?.takeaway) && !state?.tableId;
+  const draftKey = state?.tableId
+    ? `paynttax_waiter_draft_${state.tableId}`
+    : takeaway ? `paynttax_waiter_draft_takeaway${state?.takeawayKey ? `_${state.takeawayKey}` : ""}` : null;
   const [cart, setCart] = useState<CartLine[]>(() => {
     if (!draftKey) return [];
     try {
@@ -196,6 +201,25 @@ export default function WaiterOrderScreen() {
       // best-effort draft only
     }
   }, [comboCart, comboDraftKey]);
+  // Guests, order note, allergy, priority: kept with the draft, sent with the round.
+  const detailsKey = draftKey ? `${draftKey}_details` : null;
+  const [details, setDetails] = useState<OrderDetails>(() => {
+    try {
+      return { ...NO_DETAILS, ...JSON.parse((detailsKey && localStorage.getItem(detailsKey)) || "{}") };
+    } catch {
+      return NO_DETAILS;
+    }
+  });
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const saveDetails = (next: OrderDetails) => {
+    setDetails(next);
+    setDetailsOpen(false);
+    try {
+      if (detailsKey) localStorage.setItem(detailsKey, JSON.stringify(next));
+    } catch {
+      // best-effort draft only
+    }
+  };
   // The waiter emptied the order: the next one is a new order, even with the same dishes.
   useEffect(() => {
     if (draftKey && cart.length === 0 && comboCart.length === 0) forgetPendingSend(localStorage, `${draftKey}_send`);
@@ -209,10 +233,10 @@ export default function WaiterOrderScreen() {
 
   // Guard: this screen only makes sense with a table picked from the grid.
   useEffect(() => {
-    if (!state?.tableId) {
+    if (!draftKey) {
       navigate("/waiter", { replace: true });
     }
-  }, [state, navigate]);
+  }, [draftKey, navigate]);
 
   useEffect(() => {
     (async () => {
@@ -266,58 +290,73 @@ export default function WaiterOrderScreen() {
         );
 
         const types = extractRows(orderTypesRes);
-        const dineIn = types.find((o: any) => o.order_mode === "Dine In") ?? types[0];
-        if (dineIn) {
-          setOrderTypeId(dineIn.id);
-          setOrderTypeName(dineIn.name);
+        // Takeaway is never sent as another type: the kitchen would plate it.
+        const type = takeaway
+          ? types.find((o: any) => o.order_mode === "Takeaway")
+          : types.find((o: any) => o.order_mode === "Dine In") ?? types[0];
+        if (type) {
+          setOrderTypeId(type.id);
+          setOrderTypeName(type.name);
+        } else if (takeaway) {
+          toast.error("This company has no Takeaway order type. Ask a manager to add it under KOT Masters.", { duration: 8000 });
         }
       } catch (err) {
         console.error(err);
         toast.error("Failed to load menu");
       }
     })();
-  }, []);
+  }, [takeaway]);
 
-  // Already-sent items for this table -- polled every 15s (same interval
-  // as KDSPage.tsx) so line_status (pending/in_progress/completed) tracks
-  // the kitchen live. Read-only here (per-item status changes go through
-  // the kitchen side); lives inside the cart sheet/panel now instead of a
-  // block pinned above the menu.
-  const loadSentKots = useCallback(() => {
-    if (!state?.activeKotIds?.length) {
-      setSentKots([]);
-      return;
+  // The whole floor in one question, every 2.5 s: the state of the dishes already sent, and what is sold out.
+  const [floor, setFloor] = useState<FloorKot[]>([]);
+  const { reload: reloadFloor } = useVersionedPoll(getFloorState, (answer) => {
+    setFloor(answer.data ?? []);
+    setSoldOut(soldOutIds(answer.sold_out));
+  });
+  const sentKots = useMemo(
+    () => roundsOnScreen(floor, { tableId: state?.tableId, takeawayKey: state?.takeawayKey }),
+    [floor, state?.tableId, state?.takeawayKey],
+  );
+
+  // Voiding a sent dish: company admin or a staff manager with KOT Masters, with a reason, as on the POS.
+  const role = useAuthStore((s) => s.role);
+  const staffRole = useAuthStore((s) => s.staffRole);
+  const permissions = useAuthStore((s) => s.permissions);
+  const canVoid = canRefire(role, staffRole, hasPermission(permissions, "KOT_MASTERS"));
+  const [voiding, setVoiding] = useState<{ kot: FloorKot; item: FloorItem } | null>(null);
+  const [voidBusy, setVoidBusy] = useState(false);
+  const confirmVoid = async (reason: string) => {
+    if (!voiding) return;
+    setVoidBusy(true);
+    try {
+      await updateKotItemStatus(voiding.kot.id, voiding.item.id, "cancelled", { reason });
+      toast.success(`${voiding.item.product_name} voided`);
+      setVoiding(null);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Not voided. Check the connection and try again.");
+    } finally {
+      setVoidBusy(false);
+      void reloadFloor();
     }
-    Promise.allSettled(state.activeKotIds.map((id) => getKotById(id))).then((results) => {
-      setSentKots(
-        results
-          .filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled")
-          .map((r) => {
-            const k = r.value?.data?.data ?? r.value?.data;
-            return {
-              id: k.id,
-              kot_no: k.kot_no,
-              items: (k.items ?? []).map((i: any) => ({
-                id: i.id,
-                product_name: i.product_name,
-                qty: i.qty,
-                unit: i.unit,
-                line_status: i.line_status,
-              })),
-              refires: k.refires ?? [],
-            };
-          }),
-      );
-      const failed = results.filter((r) => r.status === "rejected");
-      if (failed.length) console.error("Some KOTs failed to load:", failed);
-    });
-  }, [state?.activeKotIds]);
+  };
 
-  useEffect(() => {
-    loadSentKots();
-    const interval = setInterval(loadSentKots, 15000);
-    return () => clearInterval(interval);
-  }, [loadSentKots]);
+  const wantsBill = billRequested(sentKots);
+  const [billBusy, setBillBusy] = useState(false);
+  const toggleBill = async () => {
+    if (!state?.tableId) return;
+    setBillBusy(true);
+    try {
+      await requestTableBill(state.tableId, !wantsBill);
+      toast.success(wantsBill ? "Bill request removed" : "The cashier has been told");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "The cashier was not told. Try again.");
+    } finally {
+      await reloadFloor();
+      setBillBusy(false);
+    }
+  };
 
   const visibleFavorites = useMemo(() => eligibleFavoriteIds(favorites, products), [favorites, products]);
   const visibleSections = useMemo(
@@ -440,6 +479,7 @@ export default function WaiterOrderScreen() {
   const removeLine = (key: string) => setCart((prev) => prev.filter((l) => l.key !== key));
 
   const addCombo = (b: Bundle) => {
+    if (comboSoldOut(b, soldOut).length > 0) return;
     setComboCart((prev) => {
       const existing = prev.find((c) => c.bundle_id === b.id);
       if (existing) return prev.map((c) => (c.bundle_id === b.id ? { ...c, qty: c.qty + 1 } : c));
@@ -484,13 +524,27 @@ export default function WaiterOrderScreen() {
   };
 
   const handleSendToKot = useCallback(async () => {
-    if (!state?.tableId || !draftKey || (cart.length === 0 && comboCart.length === 0) || sendLockRef.current) return;
+    if (!draftKey || (cart.length === 0 && comboCart.length === 0) || sendLockRef.current) return;
+    if (takeaway && orderTypeId === null) {
+      toast.error("This company has no Takeaway order type, so the order cannot be sent.");
+      return;
+    }
     sendLockRef.current = true;
     setSending(true);
     try {
+      const order = {
+        items: cart.map((l) => [l.product_id, l.qty, l.specification || ""]),
+        combos: comboCart.map((c) => ({ bundle_id: c.bundle_id, qty: c.qty })),
+        details,
+      };
+      // A send without an answer goes out again as it was, with the token it already has.
+      const unanswered = readPendingSend(localStorage, `${draftKey}_send`)?.content === JSON.stringify(order);
+      let token = state?.token ?? null;
+      if (takeaway && !token && !unanswered) token = (await getNextTakeawayToken()).data?.data?.token_number ?? null;
       const payload = {
-        table_id: state.tableId,
-        table_name: state.tableName,
+        table_id: state?.tableId,
+        table_name: state?.tableName,
+        ...detailsPayload({ ...details, covers: details.covers ?? coversOf(sentKots) }, { takeaway, token }),
         order_type_id: orderTypeId ?? undefined,
         order_type_name: orderTypeName ?? undefined,
         items: cart.map((l) => ({
@@ -503,18 +557,16 @@ export default function WaiterOrderScreen() {
           tax_pct: l.tax_pct,
           specification: l.specification || undefined,
         })),
-        combos: comboCart.map((c) => ({ bundle_id: c.bundle_id, qty: c.qty })),
+        combos: order.combos,
       };
-      const order = {
-        items: cart.map((l) => [l.product_id, l.qty, l.specification || ""]),
-        combos: payload.combos,
-      };
-      await sendOnce(localStorage, `${draftKey}_send`, order, payload, (body) => createKot(body, SEND_TIMEOUT_MS));
-      toast.success("Sent to kitchen");
+      const answer: any = await sendOnce(localStorage, `${draftKey}_send`, order, payload, (body) => createKot(body, SEND_TIMEOUT_MS));
+      const sentToken = answer?.data?.data?.order_meta_json?.token_number;
+      toast.success(sentToken ? `Sent to kitchen. Token ${sentToken}` : "Sent to kitchen", sentToken ? { duration: 10000 } : undefined);
       if (draftKey) {
         try {
           localStorage.removeItem(draftKey);
           if (comboDraftKey) localStorage.removeItem(comboDraftKey);
+          if (detailsKey) localStorage.removeItem(detailsKey);
         } catch {
           // best-effort cleanup only
         }
@@ -529,9 +581,9 @@ export default function WaiterOrderScreen() {
       sendLockRef.current = false;
       setSending(false);
     }
-  }, [state, cart, comboCart, draftKey, comboDraftKey, orderTypeId, orderTypeName, navigate]);
+  }, [state, takeaway, cart, comboCart, details, detailsKey, sentKots, draftKey, comboDraftKey, orderTypeId, orderTypeName, navigate]);
 
-  if (!state?.tableId) return null;
+  if (!draftKey) return null;
 
   const hasSheetContent = hasNewLines || sentKots.length > 0;
 
@@ -545,7 +597,21 @@ export default function WaiterOrderScreen() {
           <button type="button" onClick={() => navigate("/waiter")} className="rounded-full p-1 hover:bg-white/15">
             <ArrowLeft size={20} />
           </button>
-          <span className="text-base font-extrabold lg:text-xl">{state.tableName}</span>
+          <span className="min-w-0 flex-1 truncate text-base font-extrabold lg:text-xl">
+            {takeaway ? (state?.token ? `Takeaway · ${state.token}` : "New takeaway") : state?.tableName}
+          </span>
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/15 px-3 text-xs font-bold hover:bg-white/25 lg:text-sm"
+          >
+            {!takeaway && (
+              <span className="flex items-center gap-1"><Users size={15} /> {details.covers ?? coversOf(sentKots) ?? "–"}</span>
+            )}
+            {details.priority && <span className="rounded bg-red-600 px-1.5 uppercase">{details.priority}</span>}
+            {details.allergy.trim() && <span className="rounded bg-yellow-300 px-1.5 uppercase text-black">Allergy</span>}
+            <span className="flex items-center gap-1"><StickyNote size={15} /> {details.note.trim() ? "Note ✓" : "Note"}</span>
+          </button>
         </header>
 
         {/* Menu: category rail on the left at every width (narrow on phones), search + an equal-size
@@ -605,6 +671,7 @@ export default function WaiterOrderScreen() {
           <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-3 lg:gap-3 xl:grid-cols-4 2xl:grid-cols-6">
             {tabCombos.map((combo) => {
               const comboQty = comboQtyInCart(combo.id);
+              const comboGone = comboSoldOut(combo, soldOut);
               return (
                 <div
                   key={`combo-${combo.id}`}
@@ -614,7 +681,8 @@ export default function WaiterOrderScreen() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") addCombo(combo);
                   }}
-                  className="relative flex h-[132px] lg:h-[158px] cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-xl border border-orange-200 bg-white p-2.5 text-left shadow-sm transition active:scale-95"
+                  aria-disabled={comboGone.length > 0}
+                  className={`relative flex h-[132px] lg:h-[158px] flex-col justify-between gap-1 overflow-hidden rounded-xl border border-orange-200 bg-white p-2.5 text-left shadow-sm transition active:scale-95 ${comboGone.length ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
                 >
                   {comboQty > 0 && (
                     <span className="absolute end-1.5 top-1.5 z-10 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#2E7D32] px-1.5 text-xs font-extrabold text-white shadow">
@@ -628,7 +696,7 @@ export default function WaiterOrderScreen() {
                     </p>
                   </div>
                   <p className="text-sm font-extrabold text-emerald-600 lg:text-[17px]">
-                    {currencySign()}{formatMoney(Number(combo.price) || 0)}
+                    {comboGone.length ? <span className="text-xs text-red-600">Sold out: {comboGone.join(", ")}</span> : <>{currencySign()}{formatMoney(Number(combo.price) || 0)}</>}
                   </p>
                 </div>
               );
@@ -705,7 +773,7 @@ export default function WaiterOrderScreen() {
                       )}
                       {outOfStock && (
                         <span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
-                          Out of Stock
+                          {(group ? group.variants.every((v: any) => v.is_sold_out) : item.is_sold_out) ? "Sold out" : "Out of Stock"}
                         </span>
                       )}
                     </div>
@@ -787,7 +855,14 @@ export default function WaiterOrderScreen() {
             } md:static md:flex md:h-full md:w-[35%] md:max-w-sm lg:max-w-md md:max-h-none md:shrink-0 md:rounded-none md:border-s md:border-slate-200 md:shadow-none`}
           >
             <CartSheetContent
-              sentKots={sentKots}
+              sent={
+                <WaiterSentKots
+                  kots={sentKots}
+                  onVoid={canVoid ? (kot, item) => setVoiding({ kot, item }) : undefined}
+                  bill={state?.tableId ? { requested: wantsBill, busy: billBusy, onToggle: () => void toggleBill() } : undefined}
+                />
+              }
+              soldOut={soldOut}
               cart={cart}
               comboCart={comboCart}
               onChangeComboQty={changeComboQty}
@@ -880,6 +955,22 @@ export default function WaiterOrderScreen() {
         onConfirm={confirmAddons}
         onClose={() => setAddonDish(null)}
       />
+      <WaiterOrderDetailsModal
+        open={detailsOpen}
+        takeaway={takeaway}
+        value={{ ...details, covers: details.covers ?? coversOf(sentKots) }}
+        onSave={saveDetails}
+        onClose={() => setDetailsOpen(false)}
+      />
+      <KotCancellationModal
+        open={voiding !== null}
+        onClose={() => setVoiding(null)}
+        title="Void Kitchen Item"
+        targetDescription={voiding ? `${voiding.item.qty}x ${voiding.item.product_name} (${voiding.kot.kot_no})` : ""}
+        isItemVoid
+        onConfirm={confirmVoid}
+        confirmLoading={voidBusy}
+      />
     </div>
   );
 }
@@ -888,7 +979,8 @@ export default function WaiterOrderScreen() {
 // same markup either way, only the outer wrapper's positioning differs
 // (handled by the caller above).
 function CartSheetContent({
-  sentKots,
+  sent,
+  soldOut,
   cart,
   comboCart,
   onChangeComboQty,
@@ -904,7 +996,8 @@ function CartSheetContent({
   onOpenAddons,
   onSend,
 }: {
-  sentKots: SentKot[];
+  sent: ReactNode;
+  soldOut: ReadonlySet<number>;
   cart: CartLine[];
   comboCart: ComboLine[];
   onChangeComboQty: (bundleId: number, delta: number) => void;
@@ -930,41 +1023,7 @@ function CartSheetContent({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
-        {sentKots.length > 0 && (
-          <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
-            <p className="mb-1.5 text-xs font-bold uppercase text-amber-700">Already Sent</p>
-            {sentKots.map((k) => (
-              <div key={k.id} className="mb-1.5 last:mb-0">
-                <span className="text-xs font-semibold text-amber-900">{k.kot_no}:</span>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {k.items.map((i) => (
-                    <span
-                      key={i.id}
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs text-amber-900 shadow-sm"
-                    >
-                      {i.qty}× {i.product_name}
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                          STATUS_BADGE[i.line_status] || "bg-slate-200 text-slate-600"
-                        }`}
-                      >
-                        {STATUS_LABEL[i.line_status] || i.line_status.toUpperCase()}
-                      </span>
-                      {(() => {
-                        const badge = refireBadge(k.refires, i.id);
-                        return badge && (
-                          <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${badge.ready ? "bg-emerald-200 text-emerald-800" : "bg-orange-200 text-orange-900"}`}>
-                            {badge.label}
-                          </span>
-                        );
-                      })()}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {sent}
 
         {cart.length === 0 && comboCart.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-400 lg:text-base">No new items yet -- tap the menu to add some.</p>
@@ -1017,6 +1076,7 @@ function CartSheetContent({
               </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold lg:text-base">{line.product_name}</p>
+                {soldOut.has(line.product_id) && <p className="text-xs font-bold text-red-600">Sold out. Remove it to send the order.</p>}
                 <p className="text-xs font-bold text-emerald-700">
                   {currencySign()}{formatMoney(line.qty * line.rate * (1 + (line.tax_pct || 0) / 100))}
                 </p>

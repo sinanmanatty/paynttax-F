@@ -6,6 +6,7 @@ import type { Bundle } from "../../../services/inventory/bundleService";
 import type { PopularItem, MenuSection } from "../../../services/billing/restaurantMenuService";
 import { currencySign, formatMoney } from "../../../utils/currency";
 import { displayIncTaxPrice } from "../../../utils/addons";
+import { comboSoldOut } from "../../../utils/soldOut";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx/ProductGrid --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -17,6 +18,7 @@ function isStockTracked(product: any): boolean {
 }
 
 function getStockStatus(product: any): "out" | "low" | null {
+  if (product.is_sold_out) return "out";
   if (!isStockTracked(product)) return null;
   const stock = Number(product.stock) || 0;
   if (stock <= 0) return "out";
@@ -145,6 +147,7 @@ export default function ProductCatalog({
   const rowHeight = useFixedRowHeight(scrollContainerRef);
 
   const favSet = useMemo(() => new Set(favorites), [favorites]);
+  const gone = useMemo(() => new Set<number>(products.filter((p) => p.is_sold_out).map((p) => p.id)), [products]);
 
   const filteredCombos = useMemo(() => {
     const q = normalize(search);
@@ -319,6 +322,7 @@ export default function ProductCatalog({
                 <ComboCard
                   key={combo.id}
                   combo={combo}
+                  soldOut={comboSoldOut(combo, gone)}
                   onAdd={onAddCombo || (() => undefined)}
                 />
               ))}
@@ -344,6 +348,7 @@ export default function ProductCatalog({
                       <ComboCard
                         key={combo.id}
                         combo={combo}
+                  soldOut={comboSoldOut(combo, gone)}
                         onAdd={onAddCombo}
                       />
                     ))}
@@ -402,6 +407,7 @@ export default function ProductCatalog({
                     <ComboCard
                       key={combo.id}
                       combo={combo}
+                  soldOut={comboSoldOut(combo, gone)}
                       onAdd={onAddCombo}
                     />
                   ))}
@@ -431,6 +437,7 @@ export default function ProductCatalog({
                         name: item.displayName,
                         price: item.fromPrice,
                         image_url: item.variants[0]?.image_url,
+                        is_sold_out: item.variants.every((v: any) => v.is_sold_out),
                         is_non_inventory: !isGroupOutOfStock(item),
                         stock: 0,
                       }}
@@ -468,16 +475,19 @@ export default function ProductCatalog({
 
 function ComboCard({
   combo,
+  soldOut,
   onAdd,
 }: {
   combo: Bundle;
+  /** Dishes of the combo that are sold out; with any of them the combo cannot be sold. */
+  soldOut: string[];
   onAdd: (b: Bundle, qty: number) => void;
 }) {
   const [qty, setQty] = useState(1);
   const items = combo.items || [];
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-orange-200 bg-gradient-to-b from-orange-50/30 to-white p-3 shadow-xs transition hover:border-orange-400 hover:shadow-md">
+    <div className={`flex flex-col justify-between rounded-xl border border-orange-200 bg-gradient-to-b from-orange-50/30 to-white p-3 shadow-xs transition hover:border-orange-400 hover:shadow-md ${soldOut.length ? "opacity-60" : ""}`}>
       <div>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
@@ -539,13 +549,15 @@ function ComboCard({
         {/* Add Button */}
         <button
           type="button"
+          disabled={soldOut.length > 0}
+          title={soldOut.length ? `Sold out: ${soldOut.join(", ")}` : undefined}
           onClick={() => {
             onAdd(combo, qty);
             setQty(1);
           }}
-          className="flex-1 h-8 rounded-md bg-[#0D47A1] px-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#0a3880] active:scale-95 shadow-xs"
+          className="disabled:cursor-not-allowed disabled:bg-slate-400 flex-1 h-8 rounded-md bg-[#0D47A1] px-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#0a3880] active:scale-95 shadow-xs"
         >
-          Add • {currencySign()}{formatMoney(Number(combo.price || 0) * qty)}
+          {soldOut.length ? "Sold out" : <>Add • {currencySign()}{formatMoney(Number(combo.price || 0) * qty)}</>}
         </button>
       </div>
     </div>
@@ -579,7 +591,7 @@ function ProductCard({
       type="button"
       onClick={() => onAdd(product)}
       disabled={isOut}
-      title={isOut ? `${name} — Out of stock` : `Add ${name} to cart`}
+      title={isOut ? `${name} — ${product.is_sold_out ? "Sold out" : "Out of stock"}` : `Add ${name} to cart`}
       className={`group relative flex h-full flex-col overflow-hidden rounded-lg border border-[#E0E0E0] bg-white text-left transition hover:-translate-y-0.5 hover:border-[#0D47A1]/40 hover:shadow-md active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D47A1] ${stockLineClass(stockStatus)} ${isOut ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
     >
       {/* Star button for toggling favorite */}
@@ -638,6 +650,9 @@ function ProductCard({
         <p className="line-clamp-1 text-sm font-bold text-slate-900">
           {name}
         </p>
+        {product.is_sold_out && (
+          <span className="self-start rounded bg-red-600 px-1.5 py-px text-[10px] font-extrabold uppercase text-white">Sold out</span>
+        )}
         {Number(product.price || 0) > 0 ? (
           <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(displayIncTaxPrice(product))}</p>
         ) : (

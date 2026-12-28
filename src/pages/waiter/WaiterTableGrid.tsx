@@ -7,19 +7,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Home, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Home, RefreshCw, ShoppingBag } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useKotReadyAlerts } from "../../hooks/useKotReadyAlerts";
-import { getTables, getKots } from "../../services/creations/kotMasterService";
+import { getFloorState, getTables } from "../../services/creations/kotMasterService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
 import { toKitchenMode } from "../../utils/kitchenMode";
 import { withReadyRefires } from "../../utils/kotRefire";
+import { useVersionedPoll } from "../../hooks/useVersionedPoll";
+import { getTableTransferCapability } from "../../services/billing/tableTransferService";
+import TableTransferModal from "../../components/POS/rc/TableTransferModal";
+import { takeawayOrders, type FloorKot, type TakeawayOrder } from "./waiterFloor";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import TableGridPicker, {
   kotsForTable,
   type TableGridRow as TableRow,
-  type ActiveKot,
 } from "../../components/POS/TableGridPicker";
 
 const extractRows = (response: any) => {
@@ -27,18 +30,8 @@ const extractRows = (response: any) => {
   return Array.isArray(data) ? data : [];
 };
 
-// Today's local midnight -> tomorrow's local midnight, plus include_active
-// so a still-open ticket from an earlier shift never silently drops off
-// (see GET /kot's include_active semantics, KotRepository.py).
-function todayWindow() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-  return { from_date: start.toISOString(), to_date: end.toISOString() };
-}
-
-// Same cadence as the kitchen screen and the waiter order screen.
-const POLL_MS = 15000;
+// Tables themselves rarely change; their orders come from the floor state every 2.5 s.
+const TABLES_MS = 60000;
 
 export default function WaiterTableGrid() {
   const { playClick, playNewOrder } = useUiClickSound();
@@ -49,7 +42,9 @@ export default function WaiterTableGrid() {
   const staffRole = useAuthStore((state) => state.staffRole);
 
   const [tables, setTables] = useState<TableRow[]>([]);
-  const [activeKots, setActiveKots] = useState<ActiveKot[]>([]);
+  const [activeKots, setActiveKots] = useState<FloorKot[]>([]);
+  const [canTransfer, setCanTransfer] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"all" | "available" | "occupied">("all");
   const [floorFilter, setFloorFilter] = useState<string>("all");
@@ -57,25 +52,21 @@ export default function WaiterTableGrid() {
   const [kitchenScreen, setKitchenScreen] = useState(false);
   const inFlightRef = useRef(false);
 
-  const load = useCallback(async (silent = false) => {
+  const loadTables = useCallback(async (silent = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     try {
-      const { from_date, to_date } = todayWindow();
-      const [tablesRes, kotsRes] = await Promise.all([
-        getTables({ forPos: true }),
-        getKots({ from_date, to_date, include_active: true }),
-      ]);
+      const rows = extractRows(await getTables({ forPos: true }));
       setTables(
-        extractRows(tablesRes).map((t: any) => ({
+        rows.map((t: any) => ({
           id: t.id,
           name: t.name,
           floor_name: t.floor_name ?? null,
           section_name: t.section_name ?? null,
           number_of_chairs: t.number_of_chairs ?? null,
+          branch_id: t.branch_id ?? null,
         })),
       );
-      setActiveKots(extractRows(kotsRes));
     } catch (err) {
       console.error(err);
       // A background refresh that fails keeps the last good grid; only the first load and Refresh complain.
@@ -86,24 +77,22 @@ export default function WaiterTableGrid() {
     }
   }, []);
 
+  const { reload: reloadFloor, lastAnswerAt, failed } = useVersionedPoll(getFloorState, (state) => setActiveKots(state.data ?? []));
+  const floorLoaded = lastAnswerAt !== null;
+
   useEffect(() => {
-    load();
+    void loadTables();
     getPosSettings()
       .then((res) => {
         const row = res?.data?.data ?? res?.data;
         setKitchenScreen(toKitchenMode(row?.kitchen_mode) === "screen");
       })
       .catch(() => setKitchenScreen(false));
-    const interval = setInterval(() => load(true), POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") load(true);
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+    // Offered only when the server says so: the branch-table switch is on and this login may move tables.
+    void getTableTransferCapability().then((cap) => setCanTransfer(cap.enabled && cap.can_transfer));
+    const interval = setInterval(() => loadTables(true), TABLES_MS);
+    return () => clearInterval(interval);
+  }, [loadTables]);
 
   const viewer = useMemo(() => ({ userId, staffRole }), [userId, staffRole]);
   const tableNameById = useMemo(() => new Map(tables.map((t) => [t.id, t.name])), [tables]);
@@ -112,7 +101,7 @@ export default function WaiterTableGrid() {
     kots: readyCandidates,
     viewer,
     // Not before the first list is in, or every KOT that is already ready would announce itself on load.
-    enabled: kitchenScreen && !loading,
+    enabled: kitchenScreen && floorLoaded,
     onNewlyReady: (ready) => {
       const labels = Array.from(new Set(ready.map((k) => tableNameById.get(k.table_id as number) ?? `Table ${k.table_id}`)));
       toast.success(`Food ready: ${labels.join(", ")}`, { duration: 8000 });
@@ -127,15 +116,12 @@ export default function WaiterTableGrid() {
 
   const openTable = (table: TableRow) => {
     acknowledgeTable(table.id);
-    const running = kotsForTable(activeKots, table.id);
-    navigate("/waiter/order", {
-      state: {
-        tableId: table.id,
-        tableName: table.name,
-        activeKotIds: running.map((k) => k.id),
-      },
-    });
+    navigate("/waiter/order", { state: { tableId: table.id, tableName: table.name } });
   };
+
+  const takeaways = useMemo(() => takeawayOrders(activeKots), [activeKots]);
+  const openTakeaway = (order?: TakeawayOrder) =>
+    navigate("/waiter/order", { state: { takeaway: true, token: order?.token ?? null, takeawayKey: order?.key } });
 
   const floors = useMemo(() => {
     const set = new Set<string>();
@@ -157,7 +143,7 @@ export default function WaiterTableGrid() {
     };
   }, [tables, activeKots, floorFilter, statusFilter]);
 
-  if (loading) {
+  if (loading || (!floorLoaded && !failed)) {
     return <div className="p-6 text-center text-slate-500">Loading tables…</div>;
   }
 
@@ -182,9 +168,29 @@ export default function WaiterTableGrid() {
           </div>
         </div>
         <div className="flex gap-2">
+          {canTransfer && (
+            <button
+              type="button"
+              onClick={() => setTransferOpen(true)}
+              className="flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-3 text-xs font-bold hover:bg-white/25"
+            >
+              <ArrowLeftRight size={15} /> Transfer
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => load()}
+            onClick={() => openTakeaway()}
+            className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-[#0D47A1] hover:bg-white/90"
+          >
+            <ShoppingBag size={15} /> Takeaway
+          </button>
+          <button
+            type="button"
+            aria-label="Refresh"
+            onClick={() => {
+              void loadTables();
+              void reloadFloor();
+            }}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
             title="Refresh"
           >
@@ -193,6 +199,31 @@ export default function WaiterTableGrid() {
           <StaffLogoutButton className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25" />
         </div>
       </header>
+
+      {failed && (
+        <div role="alert" className="bg-red-700 px-4 py-2 text-sm font-semibold text-white">
+          No connection. Table states may be out of date. Trying again…
+        </div>
+      )}
+
+      {takeaways.length > 0 && (
+        <div aria-label="Takeaway orders" role="group" className="flex gap-2 overflow-x-auto px-2 pt-3 sm:px-3 lg:px-4">
+          {takeaways.map((o) => {
+            const done = o.total > 0 && o.ready === o.total;
+            return (
+              <button
+                key={o.key}
+                type="button"
+                onClick={() => openTakeaway(o)}
+                className={`flex h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-bold ${done ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-purple-300 bg-white text-purple-800"}`}
+              >
+                <ShoppingBag size={15} /> {o.label}
+                {o.total > 0 && <span className="text-xs font-semibold">{done ? "Ready" : `${o.ready}/${o.total}`}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 px-2 pt-3 sm:px-3 lg:px-4">
         {([
@@ -246,6 +277,16 @@ export default function WaiterTableGrid() {
           compact
         />
       </div>
+      {canTransfer && (
+        <TableTransferModal
+          open={transferOpen}
+          tables={tables}
+          activeKots={activeKots}
+          onClose={() => setTransferOpen(false)}
+          onTransferred={reloadFloor}
+          onRefresh={reloadFloor}
+        />
+      )}
     </div>
   );
 }

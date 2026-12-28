@@ -35,6 +35,8 @@ import {
 } from "../../services/billing/restaurantMenuService";
 import { getEmployeeSelection } from "../../services/creations/employeeService";
 import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotDelivery, updateKotItemStatus } from "../../services/creations/kotMasterService";
+import { useFloorAlerts } from "./useFloorAlerts";
+import { markSoldOut } from "../../utils/soldOut";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
@@ -417,7 +419,9 @@ export default function RestaurantCafePOS() {
     }
   }, [offerPreviews]);
 
-  const [products, setProducts] = useState<any[]>([]);
+  const [catalogProducts, setProducts] = useState<any[]>([]);
+  const [soldOut, setSoldOut] = useState<ReadonlySet<number>>(() => new Set());
+  const products = useMemo(() => markSoldOut(catalogProducts, soldOut), [catalogProducts, soldOut]);
   // Direct-service products (requires_kitchen === false) never go on a
   // kitchen ticket; they are still ordered, stock-posted and billed.
   const directProductIds = useMemo(
@@ -646,7 +650,8 @@ export default function RestaurantCafePOS() {
       const now = new Date();
       const from_date = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
       const to_date = new Date(new Date(from_date).getTime() + 24 * 60 * 60 * 1000).toISOString();
-      const res = await getKots({ from_date, to_date, include_active: true });
+      // The most the server gives: its default of 50 lost the tables opened first on a busy day.
+      const res = await getKots({ from_date, to_date, include_active: true, limit: 200 });
       if (!isCurrent()) return;
       setTodayKots(extractRows(res));
       setTodayKotsLoaded(true);
@@ -668,6 +673,15 @@ export default function RestaurantCafePOS() {
     const interval = setInterval(loadTodayKots, 20000);
     return () => clearInterval(interval);
   }, [loadTodayKots]);
+
+  // Something changed on the floor (a round, a Ready, a bill request, a sold-out dish): ask at once, not in 20 s.
+  useFloorAlerts({
+    onSoldOut: setSoldOut,
+    onFloorChanged: useCallback(() => {
+      void loadTodayKots();
+      reloadKotStatus();
+    }, [loadTodayKots, reloadKotStatus]),
+  });
 
   // Refresh right when the cashier opens the Dine In tab so a table
   // that just got occupied/freed on another terminal shows correctly,
