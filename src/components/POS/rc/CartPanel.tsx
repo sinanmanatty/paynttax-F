@@ -170,12 +170,13 @@ export default function CartPanel({
   const [billQtyOpen, setBillQtyOpen] = useState<number | null>(null);
   const showDetails = !totalInFooter || detailsOpen;
   const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
+  // Charges have a row of their own below: the Subtotal is the goods alone, so the rows add up to the Total.
+  const goodsSubTotal = productTotals.sub_total - cart.reduce((sum, line) => sum + (line.isFeeLine ? line.qty * line.rate : 0), 0);
   const totals = useMemo(() => {
     if (chargeLines.length === 0) return productTotals;
     const ch = calcPreviewSalesInvoice(chargeLines, "exclusive", 0).totals;
     return {
       ...productTotals,
-      sub_total: productTotals.sub_total + ch.sub_total,
       tax_amount: productTotals.tax_amount + ch.tax_amount,
       grand_total: productTotals.grand_total + ch.grand_total,
     };
@@ -572,7 +573,7 @@ export default function CartPanel({
       <div className="max-h-[30vh] space-y-1 overflow-y-auto border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
-          <span>{currencySign()}{formatMoney(totals.sub_total)}</span>
+          <span>{currencySign()}{formatMoney(goodsSubTotal)}</span>
         </div>
 
         <div className="flex justify-between text-slate-600">

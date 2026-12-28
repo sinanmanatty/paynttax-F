@@ -31,6 +31,22 @@ describe("CartPanel bill details", () => {
   });
 });
 
+describe("CartPanel subtotal", () => {
+  const amounts = () => ["Subtotal", "Tax", "Total"].map((label) =>
+    screen.getAllByText(label).at(-1)?.parentElement?.textContent?.replace(/[^\d.]/g, ""));
+
+  it("is the goods alone, as the charges have their own row: the rows add up to the Total", () => {
+    const charge = (id: number, amount: string, tax_rate: string | null) => ({ id, charge_type_id: id, kind: "other", name: "C", amount, tax_id: tax_rate ? 1 : null,
+      tax_exempt: !tax_rate, tax_rate, tax_inclusive: false, accounting_treatment: "income", status: "active" });
+    render(<CartPanel {...base} v2Charges={[charge(1, "10.00", "5"), charge(2, "7.00", null)] as never} />);
+    expect(amounts()).toEqual(["100.00", "5.50", "122.50"]);                          // 100 + 17 of charges + 5.50
+    cleanup();
+    const fee = { product_name: "Packaging", qty: 1, rate: 15, tax_pct: 0, discount_pct: 0, line_key: "fee::packaging", isFeeLine: true };
+    render(<CartPanel {...base} cart={[...base.cart, fee] as never} />);
+    expect(amounts()).toEqual(["100.00", "5.00", "120.00"]);
+  });
+});
+
 describe("CartPanel refire", () => {
   const sent = { ...base.cart[0], line_key: "kot::3::11", sentToKot: true, kot_item_id: 11 };
   const unsent = { ...base.cart[0], line_key: "new", product_name: "Soup" };
