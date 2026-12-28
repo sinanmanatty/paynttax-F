@@ -6,6 +6,7 @@ import { createInvoice, getInvoiceById, type InvoiceCreate, type InvoiceItemCrea
 import { updateKotStatus } from "../../services/creations/kotMasterService";
 import { isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 import { hasSendableUnsentLines } from "../../utils/kotEligibility";
+import { shouldAutoPrintKot } from "../../utils/kitchenMode";
 import type { RestaurantInvoice } from "../../utils/restaurantBillPrint";
 import { isCodOrder, kotSendFailureMessage } from "./restaurantOrderMeta";
 import {
@@ -40,6 +41,7 @@ export interface SettleBillDeps {
   setPosOrder: any;
   settleStoreRef: any;
   sendToKot: any;
+  printSentKot: any;
   chargesV2: any;
   todayKots: any;
   billQtyByKotItem: any;
@@ -86,6 +88,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     setPosOrder,
     settleStoreRef,
     sendToKot,
+    printSentKot,
     chargesV2,
     todayKots,
     billQtyByKotItem,
@@ -144,6 +147,7 @@ export function useSettleBill(deps: SettleBillDeps) {
 
     let currentPosOrder = posOrder;
     let invoiceRequestSent = false;
+    let paidFirstKot: any = null;
     // UOM v3 S6: with a reserved key, both settle paths send it as the invoice idempotency key, so the server
     // binds below-minimum approvals to this bill (key:<key>) and replays instead of duplicating a retried bill.
     // The server-side rules (binding, exact price, one-time consumption) are in pricingService.
@@ -164,6 +168,7 @@ export function useSettleBill(deps: SettleBillDeps) {
         }
         const kot = await sendToKot(true);
         if (kot) {
+          paidFirstKot = kot;
           activeKotIds = [...activeKotIds, kot.id];
           if (chargesV2 && kot.pos_order_id) {
             try {
@@ -349,6 +354,9 @@ export function useSettleBill(deps: SettleBillDeps) {
     } finally {
       settleLockRef.current = false;
       setSettling(false);
+      // Whatever became of the bill, the order is in the kitchen's hands, and a kitchen without a screen hears of it only
+      // from paper. Last, because the print dialog stops everything else.
+      if (paidFirstKot && shouldAutoPrintKot(kitchenMode)) printSentKot(paidFirstKot, true);
     }
   }, [
     kitchenMode,
@@ -360,6 +368,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     itemStatusById,
     cartSubtotal,
     sendToKot,
+    printSentKot,
     buildOrderMetaJsonWithNarration,
     resetOrder,
     paymentMode,

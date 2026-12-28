@@ -1272,34 +1272,37 @@ export default function RestaurantCafePOS() {
       markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds, loadTodayKots],
   );
 
-  // KOT + immediate ticket print -- same send-to-kitchen action as above,
-  // then prints off the just-created kot's own data (not the lastKot
-  // state var, which wouldn't be updated yet in this same tick) so the
-  // ticket can't show a stale KOT no from a previous send.
+  // The kitchen tickets of a KOT just sent, off its own data (not the lastKot state var, which is not updated yet in
+  // this same tick) so they can't show a stale KOT no.
+  const printSentKot = useCallback((kot: any, silent = false) => {
+    const kitchenItems = kot.items ? buildKitchenTicketItemsFromKot(kot.items) : null;
+    if (kitchenItems && kitchenItems.length === 0) {
+      if (!silent) toast.success(`Direct-service items only — no kitchen ticket (KOT ${kot.kot_no})`);
+      return;
+    }
+    printKot({
+      kot_no: kot.kot_no,
+      kot_date: kot.kot_date,
+      order_type_name: orderMeta.orderType?.name,
+      table_name: orderMeta.tableName,
+      table_no: orderMeta.tokenNumber,
+      customer_name: orderMeta.customerName,
+      waiter_name: orderMeta.waiterName,
+      mode_tag: buildKotModeTag(),
+      packaging_note: buildPackagingNote(),
+      narration: orderMeta.narration || undefined,
+      items: kitchenItems ?? buildKitchenTicketItems(cart, directProductIds),
+    });
+  }, [orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
+
+  // KOT + immediate ticket print -- same send-to-kitchen action as above.
   const sendKotAndPrint = useCallback(async () => {
     if (!canSendToKot || sending || sendLockRef.current) return;
     sendLockRef.current = true;
     setSending(true);
     try {
       const kot = await sendToKot(false);
-      const kitchenItems = kot?.items ? buildKitchenTicketItemsFromKot(kot.items) : null;
-      if (kot && kitchenItems && kitchenItems.length === 0) {
-        toast.success(`Direct-service items only — no kitchen ticket (KOT ${kot.kot_no})`);
-      } else if (kot) {
-        printKot({
-          kot_no: kot.kot_no,
-          kot_date: kot.kot_date,
-          order_type_name: orderMeta.orderType?.name,
-          table_name: orderMeta.tableName,
-          table_no: orderMeta.tokenNumber,
-          customer_name: orderMeta.customerName,
-          waiter_name: orderMeta.waiterName,
-          mode_tag: buildKotModeTag(),
-          packaging_note: buildPackagingNote(),
-          narration: orderMeta.narration || undefined,
-          items: kitchenItems ?? buildKitchenTicketItems(cart, directProductIds),
-        });
-      }
+      if (kot) printSentKot(kot);
     } catch (err) {
       console.error(err);
       toast.error(kotSendFailureMessage(err));
@@ -1307,7 +1310,7 @@ export default function RestaurantCafePOS() {
       sendLockRef.current = false;
       setSending(false);
     }
-  }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds, printKot]);
+  }, [canSendToKot, sending, sendToKot, printSentKot]);
 
   const sendKotOnly = useCallback(async () => {
     if (!canSendToKot || sending || sendLockRef.current) return;
@@ -1362,7 +1365,7 @@ export default function RestaurantCafePOS() {
   );
 
   const handleSettleBill = useSettleBill({
-    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal,
+    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, printSentKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal,
   });
 
   const { heldOrders, handleHold, handleResumeHeld, handleDeleteHeld } = useRestaurantHeldOrders({
