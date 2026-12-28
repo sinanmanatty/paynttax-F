@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { X, Search, Loader2 } from "lucide-react";
 import {
   lookupSalesReturnUnitByIdentifier,
   createNoBillSalesReturn,
 } from "../../services/billing/salesReturnService";
+import { getEmployeeSelection } from "../../services/creations/employeeService";
 import type { InventoryUnitDetail } from "../../services/inventory/inventoryUnitService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { parseStoredLocal } from "../../utils/localDate";
@@ -13,6 +14,9 @@ interface NoBillReturnModalProps {
   open: boolean;
   onClose: () => void;
   refundMethod?: "CREDIT_NOTE";
+  /** The page's employee and stock location, when already chosen there. */
+  employeeId?: number | string | null;
+  stockLocationId?: number | string | null;
   /** Called after a return is successfully created, with its return_no. */
   onCreated?: (returnNo: string) => void;
 }
@@ -39,12 +43,36 @@ const apiErrorDetail = (error: unknown, fallback: string) =>
  * with-bill flow; disposition (inspection) happens separately via the
  * Sales Return report's inspection action (PART 7).
  */
-export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDIT_NOTE", onCreated }: NoBillReturnModalProps) {
+export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDIT_NOTE", onCreated, employeeId, stockLocationId }: NoBillReturnModalProps) {
   const [identifier, setIdentifier] = useState("");
   const [searching, setSearching] = useState(false);
   const [creating, setCreating] = useState(false);
   const [unit, setUnit] = useState<InventoryUnitDetail | null>(null);
   const [errorReason, setErrorReason] = useState<string | null>(null);
+
+  const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+  const [employee, setEmployee] = useState("");
+
+  // A return needs the employee who takes it: only those this login may act as.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    Promise.resolve(getEmployeeSelection())
+      .then((res) => {
+        if (!live) return;
+        const data = res?.data?.data ?? {};
+        const rows: { id: number; name: string }[] = Array.isArray(data.employees) ? data.employees : [];
+        setEmployees(rows);
+        const preferred = Number(employeeId) || Number(data.employee_id) || (rows.length === 1 ? rows[0].id : 0);
+        setEmployee(rows.some((row) => row.id === preferred) ? String(preferred) : "");
+      })
+      .catch(() => { if (live) setEmployees([]); });
+    return () => { live = false; };
+  }, [open, employeeId]);
+
+  const sale = unit?.sale;
+  const eligible = !!unit && unit.sale_availability === "linked";
+  const walkIn = !!sale && !sale.customer_id;
 
   const reset = () => {
     setIdentifier("");
@@ -80,11 +108,18 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
 
   const handleCreate = async () => {
     if (!unit) return;
+    if (employees.length > 0 && !employee) {
+      toast.error("Select the employee taking the return");
+      return;
+    }
     setCreating(true);
     try {
       const res = await createNoBillSalesReturn({
         identifier: identifier.trim(),
-        refund_method: refundMethod,
+        // A walk-in buyer has no account to credit, so the money goes back in cash.
+        refund_method: walkIn ? "CASH" : refundMethod,
+        ...(employee ? { employee_id: Number(employee) } : {}),
+        ...(Number(stockLocationId) ? { stock_location_id: Number(stockLocationId) } : {}),
       });
       const returnNo: string | undefined = res?.data?.data?.return_no;
       toast.success(returnNo ? `Sales Return ${returnNo} created` : "Sales Return created");
@@ -98,9 +133,6 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
   };
 
   if (!open) return null;
-
-  const sale = unit?.sale;
-  const eligible = !!unit && unit.sale_availability === "linked";
 
   return (
     <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
@@ -118,6 +150,16 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
         </div>
 
         <div className="px-5 pt-4">
+          {employees.length > 0 && (
+            <label className="mb-3 block text-xs font-medium text-gray-500">
+              Employee
+              <select aria-label="Employee" value={employee} onChange={(e) => setEmployee(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-gray-800 outline-none focus:border-[#0146AD]">
+                <option value="">Select employee</option>
+                {employees.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+            </label>
+          )}
           <label className="text-xs font-medium text-gray-500">IMEI1 / IMEI2 / Serial Number</label>
           <div className="mt-1 flex gap-2">
             <div className="relative flex-1">
@@ -198,7 +240,7 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
                 </div>
                 {(unit.warranty_start || unit.warranty_end) && (
                   <div>
-                    <div className="text-xs uppercase tracking-wide text-gray-500">Purchase/Supplier Warranty</div>
+                    <div className="text-xs uppercase tracking-wide text-gray-500">Warranty</div>
                     <div className="text-gray-800">
                       {unit.warranty_start || "—"} to {unit.warranty_end || "—"}
                     </div>
@@ -226,6 +268,12 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDI
                     <div className="text-xs uppercase tracking-wide text-gray-500">Sale Rate</div>
                     <div className="text-gray-800">{sale.rate}</div>
                   </div>
+                </div>
+              )}
+
+              {eligible && walkIn && (
+                <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                  Cash Sale: the refund is paid back in cash.
                 </div>
               )}
 

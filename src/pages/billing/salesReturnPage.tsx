@@ -1080,6 +1080,8 @@ export default function SalesReturnPage() {
           open={showNoBillReturn}
           onClose={() => setShowNoBillReturn(false)}
           refundMethod="CREDIT_NOTE"
+          employeeId={formState.employee_id}
+          stockLocationId={formState.stock_location_id}
           onCreated={() => navigate("/report/sales-return-report")}
         />
       )}

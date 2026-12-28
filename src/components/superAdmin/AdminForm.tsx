@@ -179,13 +179,13 @@ export default function AdminForm({
   // untouched, so it never clobbers a value the SuperAdmin already edited.
   useEffect(() => {
     if (mode !== "create" || initialData) return;
-    setForm((prev) => {
-      if (prev.currencySymbol) return prev;
-      const derived = defaultCurrencyForCountry(inheritedCountry);
-      const updated = { ...prev, currencySymbol: derived };
-      setFormData?.(updated);
-      return updated;
-    });
+    // Outside a state updater: telling the parent from inside one is a React "update while rendering" error.
+    if (form.currencySymbol) return;
+    const updated = { ...form, currencySymbol: defaultCurrencyForCountry(inheritedCountry) };
+    setForm(updated);
+    setFormData?.(updated);
+    // Only mode, the record and the country decide this; `form` is read once, not watched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, initialData, inheritedCountry]);
 
   // Create mode: the platform sets this company password (AdminCreate rule).

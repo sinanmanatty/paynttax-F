@@ -41,6 +41,7 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { printableTime } from "../../utils/savedInvoicePrint";
+import { unitPrintLines } from "../../utils/unitPrintLines";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
@@ -587,6 +588,7 @@ export default function POSPaymentPage({
         const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
         return {
           name: item.product_name || item.name || "Item",
+          unitLines: unitPrintLines(item.inventory_units),
           code: item.product_code || item.code || "",
           mrp: Number(item.mrp ?? 0),
           description: item.specification || "",

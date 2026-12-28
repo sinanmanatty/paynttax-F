@@ -95,7 +95,8 @@ function OffNotice({ features, feature }) {
 }
 
 function Settings({ features }) {
-  const rows = features.rows.filter((row) => row.released !== false);
+  // Only the pricing / unit switches listed above belong here (repair jobs has its own switch on Inventory Units).
+  const rows = features.rows.filter((row) => row.released !== false && FEATURES[row.feature]);
   return <section className={box} aria-label="Inventory feature settings">
     <h2 className={heading}>Settings</h2>
     <p className={help}>Turn on only what your shop needs.</p>

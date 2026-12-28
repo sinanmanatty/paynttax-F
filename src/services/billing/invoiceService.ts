@@ -148,6 +148,11 @@ export interface InvoiceItemOut {
   // Phase 3D — the raw selection as submitted (draft or posted), used to
   // rehydrate the unit picker when reopening an invoice for edit.
   selected_unit_ids?: number[] | null;
+  /** Exact devices on this line (IMEI / serial, warranty), when the product is unit tracked. */
+  inventory_units?: {
+    id: number; imei1?: string | null; imei2?: string | null; serial_number?: string | null;
+    warranty_end?: string | null;
+  }[];
   // Tax-on-Margin snapshot (frozen server-side at line calculation).
   is_tax_on_margin?: boolean;
   cost_basis?: number | null;   // per-unit acquisition cost

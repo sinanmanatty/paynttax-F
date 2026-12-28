@@ -79,7 +79,7 @@ function GuidedCreateReview({ fields, unitRows, unitsById }: { fields: any; unit
     <section aria-label="Review" className="space-y-3 text-sm">
       <div className="rounded border border-slate-200 p-3">
         <p><strong>{fields?.name || "Unnamed item"}</strong>{fields?.code ? ` · ${fields.code}` : ""}</p>
-        <p className="text-slate-600">Base unit: {needsBaseUnit(fields) ? name(fields?.unit_id) : "not stock-counted"}</p>
+        <p className="text-slate-600">Base unit: {needsBaseUnit(fields) ? name(fields?.unit_id) : fields?.tracking_mode === "serial" || fields?.tracking_mode === "imei" ? "counted by serial / IMEI" : "not stock-counted"}</p>
       </div>
       <div className="rounded border border-slate-200 p-3">
         <p className="mb-1 font-semibold">Units</p>
@@ -130,9 +130,10 @@ const formatProduct = (p: any, categoryNames: Map<number, string>) => ({
     },
     { label: "Manufacturer", value: p.manufacturer_name ?? "-" },
     { label: "Barcode", value: p.barcode ?? "-" },
+    { label: "Source", value: p.barcode_source ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
     { label: "Non-Inventory", value: p.is_non_inventory ? "Yes" : "No" },
-    { label: "Base Unit", value: p.base_unit_name || (p.base_unit_status === "reconciliation_pending" ? "Legacy Stock Reconciliation Pending" : "Not set") },
+    { label: "Base Unit", value: p.base_unit_name || (p.base_unit_status === "reconciliation_pending" ? "Legacy Stock Reconciliation Pending" : p.tracking_mode === "serial" || p.tracking_mode === "imei" ? "Each (serial / IMEI)" : "Not set") },
     { label: "Sale Tax", value: `${formatNumber(p.sale_tax_percent)} %` },
     { label: "Purchase Tax", value: `${formatNumber(p.purchase_tax_percent)} %` },
     { label: "Landing Cost", value: formatNumber(p.purchase_cost) },
@@ -514,7 +515,7 @@ export default function AddProductPage() {
           />
           <div className="p-4">
             <NormalTable
-              columns={productColumns}
+              columns={productColumns.filter((c) => c.key !== "barcode" && c.key !== "barcode_source")}
               data={filteredData}
               pagination
               expandable

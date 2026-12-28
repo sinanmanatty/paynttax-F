@@ -95,6 +95,10 @@ export default function NewInventoryUnitsModal({
         toast.error(`Unit ${i + 1}: IMEI1 is required`);
         return;
       }
+      if (trackingMode === "imei" && [u.imei1, u.imei2].some((imei) => imei?.trim() && !/^\d{15}$/.test(imei.trim()))) {
+        toast.error(`Unit ${i + 1}: an IMEI is exactly 15 digits`);
+        return;
+      }
     }
 
     // Within-this-entry duplicate check -- the backend re-checks across

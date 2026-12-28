@@ -21,7 +21,7 @@ import { getAllAdmins } from "../../services/adminService";
 import { useLanguage } from "../../i18n";
 
 const quickActions = [
-  { label: "Create Admin", path: "/companies", icon: UserPlus },
+  { label: "Create Admin", path: "/companies", icon: UserPlus, state: { openCreate: true } },
   { label: "View Reports", path: "/reports", icon: FileText },
   { label: "Settings", path: "/SA_SettingsPage", icon: Settings },
 ];
@@ -240,7 +240,7 @@ export function SuperAdminDashboard() {
                 <button
                   key={action.label}
                   type="button"
-                  onClick={() => navigate(action.path)}
+                  onClick={() => navigate(action.path, "state" in action ? { state: action.state } : undefined)}
                   className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
                 >
                   <Icon size={15} />

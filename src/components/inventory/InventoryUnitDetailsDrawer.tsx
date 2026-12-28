@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import {
   getInventoryUnit,
   getInventoryUnitReplacementLineage,
@@ -13,12 +14,17 @@ import { backdropDismiss } from "../../utils/backdropDismiss";
 type Props = {
   unitId: number | null;
   onClose: () => void;
+  repairJobs?: boolean;
+  /** A job is still open on this unit: it must stay reachable whatever the unit's status is now. */
+  hasOpenJob?: boolean;
+  /** The unit changed (moved back to stock): the list behind should reload. */
+  onChanged?: () => void;
 };
 
 const value = (input: unknown) => (input === null || input === undefined || input === "" ? "—" : String(input));
 const dateValue = (input: unknown) => (input ? String(input).slice(0, 10) : "—");
 
-export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
+export default function InventoryUnitDetailsDrawer({ unitId, onClose, repairJobs = false, hasOpenJob = false, onChanged }: Props) {
   const [unit, setUnit] = useState<InventoryUnitDetail | null>(null);
   const [lineageResult, setLineageResult] = useState<{
     unitId: number;
@@ -29,6 +35,7 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
   const [serviceOpen, setServiceOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const requestRef = useRef(0);
+  const navigate = useNavigate();
 
   const loadUnit = useCallback(async () => {
     if (!unitId) return;
@@ -82,10 +89,11 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
   const hasReplacementHistory = Boolean(
     unit?.replacement?.service_case_id || unit?.replacement_origin?.service_case_id,
   );
-  const canOpenServiceCase = ["warranty", "damaged"].includes(
+  const repairable = repairJobs && unit?.status?.toLowerCase() === "sold";
+  const canOpenServiceCase = repairable || ["warranty", "damaged"].includes(
     unit?.status?.toLowerCase() || "",
   );
-  const canOpenServiceHistory = canOpenServiceCase || hasReplacementHistory;
+  const canOpenServiceHistory = canOpenServiceCase || hasReplacementHistory || hasOpenJob;
   const currentLineageResult = lineageResult?.unitId === unitId ? lineageResult : null;
   const customerWarranty = hasReplacementHistory
     ? currentLineageResult?.data?.effective_warranty
@@ -171,12 +179,13 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
                 </div>
               ))}
             </dl>
-            {canOpenServiceHistory && <button type="button" onClick={() => setServiceOpen(true)} className="mt-4 rounded bg-[#0146AD] px-4 py-2 text-sm font-medium text-white">{hasReplacementHistory ? "Service / Replacement History" : "Warranty / Service Case"}</button>}
+            {unit.purchase && !unit.supplier_return && ["available", "damaged", "warranty"].includes(unit.status) && <button type="button" onClick={() => navigate("/inventory/purchase-return", { state: { source: "purchase-report-return", purchaseId: unit.purchase?.id, unitId: unit.id } })} className="mr-2 mt-4 rounded border border-[#0146AD] px-4 py-2 text-sm font-medium text-[#0146AD]">Return to Supplier</button>}
+            {canOpenServiceHistory && <button type="button" onClick={() => setServiceOpen(true)} className="mt-4 rounded bg-[#0146AD] px-4 py-2 text-sm font-medium text-white">{hasReplacementHistory ? "Service / Replacement History" : repairable ? "Repair Job" : "Warranty / Service Case"}</button>}
             </>
           )}
         </div>
       </div>
-      {serviceOpen && unit?.id === unitId && <InventoryUnitServiceCaseDrawer unit={unit} onClose={() => setServiceOpen(false)} />}
+      {serviceOpen && unit?.id === unitId && <InventoryUnitServiceCaseDrawer unit={unit} repairJobs={repairJobs} onClose={() => setServiceOpen(false)} onRestocked={() => { setServiceOpen(false); void loadUnit(); onChanged?.(); }} />}
     </div>
   );
 }

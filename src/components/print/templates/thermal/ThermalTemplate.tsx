@@ -1,3 +1,4 @@
+import UnitLines from "../UnitLines";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
@@ -55,6 +56,7 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
             <tr key={item.name}>
               <td className="py-1">
                 {item.name}
+                <UnitLines item={item} className="text-[10px]" />
                 <div className="text-[10px]">{item.description}</div>
               </td>
               <td className="py-1 text-right">{item.qty}</td>

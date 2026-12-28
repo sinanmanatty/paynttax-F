@@ -492,7 +492,8 @@ const Sidebar = () => {
     || hasPermission(permissions || [], "PRICE_OVERRIDE_APPROVE");
   useEffect(() => {
     const { refresh, clear } = usePriceApprovalStore.getState();
-    if (!mayApprovePrices || role === "administrator") { clear(); return; }
+    // Platform logins have no price requests of their own (the server answers them 403).
+    if (!mayApprovePrices || role === "administrator" || role === "superAdmin") { clear(); return; }
     void refresh();
     const timer = setInterval(() => void refresh(), 30000);
     return () => clearInterval(timer);

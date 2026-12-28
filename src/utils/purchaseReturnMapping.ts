@@ -1,4 +1,5 @@
 // Pure mapping helpers of the Purchase Return screen (kept out of the page so they are testable on their own).
+import { previewSourceReturn, type SourceLine } from "./purchaseReturnSourcePreview";
 import type { PresetItem } from "../components/Billing/ProductTable";
 import type { PurchaseReturnItemCreate, ReturnableItem } from "../services/inventory/purchaseReturnService";
 import { baseQtyToNumber, hasBaseSnapshot, requestBaseQty, scaleBaseQty, type SourceRequest } from "./purchaseReturnSourcePreview";
@@ -117,4 +118,22 @@ export function toSourceRequests(
     .map((r) => ({
       purchase_item_id: Number(r.purchase_item_id), qty: Number(r.qty), return_unit_id: Number(r.return_unit_id) || null,
     }));
+}
+
+/** Value of the exact IMEI/serial units picked for return: they are not table rows, so the totals come from here. */
+export function previewUnitReturn(
+  lines: SourceLine[],
+  units: { id: number; purchase_item_id: number }[],
+  selectedIds: number[],
+) {
+  if (!selectedIds.length) return null;
+  const requests = units
+    .filter((unit) => selectedIds.includes(unit.id))
+    .map((unit) => ({ purchase_item_id: unit.purchase_item_id, qty: 1 }));
+  const { lines: values, headerDiscount } = previewSourceReturn(lines, requests);
+  const sum = (key: "tax_amount" | "total") =>
+    Math.round(Object.values(values).reduce((all, line) => all + line[key], 0) * 100) / 100;
+  const total = sum("total");
+  const tax = sum("tax_amount");
+  return { total, tax, taxable: Math.round((total - tax) * 100) / 100, headerDiscount: headerDiscount ?? 0 };
 }

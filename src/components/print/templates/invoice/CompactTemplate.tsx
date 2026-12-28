@@ -1,3 +1,4 @@
+import UnitLines from "../UnitLines";
 import { finalTotalLabel } from "../../../../utils/printTotalLabel";
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
@@ -93,6 +94,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
               <tr key={index} className="border-b border-black break-inside-avoid">
                 <td className="break-words px-1 py-1 align-top">
                   {item.name}
+                  <UnitLines item={item} className="text-[11px]" />
                   <div className="text-[11px] text-gray-700">{item.description}</div>
                   <RestaurantItemNotes item={item} currency={currency} />
                 </td>

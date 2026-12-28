@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import RightDrawer from "../common/RightDrawer";
 import CategoryForm from "./CategoryForm";
 import UnitForm from "./unitiForm";
-import { getParentCategories } from "../../services/creations/categoryService";
+import { createCategory, getParentCategories } from "../../services/creations/categoryService";
 import { createUnit, getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
 import { getKitchens } from "../../services/creations/kotMasterService";
@@ -116,6 +116,7 @@ const ELECTRONICS_PRODUCT_TYPE_LABELS: Record<string, string> = {
   mobile_phone: "Mobile Phone",
   laptop: "Laptop",
   tv: "TV",
+  home_appliance: "Home Appliance",
   accessories: "Accessories",
   other: "Other",
 };
@@ -146,6 +147,10 @@ const ELECTRONICS_TYPE_FIELDS: Record<string, { key: string; label: string }[]> 
     { key: "resolution", label: "Resolution" },
     { key: "smart_tv", label: "Smart TV" },
   ],
+  home_appliance: [
+    { key: "capacity", label: "Capacity" },
+    { key: "energy_rating", label: "Energy Rating" },
+  ],
   accessories: [],
   other: [],
 };
@@ -158,6 +163,7 @@ const ELECTRONICS_TRACKING_SUGGESTION: Record<string, string> = {
   mobile_phone: "imei",
   laptop: "serial",
   tv: "serial",
+  home_appliance: "serial",
   accessories: "quantity",
   other: "quantity",
 };
@@ -580,6 +586,14 @@ export default function ProductForm({
     category?: string;
   } | null>(null);
   const [creatingUnit, setCreatingUnit] = useState(false);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [categoryFormData, setCategoryFormData] = useState<{
+    name?: string;
+    local_name?: string;
+    parent_category?: string;
+    image?: string;
+    category_type?: string;
+  } | null>(null);
 
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
@@ -642,6 +656,37 @@ export default function ProductForm({
       setUnits(getResponseList(res));
     } catch (err) {
       console.error("Failed to load units", err);
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    const name = categoryFormData?.name?.trim();
+    if (!name) {
+      toast.error("Category Name is required.");
+      return;
+    }
+    setCreatingCategory(true);
+    try {
+      const response = await createCategory({
+        name,
+        local_name: categoryFormData?.local_name || "",
+        parent_category: categoryFormData?.parent_category || "",
+        image: categoryFormData?.image || "",
+        category_type: categoryFormData?.category_type || null,
+      });
+      const created = response?.data?.data ?? response?.data;
+      await loadCategories();
+      if (created?.id) {
+        setForm((current) => ({ ...current, category_id: String(created.id) }));
+      }
+      toast.success("Category created");
+      setOpenCategory(false);
+      setCategoryFormData(null);
+      setCategoryFormKey((key) => key + 1);
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error, "Failed to create category"));
+    } finally {
+      setCreatingCategory(false);
     }
   };
 
@@ -2779,9 +2824,13 @@ export default function ProductForm({
           setCategoryFormKey((key) => key + 1);
         }}
         title="Create Category"
+        onSubmit={handleCreateCategory}
+        submitLabel={creatingCategory ? "CREATING..." : "CREATE"}
+        submitDisabled={creatingCategory}
       >
         <CategoryForm
           key={categoryFormKey}
+          setFormData={setCategoryFormData}
           onSuccess={() => {
             setOpenCategory(false);
             setCategoryFormKey((key) => key + 1);

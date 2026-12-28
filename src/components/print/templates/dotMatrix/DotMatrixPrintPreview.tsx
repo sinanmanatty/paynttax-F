@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { resolveDocumentField } from "../../../../utils/dotMatrixFields";
@@ -92,6 +93,8 @@ export default function DotMatrixPrintPreview({
     paperHeightCm: pageSettings.paperHeight,
     fontPx,
     ledgerDocument: ledger,
+    rowsPerItem: 1 + Math.max(0, ...items.map((item) =>
+      ((item as { unitLines?: string[] }).unitLines || []).flatMap((line) => line.split(", ")).length)),
   });
   const pageCount = plan.pageCount;
   const capacity = plan.status === "paged" ? plan.capacity : items.length;
@@ -216,9 +219,15 @@ function ItemField({
       }}
     >
       {items.map((item, index) => (
-        <div key={`${item.name}-${index}`} className="min-h-[18px] truncate">
-          {resolveItemField(field.id, item, startIndex + index, currency)}
-        </div>
+        <Fragment key={`${item.name}-${index}`}>
+          <div className="min-h-[18px] truncate">
+            {resolveItemField(field.id, item, startIndex + index, currency)}
+          </div>
+          {/* One row per IMEI / serial / warranty under the name; the other columns leave the same gap. */}
+          {((item as { unitLines?: string[] }).unitLines || []).flatMap((line) => line.split(", ")).map((part) => (
+            <div key={part} className="min-h-[18px] truncate">{field.id === "description" ? part : "\u00a0"}</div>
+          ))}
+        </Fragment>
       ))}
     </div>
   );

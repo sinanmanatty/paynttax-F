@@ -65,6 +65,8 @@ export type TableActions = {
   payment?: boolean;
   returnSale?: boolean;
   view?: boolean;
+  /** Button text for `view` when it does more than show (default "View"). */
+  viewLabel?: string;
   /** Icon-only eye button: opens a read-only detail view (fires onActionClick("eye", row)). */
   eye?: boolean;
   accept?: boolean;
@@ -339,7 +341,7 @@ export default function NormalTable<T extends object>({
           >
             <span className="inline-flex items-center gap-1.5">
               <Eye size={14} />
-              {t("View")}
+              {t(actions.viewLabel ?? "View")}
             </span>
           </button>
         )}

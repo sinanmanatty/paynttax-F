@@ -3,6 +3,7 @@ import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
 import { PARTY_LOOKUP_TIMEOUT_MS, withPartyIdentity } from "./printPartyIdentity";
 import { businessDay } from "./localDate";
+import { unitPrintLines } from "./unitPrintLines";
 import { getEmployees } from "../services/creations/employeeService";
 import {
   getPrintablePaymentMode,
@@ -97,6 +98,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     narration: full.narration || "",
     items: (full.items || []).map((item) => ({
       name: item.product_name || "Item",
+      unitLines: unitPrintLines(item.inventory_units),
       code: item.product_code || "",
       mrp: Number(item.mrp ?? 0),
       description: "",

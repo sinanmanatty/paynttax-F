@@ -30,6 +30,7 @@ import { getDocumentPriceApprovals } from "../../services/inventory/uomV3Service
 import { enteredRate, offerPreviewKey, previewPrice, selectedPreviewRewardLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
+import { getAvailableInventoryUnits } from "../../services/inventory/inventoryUnitService";
 import { useAuthStore } from "../../store/authStore";
 import { canManageEmployees, canWrite } from "../../utils/permissionAliases";
 
@@ -1243,6 +1244,7 @@ export default function POS() {
       }
     }
 
+    if (await addScannedUnit(value)) return;
     toast.error(`Barcode not found: ${value}`);
   });
 
@@ -1287,10 +1289,8 @@ export default function POS() {
   // tracked line. The modal itself never calls onSave with an empty
   // selection (Select is disabled at 0), so unit_ids here is never []
   // when this runs.
-  const handleUnitSelectionSaved = (unitIds: number[]) => {
-    if (blockEdit()) return;
-    if (!unitSelectTarget) return;
-    const lineKey = makeLineKey(unitSelectTarget.id);
+  const commitUnitSelection = (target: any, unitIds: number[]) => {
+    const lineKey = makeLineKey(target.id);
     const exist = latestCart.current.find((item) => item.line_key === lineKey);
 
     if (exist) {
@@ -1305,15 +1305,48 @@ export default function POS() {
       commitCartChange([
         ...latestCart.current,
         {
-          ...unitSelectTarget,
+          ...target,
           qty: unitIds.length,
           unit_ids: unitIds,
           line_key: lineKey,
         },
       ]);
-      priceProduct(Number(unitSelectTarget.id));
+      priceProduct(Number(target.id));
     }
+  };
+
+  const handleUnitSelectionSaved = (unitIds: number[]) => {
+    if (blockEdit()) return;
+    if (!unitSelectTarget) return;
+    commitUnitSelection(unitSelectTarget, unitIds);
     setUnitSelectTarget(null);
+  };
+
+  // A scanned IMEI / serial puts that exact unit on the bill, without opening the picker.
+  const addScannedUnit = async (value: string): Promise<boolean> => {
+    if (!canUseSerializedInventory) return false;
+    let unit: { id: number; product_id?: number } | undefined;
+    try {
+      unit = (await getAvailableInventoryUnits({ identifier: value }))?.data?.data?.[0];
+    } catch {
+      return false;
+    }
+    const product = unit && (productsForPos as any[]).find((p) => Number(p.id) === Number(unit?.product_id));
+    if (!unit || !product) return false;
+    if (blockEdit()) return true;
+    const reason = getUnsellableReason(product);
+    if (reason) {
+      toast.error(reason);
+      return true;
+    }
+    const line = latestCart.current.find((item) => item.line_key === makeLineKey(product.id));
+    const chosen: number[] = line?.unit_ids ?? [];
+    if (chosen.includes(unit.id)) {
+      toast.error(`${value} is already on this bill.`);
+      return true;
+    }
+    commitUnitSelection(line ?? product, [...chosen, unit.id]);
+    return true;
   };
 
   const updateCartItem = (updatedItem: any) => {

@@ -1,3 +1,4 @@
+import UnitLines from "../UnitLines";
 import type { PrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { translate } from "../../../../i18n";
@@ -77,6 +78,7 @@ export default function SimpleReceipt({
     <>
       {item.name || item.description || "-"}
       {item.comboName ? ` (${translate("Combo")}: ${item.comboName})` : ""}
+      <UnitLines item={item} />
     </>
   );
   const note = (item: (typeof items)[number]) =>

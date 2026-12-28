@@ -48,6 +48,8 @@ export function planDotMatrixPages(input: {
   fontPx?: number;
   /** Vouchers / notes: ledger lines, not products. Never paginated here. */
   ledgerDocument?: boolean;
+  /** Printed rows the tallest item takes (IMEI / serial / warranty lines under its name). */
+  rowsPerItem?: number;
 }): DotMatrixPagePlan {
   const { fields, itemCount } = input;
   const itemCols = fields.filter((f) => isDotMatrixItemField(f.id));
@@ -57,7 +59,7 @@ export function planDotMatrixPages(input: {
 
   const pageHeightPx =
     resolveDotMatrixPaper({ paperHeight: input.paperHeightCm }).height * CSS_PX_PER_CM;
-  const rowPx = dotMatrixRowHeightPx(input.fontPx ?? 11);
+  const rowPx = dotMatrixRowHeightPx(input.fontPx ?? 11) * Math.max(1, input.rowsPerItem ?? 1);
   const toPx = (y: number) => (y / 100) * pageHeightPx;
 
   const itemTopPct = Math.min(...itemCols.map((f) => f.y));

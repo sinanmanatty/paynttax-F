@@ -138,7 +138,9 @@ export const searchInventoryUnit = (identifier: string) =>
 // gate as invoice creation) -- a cashier without STOCK access can still
 // call this.
 export const getAvailableInventoryUnits = (params: {
-  product_id: number;
+  product_id?: number;
+  /** An exact IMEI / serial, as scanned: finds the unit and its product. */
+  identifier?: string;
   location_id?: number;
 }) => api.get("/inventory-unit/available", { params });
 
@@ -285,6 +287,13 @@ export const updateInventoryUnitServiceCase = (
 
 export const getInventoryUnitServiceHistory = (unitId: number) =>
   api.get(`/inventory-unit/${unitId}/service-history`);
+
+export const getOpenInventoryUnitServiceCases = () =>
+  api.get("/inventory-unit-service-cases/open");
+
+/** A returned unit held for warranty / marked damaged becomes sellable stock again. */
+export const restockInventoryUnit = (unitId: number) =>
+  api.post(`/inventory-unit/${unitId}/restock`);
 
 export const getInventoryUnitReplacementLineage = (unitId: number) =>
   api.get(`/inventory-unit/${unitId}/replacement-lineage`);
