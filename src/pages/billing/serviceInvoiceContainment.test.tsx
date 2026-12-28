@@ -132,7 +132,12 @@ const renderPage = async (enabled: boolean) => {
   await act(async () => {});
 };
 const pickCustomer = () => fireEvent.click(screen.getByText("pick customer"));
-const clickSave = async (name = "Save") => { await act(async () => { fireEvent.click(screen.getByRole("button", { name })); }); };
+// Save asks "Are you sure…?" first (2026-12-28); "Yes" sends it. A form refused locally opens no confirm.
+const clickSave = async (name = "Save") => {
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+  const yes = screen.queryByRole("button", { name: "Yes" });
+  if (yes) await act(async () => { fireEvent.click(yes); });
+};
 const legacyUntouched = () => {
   expect(localStorage.getItem("paynttax.serviceInvoices")).toBe(legacyRows);
   expect(localStorage.getItem("paynttax.serviceInvoiceCounter")).toBe("7");
@@ -231,6 +236,18 @@ describe("Save switched on: real server save", () => {
     await clickSave();
     expect(toastError.mock.calls.at(-1)?.[0]).toMatch(/must equal Grand Total/);
     expect(createServiceInvoice).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();   // nothing to confirm
+  });
+
+  it("Save asks first; Cancel sends nothing, Yes saves", async () => {
+    await renderPage(true);
+    pickCustomer();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    expect(screen.getByText(/Are you sure you want to save Service Invoice/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancel" })); });
+    expect(createServiceInvoice).not.toHaveBeenCalled();
+    await clickSave();
+    expect(createServiceInvoice).toHaveBeenCalledTimes(1);
   });
 
   it("repeated clicks while a save is running send ONE request", async () => {
@@ -242,7 +259,10 @@ describe("Save switched on: real server save", () => {
     // ("Saving..."), so the in-flight guard itself must hold them back.
     const save = screen.getByRole("button", { name: "Save" });
     const saveAndPrint = screen.getByRole("button", { name: "Save & Print" });
-    await act(async () => { fireEvent.click(save); fireEvent.click(save); fireEvent.click(saveAndPrint); });
+    await act(async () => { fireEvent.click(save); });
+    const yes = screen.getByRole("button", { name: "Yes" });
+    await act(async () => { fireEvent.click(yes); fireEvent.click(yes); fireEvent.click(save); fireEvent.click(saveAndPrint); });
+    expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();   // in flight: no second confirm opens
     expect(createServiceInvoice).toHaveBeenCalledTimes(1);
     await act(async () => { finish({ data: { data: savedInvoice() } }); });
     expect(toastSuccess).toHaveBeenCalledTimes(1);

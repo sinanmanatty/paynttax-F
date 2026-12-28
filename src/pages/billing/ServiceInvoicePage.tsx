@@ -13,6 +13,7 @@ import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
@@ -160,6 +161,9 @@ export default function ServiceInvoicePage() {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Save asks first, like every other sales document: a service invoice posts to the books at once.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const printAfterConfirmRef = useRef(false);
   const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
@@ -298,6 +302,31 @@ export default function ServiceInvoicePage() {
   // Print always comes from persisted server data, never from the form.
   const printSaved = async (saved: ServiceInvoiceOut) => {
     openPrintForm("service_invoice", await buildSavedServiceInvoicePrintSnapshot(saved, banks));
+  };
+
+  const requestSave = (shouldPrint: boolean) => {
+    if (!saveEnabled) {
+      toast.error(SAVE_DISABLED_MESSAGE, { id: "service-invoice-save-disabled" });
+      return;
+    }
+    if (inFlightRef.current) return;
+    const problem = validateServiceInvoiceForm({
+      customerId: formState.customer_id,
+      items: currentItems(),
+      payments: formState.payments,
+      grandTotal,
+    });
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    printAfterConfirmRef.current = shouldPrint;
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmedSave = () => {
+    setConfirmOpen(false);
+    void persistServiceInvoice(printAfterConfirmRef.current);
   };
 
   const persistServiceInvoice = async (shouldPrint = false) => {
@@ -585,8 +614,8 @@ export default function ServiceInvoicePage() {
             taxAmount={taxAmount}
             currency={formState.currency || ""}
             primaryLoading={saving}
-            onPrimary={() => persistServiceInvoice(false)}
-            onSecondary={() => persistServiceInvoice(true)}
+            onPrimary={() => requestSave(false)}
+            onSecondary={() => requestSave(true)}
             onTertiary={resetPage}
           />
         </div>
@@ -612,6 +641,13 @@ export default function ServiceInvoicePage() {
           defaultItemType="service"
         />
       </div>
+      <DeleteConfirmPopup
+        open={confirmOpen}
+        title="Save Service Invoice"
+        message={`Are you sure you want to save Service Invoice ${serviceNo || ""}?`}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmedSave}
+      />
       {unsavedNavigationWarning}
     </Layout>
   );

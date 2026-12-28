@@ -105,3 +105,26 @@ describe("Create Item tax fields", () => {
     expect(last().default_purchase_tax_id).toBe(1);
   });
 });
+
+// 2026-12-28: a service picks its tax from the Tax Master too; a bare 18% left the
+// Service Invoice line "18% (unmapped)" with no tax ledger.
+describe("Create Service tax", () => {
+  it("service with an old manual rate: choosing the Tax Master maps it and keeps the charge right", async () => {
+    const { last } = mountForm(
+      { id: 41, name: "Delivery", item_type: "service", sale_tax_percent: 18, purchase_tax_percent: 0,
+        selling_price_exc_tax: 50, selling_price_inc_tax: 59, default_sales_tax_id: null, default_purchase_tax_id: null },
+      "edit",
+    );
+    await waitFor(() => expect(screen.getByText(/Existing saved rate: 18% with no Tax Master/)).toBeTruthy());
+    expect(screen.queryByText("Tax 18%")).toBeNull();
+    const triggers = document.querySelectorAll('button[data-name="default_sales_tax_id"]');
+    expect(triggers).toHaveLength(1);
+    fireEvent.click(triggers[0]);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /GST 18 \(18%\)/ }));
+    await waitFor(() => expect(last().default_sales_tax_id).toBe(1));
+    expect(last().sale_tax_percent).toBe(18);
+    expect(Number(last().selling_price_exc_tax)).toBe(50);
+    expect(Number(last().selling_price_inc_tax)).toBe(59);
+    expect(screen.queryByText(/with no Tax Master/)).toBeNull();
+  });
+});

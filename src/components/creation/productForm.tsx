@@ -1227,7 +1227,8 @@ export default function ProductForm({
             ? String(selectedTax.sales_rate ?? prev.sale_tax_percent)
             : legacySaleTaxPercent,
         };
-        return calculatePricing(next, "sale_tax_percent");
+        // A service has no cost or margin: its charge is recalculated the service way.
+        return prev.item_type === "service" ? calculateServicePricing(next, "tax") : calculatePricing(next, "sale_tax_percent");
       });
     } else if (name === "default_purchase_tax_id") {
       // Mirrors the Default Sales Tax handler above -- Purchase Tax Master
@@ -1801,19 +1802,27 @@ export default function ProductForm({
         </div>
 
         <div>
-          <label className="label">{getTenantTaxProfile().taxLabel}</label>
+          {/* A service takes its tax from the Tax Master, like a product: a bare rate left the
+              service invoice line "unmapped", with no tax ledger to post to. */}
+          <label className="label">{getTenantTaxProfile().taxLabel} (Tax Master)</label>
           <Select
-            name="sale_tax_percent"
+            name="default_sales_tax_id"
             className="input"
-            value={form.sale_tax_percent}
+            value={form.default_sales_tax_id}
             onChange={handleChange}
           >
-            <option value="0">Tax 0</option>
-            <option value="5">Tax 5%</option>
-            <option value="12">Tax 12%</option>
-            <option value="18">Tax 18%</option>
-            <option value="28">Tax 28%</option>
+            <option value="">No tax</option>
+            {taxes.map((tax) => (
+              <option key={tax.id} value={tax.id}>
+                {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
+              </option>
+            ))}
           </Select>
+          {!form.default_sales_tax_id && toNumber(form.sale_tax_percent) > 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              Existing saved rate: {form.sale_tax_percent}% with no Tax Master. Select the Tax.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

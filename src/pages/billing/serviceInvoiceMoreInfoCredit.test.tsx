@@ -182,6 +182,7 @@ describe("More Info", () => {
     await chooseEmployee("Asha", 3);
     await click("DONE");
     await click("Save");
+    await click("Yes");   // the save confirm
     expect(createServiceInvoice).toHaveBeenCalledTimes(1);
     const payload = createServiceInvoice.mock.calls[0][0];
     expect(payload.employee_id).toBe(3);
@@ -196,6 +197,7 @@ describe("More Info", () => {
     fireEvent.change(within(drawer()).getByPlaceholderText("Credit Period (Days)"), { target: { value: "30" } });
     await click("DONE");
     await click("Save");
+    await click("Yes");   // the save confirm
     expect(createServiceInvoice.mock.calls[0][0].credit_period).toBe(30);
   });
 
@@ -203,6 +205,7 @@ describe("More Info", () => {
     await renderPage();
     fireEvent.click(screen.getByText("pick A"));
     await click("Save");
+    await click("Yes");   // the save confirm
     expect(createServiceInvoice.mock.calls[0][0].employee_id).toBeUndefined();   // not serialized (backend: 422)
 
     await click("More Info");
@@ -218,6 +221,7 @@ describe("More Info", () => {
     await click("DONE");
     fireEvent.click(screen.getByText("pick A"));
     await click("Save");
+    await click("Yes");   // the save confirm
     expect(createServiceInvoice.mock.calls[1][0].employee_id).toBeUndefined();
   });
 });
@@ -331,6 +335,7 @@ describe("Customer credit information", () => {
     expect(screen.getByText(/CREDIT INR 100\.00/)).toBeTruthy();    // the unpaid (outstanding) part of this invoice
 
     await click("Save");
+    await click("Yes");   // the save confirm
     const payload = createServiceInvoice.mock.calls[0][0];
     expect(payload.payment_method).toBe("MULTIPLE");
     expect(payload.payments.map((p: { mode: string; amount: number }) => [p.mode, p.amount])).toEqual([["CASH", 18], ["CREDIT", 100]]);
