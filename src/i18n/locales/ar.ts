@@ -582,6 +582,7 @@ const ar = {
     "Closing Balance": "الرصيد الختامي",
     "CN Amt": "مبلغ الإشعار الدائن",
     "Code Or Item Name": "الرمز أو اسم الصنف",
+    "Collected Fees": "رسوم محصّلة للغير",
     "Collected vs Billed": "المحصل مقابل المفوتر",
     "Collection and outgoing movement for today.": "حركة التحصيل والصرف لليوم.",
     "Color & Opacity": "اللون والشفافية",

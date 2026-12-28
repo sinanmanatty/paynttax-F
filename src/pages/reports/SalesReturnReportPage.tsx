@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
-import { salesReturnReportColumns } from "../../components/columns/salesReturnReportColumns";
+import { salesMoneyKeys } from "../../components/columns/salesReportColumns";
+import { salesReturnColumnsFor } from "../../components/columns/salesReturnReportColumns";
 import { getReportErrorMessage, getSalesReturnReport } from "../../services/reports/reportsService";
 import InspectSalesReturnModal from "../../components/Billing/InspectSalesReturnModal";
 import { useAuthStore } from "../../store/authStore";
@@ -89,12 +90,12 @@ export default function SalesReturnReportPage() {
       ? "All branches"
       : "Selected branch",
     subtitleSingle: "Selected sales return transaction",
-    columns: salesReturnReportColumns,
+    columns: salesReturnColumnsFor(data),
     data,
     dateKey: "salesReturnDate",
     dateColumnKey: "salesReturnDate",
-    amountKeys: ["netValue", "taxAmount", "netAmount"],
-    totalKeys: ["netValue", "taxAmount", "netAmount"],
+    amountKeys: salesMoneyKeys,
+    totalKeys: salesMoneyKeys,
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadSalesReturnReport,

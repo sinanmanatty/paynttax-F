@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import CancelVoucherDialog from "../../components/common/CancelVoucherDialog";
 import { cancelInvoice } from "../../services/billing/invoiceService";
-import { salesColumnsFor } from "../../components/columns/salesReportColumns.ts";
+import { salesColumnsFor, salesMoneyKeys } from "../../components/columns/salesReportColumns.ts";
 import { getReportErrorMessage, getSalesReport } from "../../services/reports/reportsService";
 import { useAuthStore } from "../../store/authStore";
 import { canCancelInvoices } from "../../utils/invoicePermission";
@@ -31,10 +31,6 @@ export const normalizeSalesRows = (rows: any[]) =>
     paymentStatus: reportStatus(row.paymentStatus),
     paymentMode: reportStatus(row.paymentMode || row.payMode),
     status: reportStatus(row.paymentStatus || row.status),
-    // Sent as display text ("10.00 INR") in the row details; the list needs it as a number.
-    additionalCharges: Number.parseFloat(
-      row.info?.find((item: any) => item?.label === "Additional Charges")?.value ?? "",
-    ) || 0,
   }));
 
 export default function SalesReportPage() {
@@ -103,8 +99,8 @@ export default function SalesReportPage() {
     data,
     dateKey: "invoiceDate",
     dateColumnKey: "invoiceDate",
-    amountKeys: ["netValue", "additionalCharges", "taxAmount", "netAmount"],
-    totalKeys: ["netValue", "additionalCharges", "taxAmount", "netAmount"],
+    amountKeys: salesMoneyKeys,
+    totalKeys: salesMoneyKeys,
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadSalesReport,

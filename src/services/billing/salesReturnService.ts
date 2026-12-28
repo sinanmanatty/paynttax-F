@@ -52,6 +52,8 @@ export interface SalesReturnItemCreate {
 // SalesReturnItemCreate with server-assigned/read-only fields.
 export interface SalesReturnItemResponse extends SalesReturnItemCreate {
     id: number;
+    // Set on a POS charge of the bill that is paid back: income, or a fee collected for others. null for goods.
+    charge_treatment?: "income" | "liability" | null;
     amount: number;
     discount_amt: number;
     tax_amt: number;

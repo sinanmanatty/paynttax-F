@@ -19,7 +19,7 @@ vi.mock("../../../services/billing/posOrderService", async (orig) => ({
 
 const ct = (o: Record<string, unknown>) => ({
   id: 1, code: "X", name: "X", kind: "other", default_amount: "0.00", tax_id: 14,
-  tax_exempt: false, revenue_ledger_id: 175, auto_apply_modes: [], suggest_modes: [],
+  tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 175, auto_apply_modes: [], suggest_modes: [],
   is_active: true, configured: true, tax_label: "GST 5%", tax_rate: 5, tax_inclusive: false, ...o,
 });
 
@@ -47,6 +47,47 @@ describe("AdditionalCharges: save a new charge for later orders", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(svc.createPosChargeType).toHaveBeenCalledTimes(1);
     expect(svc.addPosCharge).toHaveBeenLastCalledWith(3, 9, 7, "20", "Candle");
+  });
+});
+
+describe("AdditionalCharges: a fee collected for others", () => {
+  it("comes with its name and amount, says it is not sales, and a charge saved from it stays a fee", async () => {
+    const fee = ct({ id: 6, name: "Municipality Fee", default_amount: "7.00", accounting_treatment: "liability", revenue_ledger_id: 30, tax_id: null, tax_exempt: true, tax_label: null });
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([fee]);
+    svc.createPosChargeType.mockReset().mockResolvedValue({ ...fee, id: 8, name: "Tourism Fee" });
+    svc.addPosCharge.mockReset().mockResolvedValue({ id: 3, version: 8, status: "open", charges: [] });
+    const charge = { id: 1, charge_type_id: 6, kind: "other", name: "Municipality Fee", description: null, amount: "7.00", tax_id: null, tax_exempt: true,
+      tax_rate: null, accounting_treatment: "liability", revenue_ledger_id: 30, source: "manual", status: "active" };
+    render(<AdditionalCharges order={{ id: 3, version: 7, status: "open", charges: [charge] } as never} orderMode="dine_in" canManage defaultExpanded onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    expect(screen.getByText(/fee we pay on/)).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    const name = screen.getByPlaceholderText(/Service Charge/i) as HTMLInputElement;
+    expect([name.value, (screen.getByPlaceholderText("0.00") as HTMLInputElement).value]).toEqual(["Municipality Fee", "7"]);
+    expect(screen.getByText(/Not counted as sales/)).toBeTruthy();
+
+    fireEvent.change(name, { target: { value: "Tourism Fee" } });
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Add Charge" }));
+    await waitFor(() => expect(svc.addPosCharge).toHaveBeenCalledWith(3, 8, 7, "7", "Tourism Fee"));
+    expect(svc.createPosChargeType.mock.calls[0][0]).toMatchObject({ name: "Tourism Fee", accounting_treatment: "liability", revenue_ledger_id: 30, tax_exempt: true });
+  });
+});
+
+describe("AdditionalCharges: name and amount of the picked type", () => {
+  it("a type with a default amount fills both in, the free-text one stays empty and is where the dialog opens", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([
+      ct({ id: 2, name: "Service Charge", default_amount: "10.00" }), ct({ id: 5, name: "Other" }), ct({ id: 6, name: "Fee", accounting_treatment: "liability" })]);
+    render(<AdditionalCharges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    const type = screen.getByLabelText("Charge Type") as HTMLSelectElement;
+    const typed = () => [screen.getByPlaceholderText(/Service Charge/i), screen.getByPlaceholderText("0.00")].map((i) => (i as HTMLInputElement).value);
+    expect([type.value, ...typed()]).toEqual(["5", "", ""]);
+    fireEvent.change(type, { target: { value: "2" } });
+    expect(typed()).toEqual(["Service Charge", "10"]);
+    fireEvent.change(type, { target: { value: "6" } });
+    expect(typed()).toEqual(["Fee", ""]);
   });
 });
 

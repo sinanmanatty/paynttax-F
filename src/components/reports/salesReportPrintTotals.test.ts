@@ -31,6 +31,16 @@ describe("sales report print totals", () => {
     expect(foots(d)).toBeCloseTo(d.total, 1);
   });
 
+  it("adds fees collected for others back: they are on the bill, though they are no sales", async () => {
+    const d: any = await buildInvoicePrintData(
+      row({ Discount: "0.00 INR", "Additional Charges": "10.00 INR", "Collected Fees": "7.00 INR", "Round Off": "0.00 INR" },
+        { netValue: 100, taxAmount: 5.5, netAmount: 122.5 }),
+      "invoice",
+    );
+    expect(d.subtotal).toBe(117);
+    expect(foots(d)).toBe(d.total);
+  });
+
   it("positive round off, no charges", async () => {
     const d: any = await buildInvoicePrintData(
       row({ Discount: "0.00 INR", "Additional Charges": "0.00 INR", "Round Off": "0.40 INR" },

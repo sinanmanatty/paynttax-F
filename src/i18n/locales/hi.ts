@@ -582,6 +582,7 @@ const hi = {
     "Closing Balance": "अंतिम शेष",
     "CN Amt": "CN राशि",
     "Code Or Item Name": "कोड या वस्तु नाम",
+    "Collected Fees": "दूसरों के लिए वसूला शुल्क",
     "Collected vs Billed": "एकत्रित बनाम बिल किया गया",
     "Collection and outgoing movement for today.": "संग्रह और outgoing संचलन के लिए आज.",
     "Color & Opacity": "रंग & अपारदर्शिता",

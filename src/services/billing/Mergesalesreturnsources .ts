@@ -3,6 +3,7 @@ import {
   type SalesReturnSourceType,
 } from "./salesReturnService";
 import type { RefundTender } from "../../pages/billing/walkInRefund";
+import { chargeFromSource, type ReturnCharge } from "../../pages/billing/returnCharges";
 
 // Shape consumed directly by SalesReturnPage's setFormState / prefillItems.
 // Mirrors loadInvoiceFromSource's return shape from Mergeinvoicesources.ts.
@@ -24,7 +25,9 @@ export interface LoadedSalesReturnSource {
   /** The bill has no customer account: its return is paid back, not credited. */
   walk_in: boolean;
   refund_tenders: RefundTender[];
-  /** Names of source lines with no item (additional charge, open item); they cannot be returned. */
+  /** POS charges on the bill (packaging, service charge, a government fee): paid back by amount, apart from the items. */
+  charges: ReturnCharge[];
+  /** Names of other source lines with no item (an open item, a fee from before charge types); they cannot be returned. */
   left_out_lines: string[];
   items: Array<{
     product_id: number | null;
@@ -69,8 +72,8 @@ export async function loadSalesReturnFromSource(
   const data = res?.data?.data;
   if (!data) return null;
 
-  // The return save only sends lines that have an item. Loading the others would show a
-  // refund total larger than what gets posted.
+  // The item table and the save take lines that have an item, and the charges take theirs. Loading any other line would
+  // show a refund total larger than what gets posted.
   const rows: any[] = data.items ?? [];
 
   return {
@@ -91,7 +94,8 @@ export async function loadSalesReturnFromSource(
     source_no: data.source_no ?? "",
     walk_in: data.source_type === "invoice" && data.customer_id == null,
     refund_tenders: data.refund_tenders ?? [],
-    left_out_lines: rows.filter((i) => !i.product_id).map((i) => String(i.product_name || "Unnamed line")),
+    charges: rows.filter((i) => i.charge).map(chargeFromSource),
+    left_out_lines: rows.filter((i) => !i.product_id && !i.charge).map((i) => String(i.product_name || "Unnamed line")),
     items: rows.filter((i) => i.product_id).map((i: any) => ({
       product_id: i.product_id ?? null,
       product_name: i.product_name,

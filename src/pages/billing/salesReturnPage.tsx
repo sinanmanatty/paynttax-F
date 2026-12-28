@@ -13,6 +13,8 @@ import {
   resolveReturnCustomerId,
 } from "./salesReturnCustomer";
 import { isWalkInBill, planWalkInRefund } from "./walkInRefund";
+import ReturnChargesPanel from "./ReturnChargesPanel";
+import { addComponents, chargeProblem, chargesOfReturn, chargesPaidBack, sharedRate, type ReturnCharge } from "./returnCharges";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
@@ -325,6 +327,13 @@ export default function SalesReturnPage() {
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
+  // POS charges of the bill (packaging, service charge, a government fee) stand outside the item table and are paid back
+  // by amount. The states above are the goods alone; the card, the refund and the print need both.
+  const [returnCharges, setReturnCharges] = useState<ReturnCharge[]>([]);
+  const chargesBack = chargesPaidBack(returnCharges, formState.tax_mode || "exclusive");
+  const returnSubTotal = subTotal + chargesBack.net;
+  const returnTax = taxAmount + chargesBack.tax;
+
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
 
@@ -416,6 +425,7 @@ export default function SalesReturnPage() {
         payments: [],
       }));
       setPrefillItems(loaded.items as InitialItem[]);
+      setReturnCharges(loaded.charges);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
       if (loaded.left_out_lines.length > 0) {
         toast.error(`Cannot be returned here, left out: ${loaded.left_out_lines.join(", ")}`);
@@ -512,8 +522,9 @@ export default function SalesReturnPage() {
           walk_in: freshSource?.walk_in ?? false,
           refund_tenders: [],
         }));
+        setReturnCharges(chargesOfReturn(loaded.items || [], freshSource?.charges ?? null));
         setPrefillItems(
-          (loaded.items || []).map((item: any) => {
+          (loaded.items || []).filter((item: any) => !item.charge_treatment).map((item: any) => {
             const remaining = freshSource?.items.find((source) => source.source_invoice_item_id === item.source_invoice_item_id);
             return ({
             product_id: item.product_id,
@@ -558,6 +569,15 @@ export default function SalesReturnPage() {
     loadSalesReturnById(returnId);
   };
 
+  /** Something to return, and no charge with an amount that cannot be paid back. */
+  const hasLinesToReturn = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    const problem = chargeProblem(returnCharges) || (!items.some((i) => i.product_id) && chargesBack.lines.length === 0
+      ? "Please add at least one item to return, or tick a charge" : "");
+    if (problem) toast.error(problem);
+    return !problem;
+  };
+
   const handleSaveClick = () => {
     if (!editingReturnId && (formState.source_type !== "invoice" || !formState.source_id)) {
       toast.error("Select the original sales invoice for this return");
@@ -568,12 +588,7 @@ export default function SalesReturnPage() {
       toast.error("Please select a Customer");
       return;
     }
-    const items = getItemsRef.current ? getItemsRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
-    if (validItems.length === 0) {
-      toast.error("Please add at least one item to return");
-      return;
-    }
+    if (!hasLinesToReturn()) return;
     if (payout && !String(formState.reason || "").trim()) {
       toast.error("Enter the reason for this refund");
       return;
@@ -652,9 +667,11 @@ export default function SalesReturnPage() {
         total: i.qty * i.rate,
         taxableAmount: Number((i as any).taxable_base ?? 0),
         taxAmount: Number((i as any).tax_amt ?? 0),
-      })),
-      subtotal: subTotal,
-      taxAmount,
+      })).concat(chargesBack.rows.map(({ charge, net, tax }) => ({
+        name: charge.name, description: "", qty: 1, price: net, tax: charge.tax_pct, total: net, taxableAmount: net, taxAmount: tax,
+      }))),
+      subtotal: returnSubTotal,
+      taxAmount: returnTax,
       discount: discountAmount,
       total: grandTotal,
       amountInWords: "",
@@ -744,7 +761,7 @@ export default function SalesReturnPage() {
           // above. Backend validates this is required (and qty === 1) for
           // a unit-tracked product -- see _validate_unit_tracked_return_items.
           inventory_unit_id: (i as any).inventory_unit_id ?? undefined,
-        })),
+        })).concat(chargesBack.lines),
       };
 
       const saveResponse = editingReturnId
@@ -772,7 +789,7 @@ export default function SalesReturnPage() {
         // salesReturnRepository.py::_serialize, same field every line
         // gets, margin or normal). Override the pre-save preview snapshot
         // with those exact stored values line-by-line (same order as
-        // validItems, which built both this payload and printSnapshot)
+        // validItems and the charges, which built both this payload and printSnapshot)
         // rather than recomputing or trusting the live-preview numbers a
         // moment longer than necessary.
         const savedItems: any[] = (saveResponse as any)?.data?.data?.items || [];
@@ -800,6 +817,7 @@ export default function SalesReturnPage() {
 
       setFormState({ refund_method: "CREDIT_NOTE" });
       setPrefillItems(null);
+      setReturnCharges([]);
       setTableResetKey((k) => k + 1);
       setReturnDate(todayLocalDate());
       setSubTotal(0);
@@ -841,11 +859,7 @@ export default function SalesReturnPage() {
       toast.error("Please select a Customer");
       return;
     }
-    const items = getItemsRef.current ? getItemsRef.current() : [];
-    if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
-      toast.error("Please add at least one item to return");
-      return;
-    }
+    if (!hasLinesToReturn()) return;
     printAfterSaveRef.current = false;
     performSave("draft", false);
   };
@@ -855,6 +869,7 @@ export default function SalesReturnPage() {
     historicalReturn.current = false;
     setFormState({ refund_method: "CREDIT_NOTE" });
     setPrefillItems(null);
+    setReturnCharges([]);
     setTableResetKey((k) => k + 1);
     setSubTotal(0);
     setTaxAmount(0);
@@ -970,6 +985,8 @@ export default function SalesReturnPage() {
               onTaxComponentsChange={setTaxComponents}
             />
 
+            <ReturnChargesPanel charges={returnCharges} onChange={setReturnCharges} readOnly={historicalReturn.current} />
+
             {payout && (
               <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm sm:grid-cols-2">
                 <div>
@@ -1021,14 +1038,14 @@ export default function SalesReturnPage() {
               <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard
                   type={type}
-                  subTotal={subTotal}
-                  taxableAmount={taxableTotal}
-                  taxAmount={taxAmount}
-                  taxComponents={taxComponents}
-                  itemsTotal={itemsTotal}
+                  subTotal={returnSubTotal}
+                  taxableAmount={taxableTotal + chargesBack.net}
+                  taxAmount={returnTax}
+                  taxComponents={addComponents(taxComponents, chargesBack.components)}
+                  itemsTotal={itemsTotal + chargesBack.total}
                   taxMode={formState.tax_mode || "exclusive"}
                   country={companyTaxProfile.country}
-                  taxRate={taxRate}
+                  taxRate={sharedRate(taxRate, chargesBack.rates)}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
@@ -1049,7 +1066,7 @@ export default function SalesReturnPage() {
             sticky
             totalLabel="Refund Total"
             grandTotal={grandTotal}
-            taxAmount={taxAmount}
+            taxAmount={returnTax}
             currency={formState.currency || tenantCurrency || ""}
             primaryLabel="Save Return"
             onTertiary={handleReset}

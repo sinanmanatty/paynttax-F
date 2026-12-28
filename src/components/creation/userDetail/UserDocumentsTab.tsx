@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReportListPage, { type ReportPageConfig } from "../../reports/ReportListPage";
-import { salesColumnsFor, salesReportColumns } from "../../columns/salesReportColumns";
-import { salesReturnReportColumns } from "../../columns/salesReturnReportColumns";
+import { salesColumnsFor, salesMoneyKeys } from "../../columns/salesReportColumns";
+import { salesReturnColumnsFor } from "../../columns/salesReturnReportColumns";
 import { purchaseReportColumns } from "../../columns/purchaseReportColumns";
 import { purchaseReturnReportColumns } from "../../columns/purchaseReturnReportColumns.tsx";
 import {
@@ -21,7 +21,7 @@ export type UserDocumentKind = "sales" | "salesReturn" | "purchase" | "purchaseR
 type KindConfig = {
   label: string;
   breadcrumbType: string;
-  columns: any[];
+  columnsFor: (rows: any[]) => any[];
   dateKey: string;
   fetch: (filters: ReportDateFilter, userId: number) => Promise<any[]>;
   normalize?: (rows: any[]) => any[];
@@ -32,7 +32,7 @@ export const USER_DOCUMENT_KINDS: Record<UserDocumentKind, KindConfig> = {
   sales: {
     label: "Sales",
     breadcrumbType: "sales_report",
-    columns: salesReportColumns,
+    columnsFor: salesColumnsFor,
     dateKey: "invoiceDate",
     fetch: (f, userId) => getSalesReport(f, "all", userId),
     normalize: normalizeSalesRows,
@@ -40,7 +40,7 @@ export const USER_DOCUMENT_KINDS: Record<UserDocumentKind, KindConfig> = {
   salesReturn: {
     label: "Sales Returns",
     breadcrumbType: "sales_return_report",
-    columns: salesReturnReportColumns,
+    columnsFor: salesReturnColumnsFor,
     dateKey: "salesReturnDate",
     fetch: (f, userId) => getSalesReturnReport(f, "all", userId),
     normalize: normalizeSalesReturnRows,
@@ -48,14 +48,14 @@ export const USER_DOCUMENT_KINDS: Record<UserDocumentKind, KindConfig> = {
   purchase: {
     label: "Purchases",
     breadcrumbType: "purchase_report",
-    columns: purchaseReportColumns,
+    columnsFor: () => purchaseReportColumns,
     dateKey: "purchaseDate",
     fetch: (f, userId) => getPurchaseReport(f, "all", userId),
   },
   purchaseReturn: {
     label: "Purchase Returns",
     breadcrumbType: "purchase_return_report",
-    columns: purchaseReturnReportColumns,
+    columnsFor: () => purchaseReturnReportColumns,
     dateKey: "purchaseReturnDate",
     fetch: (f, userId) => getPurchaseReturnReport(f, "all", userId),
   },
@@ -113,9 +113,6 @@ export default function UserDocumentsTab({
     load(applied.current);
   }, [load]);
 
-  const moneyKeys = kind === "sales"
-    ? ["netValue", "additionalCharges", "taxAmount", "netAmount"]
-    : ["netValue", "taxAmount", "netAmount"];
 
   const config: ReportPageConfig = {
     embedded: true,
@@ -123,12 +120,12 @@ export default function UserDocumentsTab({
     title: `${cfg.label} - ${userName}`,
     subtitle: `Created by ${userName}`,
     subtitleSingle: `Created by ${userName}`,
-    columns: kind === "sales" ? salesColumnsFor(data) : cfg.columns,
+    columns: cfg.columnsFor(data),
     data,
     dateKey: cfg.dateKey,
     dateColumnKey: cfg.dateKey,
-    amountKeys: moneyKeys,
-    totalKeys: moneyKeys,
+    amountKeys: salesMoneyKeys,
+    totalKeys: salesMoneyKeys,
     initialFilters,
     serverDateFilter: true,
     onFilterChange: load,

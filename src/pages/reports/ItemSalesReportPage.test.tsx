@@ -20,13 +20,20 @@ const row = (itemName: string, category: string) => ({ productId: 1, itemName, c
 
 describe("ItemSalesReportPage", () => {
   it("filters by category and shows order charges only beside the whole list", async () => {
-    getItemSalesReport.mockResolvedValue({ rows: [row("Dosa", "Food"), row("Tea", "Drinks")], totals: { netSales: 2, tax: 0, total: 2, orderCharges: 7 } });
+    getItemSalesReport.mockResolvedValue({ rows: [row("Dosa", "Food"), row("Tea", "Drinks")], totals: { netSales: 2, tax: 0, total: 2, orderCharges: 7, collectedFees: 0 } });
     render(<ItemSalesReportPage />);
     expect(await screen.findByText("Dosa")).toBeTruthy();
     expect(screen.getByText(/not in the list/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Drinks" } });
     expect(screen.queryByText("Dosa")).toBeNull();
     expect(screen.getByText("Tea")).toBeTruthy();
+    expect(screen.queryByText(/not in the list/)).toBeNull();
+  });
+
+  it("names fees collected for others apart from the order charges", async () => {
+    getItemSalesReport.mockResolvedValue({ rows: [row("Dosa", "Food")], totals: { netSales: 1, tax: 0, total: 1, orderCharges: 0, collectedFees: 3.5 } });
+    render(<ItemSalesReportPage />);
+    expect((await screen.findByText(/not sales/)).textContent).toMatch(/3\.50$/);
     expect(screen.queryByText(/not in the list/)).toBeNull();
   });
 

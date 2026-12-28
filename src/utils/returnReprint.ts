@@ -49,6 +49,8 @@ export function returnReprintFields(row: any, printType: string) {
   const referenceDate = clean(row?.invoiceDate ?? row?.salesDate ?? info(row, ["Invoice Date"]));
   const currency = currencyFromInfoValue(info(row, ["Net Amount"]));
   const gross = info(row, ["Gross Amount"]);
+  // Goods only on a sales return: the POS charges and fees it pays back are reported beside them.
+  const charges = isSales ? toNumber(info(row, ["Additional Charges"])) + toNumber(info(row, ["Collected Fees"])) : 0;
   const status = clean(row?.status);
 
   return {
@@ -61,7 +63,7 @@ export function returnReprintFields(row: any, printType: string) {
     ...(currency ? { currencySymbol: currency } : {}),
     // Saved gross, so Subtotal - Discount + Tax reads consistently with the
     // saved Total (the report's netValue is already net of discount).
-    ...(gross !== undefined ? { subtotal: toNumber(gross) } : {}),
+    ...(gross !== undefined ? { subtotal: toNumber(gross) + charges } : {}),
     ...(status ? { documentStatus: status } : {}),
   };
 }

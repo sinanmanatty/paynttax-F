@@ -81,9 +81,12 @@ export default function ItemSalesReportPage() {
         </select>
       </div>
     ),
-    footer: report && !picked && report.totals.orderCharges !== 0
-      ? <p className="px-3 py-2 text-sm text-slate-600">Order charges (packaging, delivery, service), not in the list: {formatMoney(report.totals.orderCharges)}</p>
-      : undefined,
+    footer: report && !picked && (report.totals.orderCharges !== 0 || report.totals.collectedFees !== 0) ? (
+      <div className="px-3 py-2 text-sm text-slate-600">
+        {report.totals.orderCharges !== 0 && <p>Order charges (packaging, delivery, service), not in the list: {formatMoney(report.totals.orderCharges)}</p>}
+        {report.totals.collectedFees !== 0 && <p>Fees collected for others (such as a municipality fee), not sales: {formatMoney(report.totals.collectedFees)}</p>}
+      </div>
+    ) : undefined,
     loading,
     loadingMessage: "Loading item-wise sales...",
     errorMessage,

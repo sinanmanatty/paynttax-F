@@ -105,6 +105,9 @@ function money(value: number | undefined) {
   return (value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 }
 
+/** Fees collected for others (a municipality fee) are in the bills but in no sales figure: named beside it when there are any. */
+const feesNote = (fees: number | undefined) => (fees ? `, collected fees ${money(fees)} apart` : "");
+
 function compactMoney(value: number | undefined) {
   const amount = value ?? 0;
   if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)}M`;
@@ -155,6 +158,7 @@ interface DashboardReturnRow {
   salesReturnDate?: string;
   netAmount?: number | string;
   netValue?: number | string;
+  collectedFees?: number | string;
   createdTime?: string;
 }
 
@@ -168,7 +172,8 @@ function mergePointsWithReturns(
 
   for (const r of returns) {
     const rawDate = type === "purchase" ? r.purchaseReturnDate : r.salesReturnDate;
-    const amount = Number(r.netAmount ?? r.netValue ?? 0);
+    // Sales are counted without the fees collected for others, so what is given back of those is no sales return either.
+    const amount = Number(r.netAmount ?? r.netValue ?? 0) - Number(r.collectedFees ?? 0);
     if (!rawDate || isNaN(amount) || amount <= 0) continue;
 
     if (range === "year") {
@@ -349,7 +354,7 @@ function UserOperationsDashboard({
         {
           label: "My Sales Today",
           value: money(data.kpis.mySales),
-          helper: `${data.kpis.myBillCount} bill${data.kpis.myBillCount === 1 ? "" : "s"} created`,
+          helper: `${data.kpis.myBillCount} bill${data.kpis.myBillCount === 1 ? "" : "s"} created${feesNote(data.kpis.myFees)}`,
           icon: Receipt,
           tone: "blue",
         },
@@ -903,7 +908,7 @@ function AdminOperationsDashboard({
         {
           label: "Today Sales",
           value: money(data.kpis.todaySales),
-          helper: `${data.kpis.todayBillCount} bill${data.kpis.todayBillCount === 1 ? "" : "s"}`,
+          helper: `${data.kpis.todayBillCount} bill${data.kpis.todayBillCount === 1 ? "" : "s"}${feesNote(data.kpis.todayFees)}`,
           icon: Receipt,
           tone: "blue",
         },
@@ -965,8 +970,10 @@ function AdminOperationsDashboard({
   // collected as cash today. Not clamped in the label (can exceed 100% when
   // receipts include payments against older invoices), but clamped for the
   // gauge's visual fill so the arc never overdraws.
-  const collectionRatePct = data && data.kpis.todaySales > 0
-    ? Math.round((data.cashFlow.receipts / data.kpis.todaySales) * 100)
+  // The money received holds the fees collected for others too, so they count as billed here.
+  const billedToday = data ? data.kpis.todaySales + (data.kpis.todayFees || 0) : 0;
+  const collectionRatePct = data && billedToday > 0
+    ? Math.round((data.cashFlow.receipts / billedToday) * 100)
     : 0;
   const collectionGaugeData = [
     { name: "rate", value: Math.min(100, Math.max(0, collectionRatePct)), fill: "#0146AD" },

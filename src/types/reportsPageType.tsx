@@ -76,6 +76,8 @@ export interface SalesReportRow {
 
   netValue: number;
   additionalCharges?: number;
+  /** Fees collected for others (a municipality fee): in the bill, but no sales. */
+  collectedFees?: number;
   taxAmount: number;
   netAmount: number;
 
@@ -118,6 +120,8 @@ export interface SalesReturnRow {
   paymentStatus?: string;
 
   netValue: number;
+  additionalCharges?: number;
+  collectedFees?: number;
   taxAmount: number;
   netAmount: number;
 

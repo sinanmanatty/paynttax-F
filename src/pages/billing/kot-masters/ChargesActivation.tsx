@@ -47,7 +47,7 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
   if (on) {
     return (
       <p className="mb-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-        <b>On.</b> The POS uses these charges, with their tax and income ledger.
+        <b>On.</b> The POS uses these charges, with their tax and ledger.
       </p>
     );
   }
@@ -60,7 +60,7 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
           <b>Off.</b> The POS still uses the old packaging and delivery fees from Settings, which carry no tax.
         </p>
         {types.length > 0 && unready.length > 0 && (
-          <p className="text-xs">Set amount, tax and income ledger first, or make inactive: {unready.join(", ")}.</p>
+          <p className="text-xs">Set amount, tax and ledger first, or make inactive: {unready.join(", ")}.</p>
         )}
         {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
       </div>

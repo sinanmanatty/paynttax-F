@@ -2,6 +2,8 @@ import api from "../api/api";
 
 export interface DashboardKpis {
   todaySales: number;
+  /** Fees collected for others today (a municipality fee): in the bills and in the money received, but no sales. */
+  todayFees: number;
   todayBillCount: number;
   todayCollection: number;
   pendingDues: number;
@@ -68,6 +70,7 @@ export interface UnassignedLegacyPurchaseSummary {
 export interface UserDashboardData {
   kpis: {
     mySales: number;
+    myFees: number;
     myBillCount: number;
     openInvoiceCount: number;
     pendingAmount: number;

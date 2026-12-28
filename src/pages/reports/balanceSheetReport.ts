@@ -8,7 +8,7 @@ import { moneyDigits, moneyTolerance, roundNearest } from "../../utils/money";
 // Backend shape (get_balance_sheet):
 //   assets      { cashAndBank, cashInHand, bankAccounts, accountsReceivable,
 //                 inventoryValue, otherAssets, total, customerDetails, bankDetails }
-//   liabilities { accountsPayable, duesAndTaxes, otherLiabilities, total, supplierDetails }
+//   liabilities { accountsPayable, duesAndTaxes, otherLiabilities, otherLiabilityDetails, total, supplierDetails }
 //   equity      { paidInCapital, retainedEarnings, total, note }
 //   suspense    { asset, liability, difference, unclassifiedLedgerBalance }
 //   totalLiabilitiesAndEquity, statementTotal
@@ -41,6 +41,7 @@ export type BalanceSheetData = {
     accountsPayable?: number | null;
     duesAndTaxes?: number | null;
     otherLiabilities?: number | null;
+    otherLiabilityDetails?: BalanceDetail[];
     total?: number | null;
     supplierDetails?: BalanceDetail[];
   };
@@ -153,7 +154,9 @@ export function buildBalanceSheetModel(data: BalanceSheetData): BalanceSheetMode
       action: true,
     });
   }
-  if (nonZero(otherLiabilities)) {
+  // By ledger, so a fee collected for others (Municipality Fee Payable) shows what is still to be paid on.
+  const otherLiabilityDetails = l.otherLiabilityDetails ?? [];
+  if (nonZero(otherLiabilities) || otherLiabilityDetails.length > 0) {
     left.push({
       key: "other-liabilities",
       label: "OTHER LIABILITIES (LOANS, PROVISIONS, ACCRUALS)",
@@ -161,6 +164,9 @@ export function buildBalanceSheetModel(data: BalanceSheetData): BalanceSheetMode
       indent: 1,
       blue: true,
     });
+    for (const item of otherLiabilityDetails) {
+      left.push({ key: `other-liability-${item.id ?? item.name}`, label: item.name, amount: item.amount, indent: 2, blue: true, action: true });
+    }
   }
   if (nonZero(suspenseLiability)) {
     left.push({ key: "suspense-l", label: "SUSPENSE A/C", amount: suspenseLiability, indent: 0, bold: true, warn: true });

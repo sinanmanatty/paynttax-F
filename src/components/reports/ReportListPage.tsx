@@ -185,13 +185,14 @@ export async function buildInvoicePrintData(row: any, printType: string) {
         : {}),
     })),
     // Sales Report ("invoice") reprint: the report's Net Value is ex-tax AFTER discounts and EXCLUDES POS
-    // Additional Charges and the signed Round Off. The templates print Subtotal - Discount + Tax + Adjustment = Total,
-    // so Subtotal = Net Value + Additional Charges + Discount (discount is added back once, then the Discount row
+    // Additional Charges, Collected Fees and the signed Round Off. The templates print Subtotal - Discount + Tax +
+    // Adjustment = Total, so Subtotal = Net Value + Additional Charges + Collected Fees + Discount (discount is added back once, then the Discount row
     // takes it off once) and the signed Round Off is passed as `adjustment`. Every other document type is unchanged.
     subtotal:
       printType === "invoice"
         ? numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])) +
           numberValue(fieldValue(row, ["Additional Charges"])) +
+          numberValue(fieldValue(row, ["Collected Fees"])) +
           numberValue(fieldValue(row, ["Discount", "Discount Amount"]))
         : numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])),
     ...(printType === "invoice" && numberValue(fieldValue(row, ["Round Off"])) !== 0

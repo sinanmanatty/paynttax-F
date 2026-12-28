@@ -70,6 +70,17 @@ const chargeTaxText = (c: PosOrderCharge, t?: PosChargeType) => {
   return `${label}${rate}${c.tax_inclusive == null ? "" : c.tax_inclusive ? " incl." : " excl."}`;
 };
 
+// "Other" without an amount is free text. A type with an amount of its own (Service Charge 10.00) or a fee collected for
+// others (Municipality Fee) is ready-made: it comes with its name and amount.
+const isFreeText = (t: PosChargeType) =>
+  t.kind === "other" && t.accounting_treatment !== "liability" && !(Number(t.default_amount) > 0);
+
+// The dialog opens on the free-text charge, and on a fee that belongs to someone else only when nothing else is set up.
+const firstChoice = (types: PosChargeType[]) => {
+  const own = types.filter((t) => t.accounting_treatment !== "liability");
+  return own.find(isFreeText) ?? own[0] ?? types[0];
+};
+
 type EditTarget = {
   idOrKey: number | string;
   name: string;
@@ -142,7 +153,7 @@ export default function AdditionalCharges({
     };
   }, [modalOpen]);
 
-  // Every active type with tax + income ledger set up can be picked at the POS.
+  // Every active type with its tax and ledger set up can be picked at the POS.
   const configuredTypes = useMemo(
     () => types.filter((t) => t.is_active && t.configured),
     [types],
@@ -161,7 +172,7 @@ export default function AdditionalCharges({
       const usable = fresh.filter((t) => t.is_active && t.configured);
       const picked = usable.find((t) => t.id === selectedRef.current);
       const before = types.find((t) => t.id === selectedRef.current);
-      if (!picked) pickType(usable.find((t) => t.kind === "other") ?? usable[0]);
+      if (!picked) pickType(firstChoice(usable));
       // Only the untouched default follows a changed price; an amount the cashier typed stays.
       else if (before && Number(before.default_amount) !== Number(picked.default_amount)) {
         setAmount((now) => (Number(now) === Number(before.default_amount) && Number(picked.default_amount) > 0 ? String(Number(picked.default_amount)) : now));
@@ -175,8 +186,7 @@ export default function AdditionalCharges({
     selectedRef.current = t?.id ?? null;
     setSelectedTypeId(t?.id ?? null);
     if (!t) return;
-    // "Other" is free text; Packaging/Delivery/etc. prefill name and default amount.
-    if (t.kind === "other") {
+    if (isFreeText(t)) {
       setChargeName("");
       setAmount("");
     } else {
@@ -242,9 +252,7 @@ export default function AdditionalCharges({
     setSelectedTypeId(null);
     setSaveAsReusable(false);
     if (!legacyMode) {
-      const first =
-        configuredTypes.find((t) => t.kind === "other") ?? configuredTypes[0];
-      pickType(first);
+      pickType(firstChoice(configuredTypes));
       void refreshTypes();
     }
     setModalOpen(true);
@@ -277,6 +285,7 @@ export default function AdditionalCharges({
         default_amount: amount.trim(),
         tax_id: like.tax_exempt ? null : like.tax_id,
         tax_exempt: like.tax_exempt,
+        accounting_treatment: like.accounting_treatment,
         revenue_ledger_id: like.revenue_ledger_id,
         is_active: true,
       });
@@ -402,7 +411,7 @@ export default function AdditionalCharges({
 
       {!legacyMode && types.length > 0 && !v2Configured && (
         <div className="my-1 rounded border border-amber-300 bg-amber-50 p-1.5 text-xs text-amber-800" role="alert">
-          Additional charges need at least one active charge type with tax and income ledger set. Configure it under KOT Masters &gt; Charge Types.
+          Additional charges need at least one active charge type with its tax and ledger set. Configure it under KOT Masters &gt; Charge Types.
         </div>
       )}
 
@@ -448,6 +457,7 @@ export default function AdditionalCharges({
                   </span>
                   <span className="block text-[10px] text-slate-400">
                     {chargeTaxText(c, typeById.get(c.charge_type_id))}
+                    {c.accounting_treatment === "liability" && " · fee we pay on"}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -579,6 +589,7 @@ export default function AdditionalCharges({
                     <div>
                       Tax: <span className="font-medium text-slate-800">{taxText(selectedType)}</span>
                     </div>
+                    {selectedType.accounting_treatment === "liability" && <div>Fee we collect and pay on. Not counted as sales.</div>}
                     {chargeName.trim() && chargeName.trim().toLowerCase() !== selectedType.name.toLowerCase() && (
                       <label className="flex items-start gap-2 pt-0.5 text-slate-700">
                         <input
@@ -589,7 +600,7 @@ export default function AdditionalCharges({
                           className="mt-0.5"
                         />
                         <span>
-                          Save <strong>&ldquo;{chargeName.trim()}&rdquo;</strong> for future orders (uses {selectedType.name}&rsquo;s tax &amp; income ledger)
+                          Save <strong>&ldquo;{chargeName.trim()}&rdquo;</strong> for future orders (uses {selectedType.name}&rsquo;s tax &amp; ledger)
                         </span>
                       </label>
                     )}

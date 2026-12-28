@@ -52,6 +52,19 @@ describe("Balance Sheet display mapping", () => {
     expect(fmt(find(m.left, "duties")?.amount)).toBe("(300.00)");
   });
 
+  it("names the ledgers behind other liabilities, so a fee still to be paid on can be seen and opened", () => {
+    const liabilities = { ...base().liabilities, otherLiabilities: 2000, otherLiabilityDetails: [
+      { id: 7, name: "Bank Loan", amount: 1993 }, { id: 9, name: "Municipality Fee Payable", amount: 7 }] };
+    const m = buildBalanceSheetModel(base({ liabilities }));
+    const at = m.left.findIndex((l) => l.key === "other-liabilities");
+    expect(m.left.slice(at + 1, at + 3).map((l) => [l.label, l.amount, l.indent, l.action])).toEqual([
+      ["Bank Loan", 1993, 2, true], ["Municipality Fee Payable", 7, 2, true]]);
+    expect(sumRows(m.left)).toBe(sumRows(buildBalanceSheetModel(base()).left));       // named, never counted twice
+    // Two that cancel each other out are still shown.
+    const even = { ...liabilities, otherLiabilities: 0, otherLiabilityDetails: [{ name: "A", amount: 5 }, { name: "B", amount: -5 }] };
+    expect(find(buildBalanceSheetModel(base({ liabilities: even })).left, "other-liabilities")?.amount).toBe(0);
+  });
+
   it("displays otherAssets and otherLiabilities when non-zero, omits them when zero", () => {
     const m = buildBalanceSheetModel(base());
     expect(find(m.right, "other-assets")?.amount).toBe(5000);

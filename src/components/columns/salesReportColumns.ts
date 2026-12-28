@@ -17,17 +17,30 @@ export const salesReportColumns: Column<SalesReportRow>[] = [
   { key: "netAmount", label: "NET AMOUNT", render: (row) => reportMoney(row.netAmount), renderTotal: (total) => reportMoney(total) },
 ];
 
-const additionalChargesColumn: Column<SalesReportRow> = {
-  key: "additionalCharges",
-  label: "ADDITIONAL CHARGES",
-  render: (row) => reportMoney(row.additionalCharges),
-  renderTotal: (total) => reportMoney(total),
+type ChargeAmounts = { additionalCharges?: number; collectedFees?: number };
+
+const CHARGE_COLUMNS = [
+  { key: "additionalCharges", label: "ADDITIONAL CHARGES" },
+  { key: "collectedFees", label: "COLLECTED FEES" },
+] as const;
+
+// Net Value holds goods only. Charges the restaurant keeps (packaging, delivery) and fees it collects for others (a
+// municipality fee, no sales) stand beside it, or a row would not add up to its Net Amount. Each column is shown only
+// when a listed document has such an amount.
+export const withChargeColumns = <T extends ChargeAmounts>(columns: Column<T>[], rows: ChargeAmounts[]): Column<T>[] => {
+  const used = CHARGE_COLUMNS.filter(({ key }) => rows.some((row) => Number(row[key] ?? 0) !== 0));
+  if (used.length === 0) return columns;
+  const at = columns.findIndex((column) => column.key === "netValue") + 1;
+  return [
+    ...columns.slice(0, at),
+    ...used.map(({ key, label }): Column<T> => ({
+      key, label, render: (row) => reportMoney(row[key]), renderTotal: (total) => reportMoney(total),
+    })),
+    ...columns.slice(at),
+  ];
 };
 
-// Net Value excludes POS Additional Charges (packaging, delivery), so a row with a charge does not add up to Net
-// Amount without this column. It is shown only when the listed sales actually carry one.
-export const salesColumnsFor = (rows: { additionalCharges?: number }[]): Column<SalesReportRow>[] => {
-  if (!rows.some((row) => Number(row.additionalCharges ?? 0) !== 0)) return salesReportColumns;
-  const at = salesReportColumns.findIndex((column) => column.key === "netValue") + 1;
-  return [...salesReportColumns.slice(0, at), additionalChargesColumn, ...salesReportColumns.slice(at)];
-};
+export const salesColumnsFor = (rows: ChargeAmounts[]) => withChargeColumns(salesReportColumns, rows);
+
+/** The money columns of a sales or sales return list, for totals, sorting and print. */
+export const salesMoneyKeys = ["netValue", "additionalCharges", "collectedFees", "taxAmount", "netAmount"];

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm, activationErrorText, unreadyChargeNames } from "./chargeTypeForm";
+import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm, activationErrorText, unreadyChargeNames, withTreatment } from "./chargeTypeForm";
 import type { PosChargeType } from "../../../services/billing/posOrderService";
 
 const ct = (over: Partial<PosChargeType> = {}): PosChargeType => ({
   id: 1, code: "PACKAGING", name: "Packaging", kind: "packaging", default_amount: "10.00",
-  tax_id: 5, tax_exempt: false, revenue_ledger_id: 9, auto_apply_modes: ["takeaway"], suggest_modes: ["takeaway"],
+  tax_id: 5, tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 9, ledger_name: "Packaging Income", auto_apply_modes: ["takeaway"], suggest_modes: ["takeaway"],
   is_active: true, configured: true, tax_label: "GST 5%", tax_rate: "5", tax_inclusive: false, ...over,
 });
 
@@ -41,6 +41,12 @@ describe("buildChargeTypePayload", () => {
     expect(p.revenue_ledger_id).toBe(9);
     expect(p.auto_apply_modes).toEqual(["takeaway"]);
   });
+  it("always sends whose money it is, and drops the ledger of the other side", () => {
+    const f = formFromChargeType(ct());
+    expect(buildChargeTypePayload(f, false).accounting_treatment).toBe("income");
+    expect(withTreatment(f, "income")).toBe(f);
+    expect(buildChargeTypePayload(withTreatment(f, "liability"), false)).toMatchObject({ accounting_treatment: "liability", revenue_ledger_id: null });
+  });
 });
 
 describe("validateChargeTypeForm", () => {
@@ -48,14 +54,20 @@ describe("validateChargeTypeForm", () => {
     expect(validateChargeTypeForm(emptyChargeTypeForm(), true)).toMatch(/Code/);
     expect(validateChargeTypeForm({ ...emptyChargeTypeForm(), code: "A" }, true)).toMatch(/Name/);
   });
+  it("never chooses income or liability by itself", () => {
+    const named = { ...emptyChargeTypeForm(), code: "A", name: "Municipality Fee" };
+    expect(named.treatment).toBe("");
+    expect(validateChargeTypeForm(named, true)).toMatch(/whose money/);
+    expect(validateChargeTypeForm({ ...named, treatment: "liability" }, true)).toBe("");
+  });
   it("rejects negative amount", () => {
     expect(validateChargeTypeForm({ ...emptyChargeTypeForm(), code: "A", name: "A", default_amount: "-1" }, true)).toMatch(/0 or more/);
   });
   it("accepts valid", () => {
-    expect(validateChargeTypeForm({ ...emptyChargeTypeForm(), code: "A", name: "A" }, true)).toBe("");
+    expect(validateChargeTypeForm({ ...emptyChargeTypeForm(), code: "A", name: "A", treatment: "income" }, true)).toBe("");
   });
   it("packaging and delivery need a positive amount, other does not", () => {
-    const base = { ...emptyChargeTypeForm(), code: "A", name: "A" };
+    const base = { ...emptyChargeTypeForm(), code: "A", name: "A", treatment: "income" as const };
     expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "" }, true)).toMatch(/above 0/);
     expect(validateChargeTypeForm({ ...base, kind: "delivery", default_amount: "0" }, true)).toMatch(/above 0/);
     expect(validateChargeTypeForm({ ...base, kind: "packaging", default_amount: "10" }, true)).toBe("");

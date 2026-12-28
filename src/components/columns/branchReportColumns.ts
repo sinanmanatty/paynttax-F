@@ -25,4 +25,10 @@ const branchReportColumns: Column<any>[] = [
   },
 ];
 
+/** Fees collected for others (a municipality fee) are in none of the sales figures: they get a column when there are any. */
+export const branchColumnsFor = (rows: { collectedFees?: number }[]): Column<any>[] =>
+  rows.some((row) => Number(row.collectedFees ?? 0) !== 0)
+    ? [...branchReportColumns, { key: "collectedFees", label: "COLLECTED FEES", render: (row) => formatMoney(row.collectedFees) }]
+    : branchReportColumns;
+
 export default branchReportColumns;

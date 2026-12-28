@@ -60,7 +60,7 @@ export type ItemSalesRow = {
   soldQty: number; returnQty: number; netQty: number; grossAmount: number; discount: number; returnAmount: number;
   netSales: number; tax: number; total: number; sharePercent: number;
 };
-export type ItemSalesReport = { rows: ItemSalesRow[]; totals: { netSales: number; tax: number; total: number; orderCharges: number } };
+export type ItemSalesReport = { rows: ItemSalesRow[]; totals: { netSales: number; tax: number; total: number; orderCharges: number; collectedFees: number } };
 
 export const getItemSalesReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null): Promise<ItemSalesReport> => {
   const res = await api.get("/reports/item-sales", { params: scopedParams(filters, scope) });

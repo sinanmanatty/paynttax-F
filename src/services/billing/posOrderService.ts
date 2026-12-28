@@ -7,6 +7,10 @@ import api from "../../api/api";
 
 export type PosOrderMode = "dine_in" | "takeaway" | "delivery" | "online";
 
+// income: the restaurant keeps the charge. liability: it collects it for someone else and pays it on (a municipality or
+// tourism fee), so it is no part of sales.
+export type ChargeTreatment = "income" | "liability";
+
 export type PosOrderCharge = {
   id: number;
   charge_type_id: number;
@@ -18,6 +22,7 @@ export type PosOrderCharge = {
   tax_exempt: boolean;
   tax_rate: string | null;
   tax_inclusive?: boolean;
+  accounting_treatment: ChargeTreatment;
   revenue_ledger_id: number | null;
   source: "auto" | "manual";
   status: "active" | "voided";
@@ -53,7 +58,10 @@ export type PosChargeType = {
   default_amount: string;
   tax_id: number | null;
   tax_exempt: boolean;
+  accounting_treatment: ChargeTreatment;
   revenue_ledger_id: number | null;
+  // null for waiters, and when no ledger is set.
+  ledger_name: string | null;
   auto_apply_modes: PosOrderMode[];
   suggest_modes: PosOrderMode[];
   is_active: boolean;
@@ -113,6 +121,7 @@ export type PosChargeTypeSave = {
   default_amount?: string;
   tax_id?: number | null;
   tax_exempt?: boolean;
+  accounting_treatment?: ChargeTreatment;
   revenue_ledger_id?: number | null;
   auto_apply_modes?: PosOrderMode[];
   is_active?: boolean;

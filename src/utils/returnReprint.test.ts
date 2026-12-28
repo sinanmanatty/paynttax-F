@@ -33,6 +33,12 @@ describe("returnReprintFields", () => {
     expect(out.subtotal).toBe(100);
   });
 
+  it("the subtotal of a sales return holds the charges and fees paid back, which the report shows beside the goods", () => {
+    const info = [...salesRow.info, { label: "Additional Charges", value: "5.00 AED" }, { label: "Collected Fees", value: "7.50 AED" }];
+    expect((returnReprintFields({ ...salesRow, info }, "sales_return") as Record<string, unknown>).subtotal).toBe(112.5);
+    expect((returnReprintFields({ ...salesRow, info }, "purchase_return") as Record<string, unknown>).subtotal).toBe(100);
+  });
+
   it("purchase return uses purchase wording and its own number", () => {
     const out = returnReprintFields(
       { purchaseReturnNo: "PRTN-3", purchaseReturnDate: "2026-10-05", invoiceNo: "PINV-0011", invoiceDate: "2026-09-18", info: [] },

@@ -1,4 +1,4 @@
-import type { PosChargeType, PosChargeTypeSave, PosOrderMode } from "../../../services/billing/posOrderService";
+import type { ChargeTreatment, PosChargeType, PosChargeTypeSave, PosOrderMode } from "../../../services/billing/posOrderService";
 
 export type TaxChoice = "" | "exempt" | `tax:${number}`;
 
@@ -7,6 +7,8 @@ export type ChargeTypeForm = {
   name: string;
   kind: "packaging" | "delivery" | "other";
   default_amount: string;
+  // "" until someone says whose money it is: an accounting choice that is never made for them.
+  treatment: "" | ChargeTreatment;
   tax: TaxChoice;
   revenue_ledger_id: string;
   modes: PosOrderMode[];
@@ -18,6 +20,7 @@ export const emptyChargeTypeForm = (): ChargeTypeForm => ({
   name: "",
   kind: "other",
   default_amount: "",
+  treatment: "",
   tax: "",
   revenue_ledger_id: "",
   modes: [],
@@ -29,11 +32,16 @@ export const formFromChargeType = (ct: PosChargeType): ChargeTypeForm => ({
   name: ct.name,
   kind: (ct.kind as ChargeTypeForm["kind"]) ?? "other",
   default_amount: ct.default_amount ?? "0",
+  treatment: ct.accounting_treatment,
   tax: ct.tax_exempt ? "exempt" : ct.tax_id != null ? (`tax:${ct.tax_id}` as TaxChoice) : "",
   revenue_ledger_id: ct.revenue_ledger_id != null ? String(ct.revenue_ledger_id) : "",
   modes: ct.suggest_modes ?? ct.auto_apply_modes ?? [],
   is_active: ct.is_active,
 });
+
+/** The other side of the books has other ledgers, so the picked one does not carry over. */
+export const withTreatment = (f: ChargeTypeForm, treatment: ChargeTreatment): ChargeTypeForm =>
+  treatment === f.treatment ? f : { ...f, treatment, revenue_ledger_id: "" };
 
 /**
  * Backend rejects tax_id + tax_exempt together (422), and keeps the stored tax_id when
@@ -46,6 +54,7 @@ export const buildChargeTypePayload = (f: ChargeTypeForm, isNew: boolean): PosCh
     kind: f.kind,
     tax_id: f.tax.startsWith("tax:") ? Number(f.tax.slice(4)) : null,
     tax_exempt: f.tax === "exempt",
+    accounting_treatment: f.treatment || undefined,
     revenue_ledger_id: f.revenue_ledger_id ? Number(f.revenue_ledger_id) : null,
     auto_apply_modes: f.modes,
     is_active: f.is_active,
@@ -66,10 +75,11 @@ export const validateChargeTypeForm = (f: ChargeTypeForm, isNew: boolean): strin
   const amt = Number(f.default_amount);
   if (f.default_amount.trim() !== "" && (!Number.isFinite(amt) || amt < 0)) return "Amount must be 0 or more.";
   if (f.kind !== "other" && !(amt > 0)) return "Packaging and Delivery need an amount above 0.";
+  if (!f.treatment) return "Say whose money this is: yours to keep, or collected for someone else.";
   return "";
 };
 
-/** Active charges the server would refuse to switch on (amount, tax or income ledger missing). */
+/** Active charges the server would refuse to switch on (amount, tax or ledger missing). */
 export const unreadyChargeNames = (
   types: Pick<PosChargeType, "name" | "kind" | "default_amount" | "is_active" | "configured">[],
 ): string[] =>

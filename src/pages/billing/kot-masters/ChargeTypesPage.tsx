@@ -7,17 +7,19 @@ import {
   createPosChargeType,
   listPosChargeTypes,
   updatePosChargeType,
+  type ChargeTreatment,
   type PosChargeType,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
 import { getAllTaxes } from "../../../services/creations/taxService";
-import { getAllLedgers } from "../../../services/creations/ledgerService";
+import { searchLedgers } from "../../../services/creations/ledgerService";
 import ChargesActivation from "./ChargesActivation";
 import {
   buildChargeTypePayload,
   emptyChargeTypeForm,
   formFromChargeType,
   validateChargeTypeForm,
+  withTreatment,
   type ChargeTypeForm,
   type TaxChoice,
 } from "./chargeTypeForm";
@@ -32,7 +34,20 @@ const MODES: { value: PosOrderMode; label: string }[] = [
   { value: "online", label: "Online" },
 ];
 
-const INCOME_GROUPS = new Set(["SALE ACCOUNT", "INDIRECT INCOME", "DIRECT INCOME"]);
+const TREATMENTS: { value: ChargeTreatment; label: string; hint: string; noLedger: string }[] = [
+  {
+    value: "income",
+    label: "Ours. We keep it (income)",
+    hint: "Packaging, delivery, service charge. Counted as income.",
+    noLedger: 'No ledger fits yet. In Ledger Master, create one under Indirect Income, for example "Packaging Income", then come back here.',
+  },
+  {
+    value: "liability",
+    label: "Someone else's. We pay it on (liability)",
+    hint: "Municipality or tourism fee. Owed until you pay it, never counted as sales.",
+    noLedger: 'No ledger fits yet. In Ledger Master, create one under Current Liabilities, for example "Municipality Fee Payable", then come back here.',
+  },
+];
 
 const rows = (res: any): any[] => {
   const d = res?.data?.data ?? res?.data ?? [];
@@ -52,7 +67,7 @@ export default function ChargeTypesPage() {
 
   const [types, setTypes] = useState<PosChargeType[]>([]);
   const [taxes, setTaxes] = useState<TaxOption[]>([]);
-  const [ledgers, setLedgers] = useState<LedgerOption[]>([]);
+  const [ledgers, setLedgers] = useState<LedgerOption[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<ChargeTypeForm>(emptyChargeTypeForm());
@@ -62,7 +77,7 @@ export default function ChargeTypesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [t, tx, lg] = await Promise.all([listPosChargeTypes(), getAllTaxes({ status: "Active" }), getAllLedgers()]);
+      const [t, tx] = await Promise.all([listPosChargeTypes(), getAllTaxes({ status: "Active" })]);
       setTypes(t ?? []);
       setTaxes(
         rows(tx)
@@ -71,13 +86,6 @@ export default function ChargeTypesPage() {
             id: Number(x.id),
             label: `${x.tax_name ?? x.name ?? `Tax ${x.id}`}${x.sales_rate != null ? ` · ${x.sales_rate}%` : ""}`,
           })),
-      );
-      setLedgers(
-        rows(lg)
-          // Backend only accepts tenant-owned income ledgers; shared system ledgers (admin_id null: SALE,
-          // SERVICE REVENUE, ...) are rejected with 422, so they are not offered.
-          .filter((x) => x?.admin_id != null && INCOME_GROUPS.has(String(x?.account_group ?? "").trim().toUpperCase()))
-          .map((x) => ({ id: Number(x.id), label: String(x.ledger_name ?? `Ledger ${x.id}`) })),
       );
     } catch (e) {
       toast.error(errText(e, "Could not load charge types"));
@@ -89,6 +97,25 @@ export default function ChargeTypesPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The server lists the ledgers that fit the side picked. Read again when the owner comes back from Ledger Master.
+  const editing = editingId !== null;
+  const treatment = form.treatment;
+  useEffect(() => {
+    setLedgers(null);
+    if (!editing || !treatment) return;
+    let alive = true;
+    const read = () =>
+      searchLedgers("", `charge_${treatment}`)
+        .then((res) => alive && setLedgers(rows(res).map((x) => ({ id: Number(x.id), label: String(x.ledger_name) }))))
+        .catch((e) => alive && setError(errText(e, "Could not load the ledgers")));
+    void read();
+    window.addEventListener("focus", read);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [editing, treatment]);
 
   useEffect(() => {
     if (editingId === null) return;
@@ -136,20 +163,20 @@ export default function ChargeTypesPage() {
     }
   };
 
-  const ledgerName = (id: number | null) =>
-    id == null ? "Not set" : (ledgers.find((l) => l.id === id)?.label ?? `Ledger ${id}`);
+  const side = TREATMENTS.find((t) => t.value === treatment);
+  const saved = types.find((t) => t.id === editingId);
 
   const taxLabel = (ct: PosChargeType) =>
     ct.tax_exempt ? "Exempt" : ct.tax_label ? `${ct.tax_label}${ct.tax_rate != null ? ` · ${ct.tax_rate}%` : ""}` : "Not set";
 
   return (
     <Layout>
-      <div className="p-4" data-testid="charge-types-page">
+      <div className="overflow-x-auto p-4" data-testid="charge-types-page">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h1 className="text-lg font-semibold text-gray-900">Charge Types</h1>
             <p className="text-xs text-gray-500">
-              Packaging, delivery and other bill charges. Tax and income ledger are set per charge. Order modes are
+              Packaging, delivery, service charge and government fees. Each has its own tax and ledger. Order modes are
               suggestions only; staff still add the charge at the till.
             </p>
           </div>
@@ -171,7 +198,7 @@ export default function ChargeTypesPage() {
         {loading ? (
           <p className="text-sm text-gray-500">Loading...</p>
         ) : (
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b text-xs uppercase text-gray-500">
               <tr>
                 <th className="py-2">Code</th>
@@ -179,7 +206,8 @@ export default function ChargeTypesPage() {
                 <th>Kind</th>
                 <th>Amount</th>
                 <th>Tax</th>
-                <th>Income ledger</th>
+                <th>Booked as</th>
+                <th>Ledger</th>
                 <th>Suggested on</th>
                 <th>Status</th>
                 <th />
@@ -193,7 +221,8 @@ export default function ChargeTypesPage() {
                   <td className="capitalize">{ct.kind}</td>
                   <td>{ct.default_amount}</td>
                   <td>{taxLabel(ct)}</td>
-                  <td>{ledgerName(ct.revenue_ledger_id)}</td>
+                  <td>{ct.accounting_treatment === "liability" ? "Liability" : "Income"}</td>
+                  <td>{ct.ledger_name ?? (ct.revenue_ledger_id == null ? "Not set" : "Set")}</td>
                   <td>{(ct.suggest_modes ?? []).join(", ") || "-"}</td>
                   <td>
                     {!ct.is_active ? "Inactive" : ct.configured ? "Ready" : "Incomplete"}
@@ -209,7 +238,7 @@ export default function ChargeTypesPage() {
               ))}
               {types.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-4 text-center text-gray-500">
+                  <td colSpan={10} className="py-4 text-center text-gray-500">
                     No charge types yet.
                   </td>
                 </tr>
@@ -220,7 +249,7 @@ export default function ChargeTypesPage() {
 
         {editingId !== null && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-label="Charge type" onClick={(e) => e.target === e.currentTarget && setEditingId(null)}>
-            <div className="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
+            <div className="max-h-[95vh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
               <h2 className="mb-3 text-base font-semibold">{editingId === "new" ? "Add charge type" : "Edit charge type"}</h2>
               <div className="space-y-3 text-sm">
                 <label className="block">
@@ -266,6 +295,27 @@ export default function ChargeTypesPage() {
                     onChange={(e) => setForm({ ...form, default_amount: e.target.value })}
                   />
                 </label>
+                <fieldset>
+                  <legend>Whose money is it?</legend>
+                  {TREATMENTS.map((t) => (
+                    <label key={t.value} className="mt-1 flex items-start gap-2 rounded border px-2 py-1.5">
+                      <input
+                        type="radio"
+                        name="treatment"
+                        className="mt-0.5"
+                        checked={form.treatment === t.value}
+                        onChange={() => {
+                          setForm(withTreatment(form, t.value));
+                          setError("");
+                        }}
+                      />
+                      <span>
+                        {t.label}
+                        <span className="block text-xs text-gray-500">{t.hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
                 <label className="block">
                   Tax
                   <select
@@ -285,26 +335,36 @@ export default function ChargeTypesPage() {
                       </option>
                     ))}
                   </select>
+                  {form.treatment === "liability" && (
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Some of these fees are taxed, others are not. Pick what your tax rules say; nothing is assumed.
+                    </span>
+                  )}
                 </label>
                 <label className="block">
-                  Income ledger
+                  {side?.value === "liability" ? "Ledger that shows what you owe" : "Income ledger"}
                   <select
-                    className="mt-1 w-full rounded border px-2 py-1"
-                    aria-label="Income ledger"
+                    className="mt-1 w-full rounded border px-2 py-1 disabled:bg-gray-50"
+                    aria-label="Ledger"
                     value={form.revenue_ledger_id}
+                    disabled={!side}
                     onChange={(e) => setForm({ ...form, revenue_ledger_id: e.target.value })}
                   >
-                    <option value="">{ledgers.length ? "Select ledger" : "No income ledger yet"}</option>
-                    {ledgers.map((l) => (
+                    <option value="">{!side ? "Choose whose money it is first" : "Select ledger"}</option>
+                    {form.revenue_ledger_id && !ledgers?.some((l) => String(l.id) === form.revenue_ledger_id) && (
+                      <option value={form.revenue_ledger_id}>
+                        {saved?.ledger_name ?? "Current ledger"}
+                        {ledgers ? " (inactive or moved)" : ""}
+                      </option>
+                    )}
+                    {(ledgers ?? []).map((l) => (
                       <option key={l.id} value={String(l.id)}>
                         {l.label}
                       </option>
                     ))}
                   </select>
-                  {ledgers.length === 0 && (
-                    <span className="mt-1 block text-xs text-amber-700">
-                      Create an income ledger (for example "Packaging Income") in Ledger Master first.
-                    </span>
+                  {side && ledgers?.length === 0 && (
+                    <span className="mt-1 block text-xs text-amber-700">{side.noLedger}</span>
                   )}
                 </label>
                 <fieldset>
