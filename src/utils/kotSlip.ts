@@ -142,7 +142,8 @@ export function kotBlockHtml(b: LayoutBlock, ctx: KotSlipContext): string {
     case "kot_no": return `<div class="kotno">${esc(rowLabel(b, "KOT No"))}: ${esc(kot.kot_no || "KOT")}</div>`;
     case "station": return ctx.station ? `<div class="kbig">${esc(rowLabel(b, "Station"))}: ${esc(ctx.station)}</div>` : "";
     case "mode_tag": return kot.mode_tag ? `<div class="state">${esc(kot.mode_tag)}</div>` : "";
-    case "table": return table ? `<div class="kbig">${esc(rowLabel(b, "Table"))}: ${esc(table)}</div>` : "";
+    // Without a table name, table_no carries the takeaway token: "Token: TA-1" never reads as table T1.
+    case "table": return table ? `<div class="kbig">${esc(kot.table_name || !kot.table_no ? rowLabel(b, "Table") : "Token")}: ${esc(table)}</div>` : "";
     case "order_type": return cfg.show_order_type && kot.order_type_name ? meta(rowLabel(b, "Order Type"), kot.order_type_name) : "";
     case "customer": return cfg.show_customer && kot.customer_name ? meta(rowLabel(b, "Customer"), kot.customer_name) : "";
     case "waiter": return cfg.show_waiter && waiter ? meta(rowLabel(b, "Waiter"), waiter) : "";

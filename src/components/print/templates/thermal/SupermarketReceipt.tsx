@@ -97,7 +97,7 @@ export default function SupermarketReceipt({
             )}
             {data.companyAddress && <div>{data.companyAddress}</div>}
             {data.companyPhone && <div>{translate("Ph")}: {data.companyPhone}</div>}
-            {data.trn && <div>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}: {data.trn}</div>}
+            {data.trn && <div><bdi>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}</bdi>: {data.trn}</div>}
             {headerLines.map((line, n) => <div key={n}>{line}</div>)}
           </div>
         )}

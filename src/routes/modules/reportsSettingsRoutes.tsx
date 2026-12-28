@@ -28,6 +28,7 @@ import TrialBalanceReportPage from "../../pages/reports/TrialBalanceReportPage";
 import ProfitLossReportPage from "../../pages/reports/ProfitLossReportPage";
 import KotReportPage from "../../pages/reports/KotReportPage";
 import RefireReportPage from "../../pages/reports/RefireReportPage";
+import ItemSalesReportPage from "../../pages/reports/ItemSalesReportPage";
 import AccountingVoucherReportPage from "../../pages/reports/AccountingVoucherReportPage";
 import NoteVoucherReportPage from "../../pages/reports/NoteVoucherReportPage";
 import GeneralSettingsPage from "../../pages/settings/GeneralSettingsPage";
@@ -125,6 +126,15 @@ export const reportsSettingsRoutes = (
             requiresCategory={["RESTAURANT", "CAFE"]}
           >
             <KotReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/item-sales-report"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="SALES_REPORT">
+            <ItemSalesReportPage />
           </ProtectedRoute>
         }
       />

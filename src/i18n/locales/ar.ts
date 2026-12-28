@@ -116,6 +116,7 @@ const ar = {
     "KOT List": "قائمة طلبات المطبخ",
     "KOT Report": "تقرير طلبات المطبخ",
     "Refire Report": "تقرير إعادة التحضير",
+    "Item-wise Sales Report": "تقرير المبيعات حسب الصنف",
     "Order Type": "نوع الطلب",
     "Kitchen Master": "إعدادات المطبخ",
     "Floor Master": "إعدادات الطابق",

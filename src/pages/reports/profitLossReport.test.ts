@@ -187,3 +187,20 @@ describe("P&L Stock Adjustment row (F-5)", () => {
     expect(f.leftTotal).toBe(f.rightTotal);
   });
 });
+
+describe("direct income beside SALE", () => {
+  it("lists each ledger, and the columns still agree", () => {
+    const data: PnLData = {
+      period: {}, revenue: { grossSales: 100, salesReturns: 0, netRevenue: 165, directIncome: 65, directIncomeLedgers: [{ ledger: "SERVICE REVENUE", amount: 40 }, { ledger: "Hall rent", amount: 25 }] },
+      tradingAccount: { openingStock: 0, purchases: 0, purchaseReturns: 0, netPurchase: 0, closingStock: 0, total: 165 },
+      costOfGoodsSold: 0, grossProfit: 165, grossMarginPct: 100, operatingExpenses: 0, otherIncome: 5, netProfit: 170,
+    };
+    const figures = computePnLFigures(data);
+    const trading = computeTradingTotals(data, 165);
+    expect(trading.leftTotal).toBe(trading.rightTotal);
+    expect(figures.leftTotal).toBe(figures.rightTotal);
+    const csv = buildCsvRows(data, figures, "", "").map((r) => r[0]);
+    expect(csv.slice(csv.indexOf("Sale"), csv.indexOf("Closing Stock"))).toEqual(["Sale", "(-) Sale Return", "SERVICE REVENUE", "Hall rent", "Net Direct Income"]);
+    expect(buildPrintRows(data, figures).some((r) => r.particulars === "Direct Income — Hall rent")).toBe(true);
+  });
+});

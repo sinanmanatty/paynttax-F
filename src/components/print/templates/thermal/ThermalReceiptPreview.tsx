@@ -306,7 +306,7 @@ function ThermalReceipt({
 
             {companyAddressText && <p data-thermal-part="company" className="mt-0.5">{companyAddressText}</p>}
             {companyPhoneText && <p data-thermal-part="company">{companyPhoneText}</p>}
-            {(showTax || gcc) && companyTaxText && <p data-thermal-part="company">{companyTaxText}</p>}
+            {(showTax || gcc) && companyTaxText && <p data-thermal-part="company">{gcc ? <><bdi>{gcc.idLabel}</bdi>: {printData?.trn}</> : companyTaxText}</p>}
             {String(settings.thermalHeaderLines || "").split("\n").filter((line) => line.trim()).map((line, n) => (
               <p key={n} data-thermal-part="company">{line.trim()}</p>
             ))}
@@ -1031,8 +1031,8 @@ function CustomGccParts({ elements, printData, currency }: {
   return (
     <div data-thermal-part="gcc" className="mt-1 text-center" style={{ fontSize: "12px" }}>
       {!/فاتورة ضريبية/.test(printed) && <div>{gcc.title}</div>}
-      {!printed.includes(String(printData.trn)) && <div>{gcc.idLabel}: {printData.trn}</div>}
-      <div>{gcc.taxLabel}: {formatMoney(printData.taxAmount, currency)}</div>
+      {!printed.includes(String(printData.trn)) && <div><bdi>{gcc.idLabel}</bdi>: {printData.trn}</div>}
+      <div><bdi>{gcc.taxLabel}</bdi>: {formatMoney(printData.taxAmount, currency)}</div>
       {!hasQr && <GccTaxQr gcc={gcc} />}
     </div>
   );

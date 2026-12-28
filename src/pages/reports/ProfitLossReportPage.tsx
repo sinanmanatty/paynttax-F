@@ -279,7 +279,10 @@ export default function ProfitLossReportPage() {
                       <AccountRow label="DIRECT INCOME" underline />
                       <AccountRow label="SALE" value={data.revenue.grossSales} action ledgerName="SALE" onLedgerOpen={openLedgerReport} />
                       <AccountRow label="(-) SALE RETURN" value={Math.abs(data.revenue.salesReturns)} action ledgerName="SALE RETURN" onLedgerOpen={openLedgerReport} />
-                      <AccountRow label="Net Sale" value={data.revenue.netRevenue} />
+                      {(data.revenue.directIncomeLedgers ?? []).map((l) => (
+                        <AccountRow key={l.ledger} label={l.ledger} value={l.amount} action ledgerName={l.ledger} onLedgerOpen={openLedgerReport} />
+                      ))}
+                      <AccountRow label={data.revenue.directIncomeLedgers?.length ? "Net Direct Income" : "Net Sale"} value={data.revenue.netRevenue} />
                       <AccountRow label="Closing Stock" value={account?.closingStock ?? 0} />
                       {grossProfit < 0 && <AccountRow label="Gross Loss c/d" value={Math.abs(grossProfit)} bold />}
                       <TotalBox value={tradingTotal} />

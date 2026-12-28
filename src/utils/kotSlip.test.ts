@@ -122,4 +122,10 @@ describe("kotCss", () => {
     expect(kotCss(cfg)).toContain(".slip .kname");
     expect(kotCss({ ...cfg, blocks: undefined })).toContain(".kot .name");
   });
+
+  it("a takeaway token never reads as a table", () => {
+    const html = buildKotSlipHtml({ kot: { ...kot, table_name: null, table_no: "TA-1", mode_tag: null }, items: kot.items } as never, [{ id: "t", type: "table", visible: true, label: "Table" }]);
+    expect(html).toContain("Token: TA-1");
+    expect(html).not.toContain("Table");
+  });
 });

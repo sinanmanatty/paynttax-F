@@ -213,7 +213,7 @@ export default function SimpleReceipt({
             {subtitle && subtitle.toLowerCase() !== String(data.companyName || "").toLowerCase() && <div>{subtitle}</div>}
             {data.companyAddress && <div className="break-words">{data.companyAddress}</div>}
             {data.companyPhone && <div>{translate("Ph")}: {data.companyPhone}</div>}
-            {showTax && data.trn && <div>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}: {data.trn}</div>}
+            {showTax && data.trn && <div><bdi>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}</bdi>: {data.trn}</div>}
             {headerLines.map((text, n) => <div key={n}>{text}</div>)}
           </div>
         )}

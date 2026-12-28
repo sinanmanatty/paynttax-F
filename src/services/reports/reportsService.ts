@@ -55,6 +55,18 @@ export const getSalesReport = async (filters?: ReportDateFilter, scope: number |
   return res.data.data;
 };
 
+export type ItemSalesRow = {
+  productId: number | null; itemName: string; itemCode: string; category: string; unit: string; openItem: boolean; bills: number;
+  soldQty: number; returnQty: number; netQty: number; grossAmount: number; discount: number; returnAmount: number;
+  netSales: number; tax: number; total: number; sharePercent: number;
+};
+export type ItemSalesReport = { rows: ItemSalesRow[]; totals: { netSales: number; tax: number; total: number; orderCharges: number } };
+
+export const getItemSalesReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null): Promise<ItemSalesReport> => {
+  const res = await api.get("/reports/item-sales", { params: scopedParams(filters, scope) });
+  return res.data.data;
+};
+
 export type OffersReportFilter = ReportDateFilter & {
   campaign_id?: number;
   offer_type?: string;

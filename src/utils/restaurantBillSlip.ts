@@ -131,6 +131,8 @@ const money = (data: Data, value: unknown) => formatMoney(Number(value ?? 0), da
 /** A figure in the item table: the currency's own decimals (1.125 in Bahrain, not 1.13), no symbol. */
 const figure = (data: Data, value: unknown) =>
   Number(value ?? 0).toLocaleString("en-US", { ...moneyDigits(currencyDecimals(data.currencySymbol || undefined)), useGrouping: false });
+/** Arabic inside a label must not pull the figure after it to its other side. */
+const isolated = (label: string) => (/[\u0590-\u08FF]/.test(label) ? `<bdi>${esc(label)}</bdi>` : esc(label));
 const kv = (label: string, value: unknown) =>
   value === null || value === undefined || String(value).trim() === ""
     ? ""
@@ -200,7 +202,7 @@ export function restaurantBlockHtml(b: LayoutBlock, data: Data, opts: Restaurant
     case "shop_name": return data.companyName ? `<div class="shop">${esc(data.companyName)}</div>` : "";
     case "shop_address": return data.companyAddress ? `<div class="addr">${esc(data.companyAddress)}</div>` : "";
     case "shop_phone": return data.companyPhone ? `<div class="phone">${esc(data.companyPhone)}</div>` : "";
-    case "shop_tax_id": return data.trn ? `<div class="phone">${esc(rowLabel(b, gccTaxInvoice(data)?.idLabel ?? printTaxNumberLabel(data.country)))}: ${esc(data.trn)}</div>` : "";
+    case "shop_tax_id": return data.trn ? `<div class="phone">${isolated(rowLabel(b, gccTaxInvoice(data)?.idLabel ?? printTaxNumberLabel(data.country)))}: ${esc(data.trn)}</div>` : "";
     case "title": return styledText(b);
     case "text": return styledText(b);
     case "line": return `<hr class="${b.lineStyle === "dashed" ? "dashed" : b.lineStyle === "double" ? "double" : ""}"/>`.replace(' class=""', "");
@@ -251,7 +253,7 @@ function gccRest(data: Data, blocks: LayoutBlock[]): string {
   const has = (type: string) => blocks.some((b) => b.type === type && b.visible !== false);
   return [
     has("shop_name") ? "" : `<div class="phone">${esc(data.companyName)}</div>`,
-    has("shop_tax_id") ? "" : `<div class="phone">${esc(gcc.idLabel)}: ${esc(data.trn)}</div>`,
+    has("shop_tax_id") ? "" : `<div class="phone">${isolated(gcc.idLabel)}: ${esc(data.trn)}</div>`,
     has("tax_lines") && Number(data.taxAmount) > 0 ? "" : amt(gcc.taxLabel, money(data, data.taxAmount)),
     gcc.qr ? `<div class="zatca" data-thermal-part="zatca-qr">${qrSvg(gcc.qr)}</div>` : "",
   ].join("");

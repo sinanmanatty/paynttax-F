@@ -6,7 +6,12 @@ import { moneyDigits, moneyTolerance, roundNearest } from "../../utils/money";
 
 export type PnLData = {
   period: { from?: string; to?: string };
-  revenue: { grossSales: number; salesReturns: number; netRevenue: number };
+  revenue: {
+    grossSales: number; salesReturns: number; netRevenue: number;
+    /** Service revenue and other ledgers under SALE ACCOUNT / DIRECT INCOME, already inside netRevenue. */
+    directIncome?: number;
+    directIncomeLedgers?: { ledger: string; amount: number }[];
+  };
   tradingAccount?: {
     openingStock: number;
     purchases: number;
@@ -112,6 +117,7 @@ export function buildPrintRows(data: PnLData, figures: PnLFigures): Record<strin
   const rows: Record<string, string>[] = [
     { particulars: "Revenue — Gross Sales", amount: fmt(data.revenue.grossSales) },
     { particulars: "Less: Sales Returns", amount: fmt(Math.abs(data.revenue.salesReturns)) },
+    ...(data.revenue.directIncomeLedgers ?? []).map((l) => ({ particulars: `Direct Income — ${l.ledger}`, amount: fmt(l.amount) })),
     { particulars: "Net Revenue", amount: fmt(data.revenue.netRevenue) },
   ];
 
@@ -174,7 +180,8 @@ export function buildCsvRows(
     ["Direct Income", ""],
     ["Sale", fmt(data.revenue.grossSales)],
     ["(-) Sale Return", fmt(Math.abs(data.revenue.salesReturns))],
-    ["Net Sale", fmt(data.revenue.netRevenue)],
+    ...(data.revenue.directIncomeLedgers ?? []).map((l) => [l.ledger, fmt(l.amount)]),
+    [data.revenue.directIncomeLedgers?.length ? "Net Direct Income" : "Net Sale", fmt(data.revenue.netRevenue)],
     ["Closing Stock", fmt(account?.closingStock)],
     ["Gross Loss b/d", fmt(Math.max(-grossProfit, 0))],
     ["Gross Profit b/d", fmt(Math.max(grossProfit, 0))],

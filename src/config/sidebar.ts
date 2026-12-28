@@ -449,6 +449,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               permission: "SALES_REPORT",
             },
             {
+              name: "Item-wise Sales Report",
+              path: "/report/item-sales-report",
+              permission: "SALES_REPORT",
+            },
+            {
               name: "Offers Report",
               path: "/report/offers-report",
               permission: "SALES_REPORT",
@@ -830,6 +835,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Sales Report",
               path: "/report/sales-report",
+              permission: "SALES_REPORT",
+            },
+            {
+              name: "Item-wise Sales Report",
+              path: "/report/item-sales-report",
               permission: "SALES_REPORT",
             },
             {

@@ -905,6 +905,16 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     requiresCategory: ["RESTAURANT", "CAFE"],
   },
   {
+    id: "report-item-sales",
+    title: "Item-wise Sales Report",
+    path: "/report/item-sales-report",
+    iconName: "ClipboardList",
+    permission: "SALES_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "What each item sold",
+  },
+  {
     id: "report-refire",
     title: "Refire Report",
     path: "/report/refire-report",
