@@ -13,12 +13,13 @@ const ALIASES: Record<string, string> = {
   uae: "united arab emirates", "u.a.e": "united arab emirates", "u.a.e.": "united arab emirates",
   emirates: "united arab emirates", ae: "united arab emirates",
   ksa: "saudi arabia", "k.s.a": "saudi arabia", saudi: "saudi arabia", sa: "saudi arabia", in: "india",
+  om: "oman", bh: "bahrain",
 };
 
 const STATE_CODES = new Set([...Array.from({ length: 38 }, (_, i) => String(i + 1).padStart(2, "0")), "97", "99"]);
 const PAN_TYPES = "PCHFATBLJG";
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const LABEL_PREFIX = /^(?:GSTIN|GST\s*IN|GST\s*NO|GST|TRN|TAX\s*REG(?:ISTRATION)?\s*(?:NO|NUMBER)?|VAT\s*(?:REG(?:ISTRATION)?)?\s*(?:NO|NUMBER)?|TIN|PAN)\s*[:#\-.]*\s*/i;
+const LABEL_PREFIX = /^(?:GSTIN|GST\s*IN|GST\s*NO|GST|TRN|VATIN|TAX\s*REG(?:ISTRATION)?\s*(?:NO|NUMBER)?|VAT\s*(?:REG(?:ISTRATION)?)?\s*(?:NO|NUMBER)?|TIN|PAN)\s*[:#\-.]*\s*/i;
 
 export function normalizeTaxId(value: string | null | undefined): string | null {
   if (value == null) return null;
@@ -60,6 +61,12 @@ export function validateTaxId(country: string | null | undefined, value: string 
   }
   if (c === "saudi arabia") {
     return /^3[0-9]{13}3$/.test(n) ? { ok: true, normalized: n } : fail("Saudi VAT number must be 15 digits starting and ending with 3");
+  }
+  if (c === "bahrain") {
+    return /^[0-9]{15}$/.test(n) ? { ok: true, normalized: n } : fail("Bahrain VAT account number must be exactly 15 digits");
+  }
+  if (c === "oman") {
+    return /^OM[0-9]{9}[0-9X]$/.test(n) ? { ok: true, normalized: n } : fail("Oman VATIN must be OM followed by 10 digits, e.g. OM1100012345");
   }
   return /^[A-Z0-9]{5,30}$/.test(n) ? { ok: true, normalized: n } : fail("Tax number must be 5-30 letters or digits");
 }

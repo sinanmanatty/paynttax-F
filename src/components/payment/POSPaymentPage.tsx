@@ -1,3 +1,4 @@
+import { taxDocumentOf } from "../../utils/gccTaxInvoice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
 import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
@@ -532,6 +533,8 @@ export default function POSPaymentPage({
     return {
       ...base,
       country: savedInvoice?.tax_profile_key || savedInvoice?.tax_country || base.country,
+      customerTaxId: savedInvoice?.trn_no || "",
+      taxDocument: savedInvoice?.id ? taxDocumentOf(savedInvoice, base.country) : undefined,
       currency: savedInvoice?.currency || base.currencySymbol,
       currencySymbol: savedInvoice?.currency || base.currencySymbol,
       customerName:

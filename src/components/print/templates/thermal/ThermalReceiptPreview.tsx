@@ -11,6 +11,8 @@ import SupermarketReceipt from "./SupermarketReceipt";
 import SimpleReceipt from "./SimpleReceipt";
 import PoweredBy from "./PoweredBy";
 import { qrSvg } from "../../../../utils/qrSvg";
+import { gccTaxInvoice } from "../../../../utils/gccTaxInvoice";
+import { GccTaxQr, LocalName } from "./GccReceiptParts";
 import { lineBorder, presetLineCss, type LineStyle, type LineWeight } from "../../../../utils/thermalLines";
 import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import {
@@ -129,7 +131,7 @@ function ThermalReceipt({
   // Documents that must print every row (Service Invoice) override the
   // display toggles below; for every other receipt this is false.
   const showAll = Boolean(printData?.thermalShowAll);
-  const showTax = settings.thermalShowTax || showAll;
+  const showTax = settings.thermalShowTax || showAll || Boolean(printData && gccTaxInvoice(printData));
   const extraDetailRows = (printData?.extraDetailRows || []).filter((row) => row.value?.trim());
   const taxBreakdown = printData?.taxBreakdown || [];
 
@@ -177,8 +179,10 @@ function ThermalReceipt({
     : isPreview
       ? "COMPANYDETAILS.PHONENO"
       : "";
+  // A VAT invoice of a Gulf company: bilingual title, tax number and (Saudi Arabia) the ZATCA code always print.
+  const gcc = printData ? gccTaxInvoice(printData) : null;
   const companyTaxText = printData?.trn
-    ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}`
+    ? `${gcc?.idLabel ?? printTaxNumberLabel(printData.country)}: ${printData.trn}`
     : isPreview
       ? "COMPANYDETAILS.TAXNO"
       : "";
@@ -195,7 +199,7 @@ function ThermalReceipt({
   const showSingleTotal = !!printData && !hasFinancialBreakdown(printData);
   // No legal-document default for real prints: use the snapshot title or omit.
   const documentTitleText =
-    printData?.documentTitle?.trim() ||
+    gcc?.title || printData?.documentTitle?.trim() ||
     (isPreview ? "SIMPLIFIED TAX INVOICE" : "");
 
   // Footer follows the document type (sales: configured text; purchase: none;
@@ -211,7 +215,7 @@ function ThermalReceipt({
   // A saved breakdown (Service Invoice) wins over the line components.
   const taxParts = printData && taxBreakdown.length === 0 ? receiptTaxParts(printData) : [];
   const taxSummary =
-    printData && showTax ? receiptTaxSummary(printData, translate(taxProfile.taxLabel)) : null;
+    printData && showTax ? receiptTaxSummary(printData, gcc ? "VAT" : translate(taxProfile.taxLabel)) : null;
   const adjustment = Number(printData?.adjustment ?? 0);
   // Large figures do not fit side by side: the tax table then lists one value per row.
   const stackedSummary =
@@ -277,7 +281,7 @@ function ThermalReceipt({
       >
         {/* A Service Invoice is a tax invoice: the supplier name and tax
             number always print, even when the tenant hides the header. */}
-        {(!settings.hideThermalHeader || showAll) && (
+        {(!settings.hideThermalHeader || showAll || gcc) && (
           <div className="text-center">
             {settings.thermalShowLogo && settings.thermalLogo ? (
               <img data-thermal-part="logo" src={settings.thermalLogo} alt="" className="mx-auto mb-1 max-h-20 max-w-full" />
@@ -302,7 +306,7 @@ function ThermalReceipt({
 
             {companyAddressText && <p data-thermal-part="company" className="mt-0.5">{companyAddressText}</p>}
             {companyPhoneText && <p data-thermal-part="company">{companyPhoneText}</p>}
-            {showTax && companyTaxText && <p data-thermal-part="company">{companyTaxText}</p>}
+            {(showTax || gcc) && companyTaxText && <p data-thermal-part="company">{companyTaxText}</p>}
             {String(settings.thermalHeaderLines || "").split("\n").filter((line) => line.trim()).map((line, n) => (
               <p key={n} data-thermal-part="company">{line.trim()}</p>
             ))}
@@ -398,6 +402,7 @@ function ThermalReceipt({
                   <div className="break-words">
                     {numbered && <span>{index + 1}. </span>}
                     <span>{item.name || "-"}</span>
+                    <LocalName name={item.nameLocal} />
                   </div>
                 );
                 const notes = (
@@ -481,7 +486,7 @@ function ThermalReceipt({
         <div data-thermal-part="totals">
           {showSingleTotal ? (
             <div data-thermal-part="grand-total" className="flex flex-wrap justify-between items-baseline gap-x-2 border-y-2 border-black py-1 text-[16px]">
-              <span className="break-words">{translate(totalLabelText || "TOTAL")}:</span>
+              <span className="break-words">{gcc?.totalLabel ?? translate(totalLabelText || "TOTAL")}:</span>
               <span className="ml-auto text-right whitespace-nowrap">{withCurrency(printData?.total)}</span>
             </div>
           ) : (
@@ -497,7 +502,7 @@ function ThermalReceipt({
               {showTax && (isPreview || Number(printData?.taxAmount) > 0) &&
                 (taxParts.length > 0
                   ? taxParts.map((part) => row(part.name, plain(part.amount)))
-                  : row(translate(taxProfile.taxLabel), printData ? plain(printData.taxAmount) : "DETAILS.TAXAMOUNT", "tax"))}
+                  : row(gcc?.taxLabel ?? translate(taxProfile.taxLabel), printData ? plain(printData.taxAmount) : "DETAILS.TAXAMOUNT", "tax"))}
 
               {showTax && taxBreakdown.map((r) => (
                 <div key={r.label} className="flex justify-between items-baseline gap-2 pl-2">
@@ -510,7 +515,7 @@ function ThermalReceipt({
                 row(translate(Math.abs(adjustment) < 1 ? "ROUND OFF" : "ADJUSTMENT"), plain(adjustment), "adjustment")}
 
               <div data-thermal-part="grand-total" className="mt-1.5 flex flex-wrap justify-between items-baseline gap-x-2 border-y-2 border-black py-1 text-[16px]">
-                <span className="break-words">{translate(totalLabelText || "GRAND TOTAL")}:</span>
+                <span className="break-words">{gcc?.totalLabel ?? translate(totalLabelText || "GRAND TOTAL")}:</span>
                 <span className="ml-auto text-right whitespace-nowrap">
                   {printData ? withCurrency(printData.total) : "DETAILS.NETAMOUNT"}
                 </span>
@@ -569,15 +574,9 @@ function ThermalReceipt({
           </div>
         )}
 
-        {settings.thermalShowQrCode && (
+        {gcc?.qr ? <GccTaxQr gcc={gcc} /> : isPreview && settings.thermalShowQrCode && (
           <div className="mt-8 flex justify-center">
-            <div className="flex h-20 w-20 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
-              <div className="mb-2 grid grid-cols-2 gap-1">
-                <span className="h-2 w-2 bg-slate-400" />
-                <span className="h-2 w-2 bg-slate-300" />
-                <span className="h-2 w-2 bg-slate-300" />
-                <span className="h-2 w-2 bg-slate-400" />
-              </div>
+            <div className="flex h-20 w-20 items-center justify-center border border-slate-200 bg-slate-50 text-center text-[7px] text-slate-400">
               {translate("ZATCA QR")}
             </div>
           </div>
@@ -792,8 +791,11 @@ export function thermalBands(elements: ThermalElement[]): ThermalBand[] {
   return bands.map(({ y, table, elements: list }) => ({ y, table, elements: list }));
 }
 
-/** What the receipt QR holds: the bill's own details as text (not a tax-authority e-invoice code). */
+/** What the receipt QR holds: the bill's own details as text; on a Saudi VAT invoice the ZATCA code. */
 export function receiptQrText(printData: Partial<InvoiceTemplateProps>, currency?: string): string {
+  // A Saudi VAT invoice carries the ZATCA code in every QR on it, never a second kind of code.
+  const zatca = gccTaxInvoice(printData)?.qr;
+  if (zatca) return zatca;
   return [
     printData.companyName,
     printData.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "",
@@ -1010,7 +1012,28 @@ export function CustomThermalReceipt({
             </div>
           );
         })}
+        {!design && <CustomGccParts elements={safeElements} printData={printData} currency={currency} />}
       </div>
+    </div>
+  );
+}
+
+/** What a Gulf VAT invoice must show and the shop's own layout leaves out, below the layout. */
+function CustomGccParts({ elements, printData, currency }: {
+  elements: ThermalElement[];
+  printData: Partial<InvoiceTemplateProps>;
+  currency?: string;
+}) {
+  const gcc = gccTaxInvoice(printData);
+  if (!gcc) return null;
+  const printed = elements.filter((e) => e.type === "text").map((e) => resolveThermalBinding(e, printData, currency) || "").join("\n");
+  const hasQr = elements.some((e) => e.type === "qr");
+  return (
+    <div data-thermal-part="gcc" className="mt-1 text-center" style={{ fontSize: "12px" }}>
+      {!/فاتورة ضريبية/.test(printed) && <div>{gcc.title}</div>}
+      {!printed.includes(String(printData.trn)) && <div>{gcc.idLabel}: {printData.trn}</div>}
+      <div>{gcc.taxLabel}: {formatMoney(printData.taxAmount, currency)}</div>
+      {!hasQr && <GccTaxQr gcc={gcc} />}
     </div>
   );
 }
@@ -1049,6 +1072,7 @@ function CustomThermalTable({
           <div key={`${item.name}-${index}`} className="py-0.5" style={{ borderBottom: rowRule }}>
             <div className="font-bold break-words leading-tight">
               {index + 1}. {item.name || item.description || "-"}
+              <LocalName name={item.nameLocal} />
             </div>
             {item.description && item.name && item.description !== item.name && (
               <div className="break-words">{item.description}</div>

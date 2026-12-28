@@ -102,12 +102,17 @@ export default function AdditionalCharges({
   const [saveAsReusable, setSaveAsReusable] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const selectedRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (legacyMode) return;
     listPosChargeTypes()
       .then(setTypes)
       .catch(() => setTypes([]));
+    // "+ Add" is off while no type is ready, so types set up in another tab are read when the cashier comes back.
+    const reload = () => void listPosChargeTypes().then(setTypes).catch(() => undefined);
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   }, [legacyMode]);
 
   // Handle Escape key to close modal
@@ -148,7 +153,26 @@ export default function AdditionalCharges({
     [configuredTypes, selectedTypeId],
   );
 
+  // A type set up or changed in KOT Masters shows in the next dialog, without a page reload.
+  const refreshTypes = async () => {
+    try {
+      const fresh = await listPosChargeTypes();
+      setTypes(fresh);
+      const usable = fresh.filter((t) => t.is_active && t.configured);
+      const picked = usable.find((t) => t.id === selectedRef.current);
+      const before = types.find((t) => t.id === selectedRef.current);
+      if (!picked) pickType(usable.find((t) => t.kind === "other") ?? usable[0]);
+      // Only the untouched default follows a changed price; an amount the cashier typed stays.
+      else if (before && Number(before.default_amount) !== Number(picked.default_amount)) {
+        setAmount((now) => (Number(now) === Number(before.default_amount) && Number(picked.default_amount) > 0 ? String(Number(picked.default_amount)) : now));
+      }
+    } catch {
+      /* keep the list on screen */
+    }
+  };
+
   const pickType = (t?: PosChargeType) => {
+    selectedRef.current = t?.id ?? null;
     setSelectedTypeId(t?.id ?? null);
     if (!t) return;
     // "Other" is free text; Packaging/Delivery/etc. prefill name and default amount.
@@ -221,6 +245,7 @@ export default function AdditionalCharges({
       const first =
         configuredTypes.find((t) => t.kind === "other") ?? configuredTypes[0];
       pickType(first);
+      void refreshTypes();
     }
     setModalOpen(true);
   };
@@ -257,6 +282,7 @@ export default function AdditionalCharges({
       });
       setTypes((prev) => (prev.some((t) => t.id === created.id) ? prev : [...prev, created]));
       setSelectedTypeId(created.id);
+      selectedRef.current = created.id;
       setSaveAsReusable(false);
       toast.success(`Saved "${name}" for future orders`);
       return created;
@@ -543,6 +569,11 @@ export default function AdditionalCharges({
                   />
                 </label>
 
+                {legacyMode && (
+                  <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+                    This charge is billed without tax. If tax applies to it, set up charges in KOT Masters &gt; Charge Types and turn them on.
+                  </p>
+                )}
                 {!legacyMode && !editTarget && selectedType && (
                   <div className="space-y-2 rounded bg-slate-50 p-2.5 text-xs text-slate-600">
                     <div>

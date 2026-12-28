@@ -17,7 +17,8 @@
 import { useEffect, useState } from "react";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import type { LoadStatus } from "../../utils/loadStatus";
-import { currencySign } from "../../utils/currency";
+import { currencySign, formatMoney } from "../../utils/currency";
+import { currencyDecimals } from "../../utils/money";
 import { billRequested, coversOf, occupiedFor } from "../../utils/tableFloor";
 
 export type TableGridRow = {
@@ -206,7 +207,7 @@ export default function TableGridPicker({
                   )}
                   {occupied && (
                     <span className={`font-semibold text-slate-500 ${compact ? "text-[11px] lg:text-[13px]" : "text-xs"}`}>
-                      {running.length} KOT{running.length > 1 ? "s" : ""} · {currencySign()}{total.toFixed(0)}
+                      {running.length} KOT{running.length > 1 ? "s" : ""} · {currencySign()}{currencyDecimals() === 3 ? formatMoney(total) : total.toFixed(0)}
                     </span>
                   )}
                   {occupied && (covers || since) && (

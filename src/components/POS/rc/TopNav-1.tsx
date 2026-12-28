@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ClipboardList, Home, Printer, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import { useLanguage } from "../../../i18n";
-import { currencySign } from "../../../utils/currency";
+import { currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals } from "../../../utils/money";
 
 // Table-less (Takeaway/Delivery/Online) active ticket -- see
 // RestaurantCafePOS.tsx's `activeOrders` memo for how these rows are
@@ -227,7 +228,7 @@ export default function TopNav({
                       {order.customer_name ? ` · ${order.customer_name}` : ""}
                     </span>
                   </span>
-                  <span className="shrink-0 text-sm font-bold text-[#0D47A1]">{currencySign()}{order.grand_total.toFixed(0)}</span>
+                  <span className="shrink-0 text-sm font-bold text-[#0D47A1]">{currencySign()}{currencyDecimals() === 3 ? formatMoney(order.grand_total) : order.grand_total.toFixed(0)}</span>
                 </button>
               ))}
             </div>

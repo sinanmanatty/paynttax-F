@@ -1,3 +1,4 @@
+import { taxDocumentOf } from "../../utils/gccTaxInvoice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
@@ -1232,6 +1233,7 @@ export default function BillingPage() {
         ? banks.filter((bank) => "id" in bank && Number(bank.id) === authoritative.bank_id)
         : banks;
       return { ...base, ...fields, country: fields.country || base.country,
+        taxDocument: taxDocumentOf(authoritative, base.country),
         customerAddress: "", customerTaxId: authoritative.trn_no || "",
         salesman: "", amountInWords: "", terms: "",
         bankDetails: fields.paymentMode === "CUSTOMER_CREDIT" ? null

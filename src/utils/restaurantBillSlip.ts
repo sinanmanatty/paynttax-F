@@ -6,6 +6,9 @@ import { formatMoney, type InvoiceTemplateProps } from "../components/print/temp
 import { receiptLineAmounts, receiptTaxParts } from "../components/print/templates/thermal/thermalReceiptMath";
 import { STRETCH_TYPES, boxHtml, layoutRows, partBox, withDividers } from "./laundryPrint";
 import { billPaymentLabel, isRestaurantBill, restaurantExtraRows, showPaymentBreakdown } from "./restaurantBillRows";
+import { gccTaxInvoice } from "./gccTaxInvoice";
+import { currencyDecimals, moneyDigits } from "./money";
+import { qrSvg } from "./qrSvg";
 import { getTaxProfile, printTaxNumberLabel } from "./taxLabels";
 import { cleanBlocks, type BlockKind, type LayoutBlock } from "./tokenPrintProfiles";
 
@@ -125,6 +128,9 @@ export function restaurantPresetBlocks(preset: string): LayoutBlock[] {
 }
 
 const money = (data: Data, value: unknown) => formatMoney(Number(value ?? 0), data.currencySymbol);
+/** A figure in the item table: the currency's own decimals (1.125 in Bahrain, not 1.13), no symbol. */
+const figure = (data: Data, value: unknown) =>
+  Number(value ?? 0).toLocaleString("en-US", { ...moneyDigits(currencyDecimals(data.currencySymbol || undefined)), useGrouping: false });
 const kv = (label: string, value: unknown) =>
   value === null || value === undefined || String(value).trim() === ""
     ? ""
@@ -153,14 +159,15 @@ function itemsTable(data: Data, b: LayoutBlock): string {
   const rows = items.map((item, n) => {
     const note = [
       item.comboName ? `Combo: ${esc(item.comboName)}` : "",
-      Number(item.discountAmount ?? 0) > 0 ? `Disc: -${esc(Number(item.discountAmount).toFixed(2))}` : "",
+      Number(item.discountAmount ?? 0) > 0 ? `Disc: -${esc(figure(data, item.discountAmount))}` : "",
     ].filter(Boolean).join(" ");
     const qty = Number.isInteger(Number(item.qty)) ? String(Number(item.qty)) : String(Number(item.qty));
-    return `<tr><td>${esc(item.name)}${note ? `<div class="sub">${note}</div>` : ""}</td>` +
+    const local = item.nameLocal ? `<div dir="auto">${esc(item.nameLocal)}</div>` : "";
+    return `<tr><td>${esc(item.name)}${local}${note ? `<div class="sub">${note}</div>` : ""}</td>` +
       cols([
         b.hideQty ? "" : `<td class="n q">${esc(qty)}</td>`,
-        b.hideRate ? "" : `<td class="n">${esc(Number(item.price ?? 0).toFixed(2))}</td>`,
-        `<td class="n">${esc(Number(amounts[n] ?? 0).toFixed(2))}</td>`,
+        b.hideRate ? "" : `<td class="n">${esc(figure(data, item.price))}</td>`,
+        `<td class="n">${esc(figure(data, amounts[n]))}</td>`,
       ]) + "</tr>";
   });
   return `<table class="bill"><thead><tr><th>${head("item", "ITEM")}</th>${
@@ -173,7 +180,7 @@ function taxLines(data: Data): string {
   if (!(tax > 0)) return "";
   const parts = receiptTaxParts(data);
   if (parts.length) return parts.map((p) => amt(p.name, money(data, p.amount))).join("");
-  return amt(getTaxProfile(data.country).taxLabel, money(data, tax));
+  return amt(gccTaxInvoice(data)?.taxLabel ?? getTaxProfile(data.country).taxLabel, money(data, tax));
 }
 
 function paymentsHtml(data: Data): string {
@@ -193,7 +200,7 @@ export function restaurantBlockHtml(b: LayoutBlock, data: Data, opts: Restaurant
     case "shop_name": return data.companyName ? `<div class="shop">${esc(data.companyName)}</div>` : "";
     case "shop_address": return data.companyAddress ? `<div class="addr">${esc(data.companyAddress)}</div>` : "";
     case "shop_phone": return data.companyPhone ? `<div class="phone">${esc(data.companyPhone)}</div>` : "";
-    case "shop_tax_id": return data.trn ? `<div class="phone">${esc(rowLabel(b, printTaxNumberLabel(data.country)))}: ${esc(data.trn)}</div>` : "";
+    case "shop_tax_id": return data.trn ? `<div class="phone">${esc(rowLabel(b, gccTaxInvoice(data)?.idLabel ?? printTaxNumberLabel(data.country)))}: ${esc(data.trn)}</div>` : "";
     case "title": return styledText(b);
     case "text": return styledText(b);
     case "line": return `<hr class="${b.lineStyle === "dashed" ? "dashed" : b.lineStyle === "double" ? "double" : ""}"/>`.replace(' class=""', "");
@@ -218,7 +225,7 @@ export function restaurantBlockHtml(b: LayoutBlock, data: Data, opts: Restaurant
     case "discount": return Number(data.discount ?? 0) > 0 ? amt(rowLabel(b, "Discount"), `-${money(data, data.discount)}`) : "";
     case "tax_lines": return taxLines(data);
     case "round_off": return Number(data.adjustment ?? 0) !== 0 ? amt(rowLabel(b, "Round off"), money(data, data.adjustment)) : "";
-    case "grand_total": return amt(rowLabel(b, "GRAND TOTAL"), money(data, data.total), true);
+    case "grand_total": return amt(rowLabel(b, gccTaxInvoice(data)?.totalLabel ?? "GRAND TOTAL"), money(data, data.total), true);
     case "payments": return paymentsHtml(data);
     case "cashier": return kv(rowLabel(b, "Cashier"), [data.cashierName, data.counterName].filter(Boolean).join(" / "));
     case "narration": return kv(rowLabel(b, "Note"), data.narration);
@@ -232,12 +239,32 @@ export function restaurantBlockPreviewHtml(b: LayoutBlock, data: Data, opts: Res
   return body ? withDividers(b, body) : "";
 }
 
+const gccTitle = (data: Data): string => {
+  const gcc = gccTaxInvoice(data);
+  return gcc ? `<div class="txt strong gcc-title" style="text-align:center" dir="auto">${esc(gcc.title)}</div>` : "";
+};
+
+/** What the law asks for and the shop's layout leaves out (the compact bill has no tax lines), then the ZATCA code. */
+function gccRest(data: Data, blocks: LayoutBlock[]): string {
+  const gcc = gccTaxInvoice(data);
+  if (!gcc) return "";
+  const has = (type: string) => blocks.some((b) => b.type === type && b.visible !== false);
+  return [
+    has("shop_name") ? "" : `<div class="phone">${esc(data.companyName)}</div>`,
+    has("shop_tax_id") ? "" : `<div class="phone">${esc(gcc.idLabel)}: ${esc(data.trn)}</div>`,
+    has("tax_lines") && Number(data.taxAmount) > 0 ? "" : amt(gcc.taxLabel, money(data, data.taxAmount)),
+    gcc.qr ? `<div class="zatca" data-thermal-part="zatca-qr">${qrSvg(gcc.qr)}</div>` : "",
+  ].join("");
+}
+
 /** The whole bill: every visible block in order, positioned like the laundry slips. */
 export function buildRestaurantBillHtml(data: Data, blocks: LayoutBlock[], opts: RestaurantBillOptions = {}): string {
-  const parts = layoutRows(blocks, (b) => restaurantBlockPreviewHtml(b, data, opts)).map((row) => (row.length === 1
+  // On a Gulf VAT invoice the legal title takes the place of the shop's own title line ("BILL").
+  const shown = gccTaxInvoice(data) ? blocks.filter((b) => b.type !== "title") : blocks;
+  const parts = layoutRows(shown, (b) => restaurantBlockPreviewHtml(b, data, opts)).map((row) => (row.length === 1
     ? boxHtml(row[0].body, partBox(row[0].block, false))
     : `<div class="row">${row.map((cell) => boxHtml(cell.body, partBox(cell.block, true))).join("")}</div>`));
-  return `<div class="slip">${parts.join("")}</div>`;
+  return `<div class="slip">${gccTitle(data)}${parts.join("")}${gccRest(data, blocks)}</div>`;
 }
 
 /** Extra rules for the bill's own parts, on top of the shared slip CSS. */
@@ -246,4 +273,7 @@ export const RESTAURANT_BILL_CSS = `
       .slip .kv > span:first-child { flex: 0 0 auto; white-space: nowrap; }
       .slip .amt > span:first-child { white-space: nowrap; }
       .slip .amt.big { font-size: 1.15em; }
+      .slip .gcc-title { font-size: 1.05em; }
+      .slip .zatca { width: 3cm; height: 3cm; margin: 2mm auto 0; break-inside: avoid; }
+      .slip .zatca svg { width: 100%; height: 100%; }
       .slip table.bill .sub { font-size: 0.8em; font-weight: 600; }`;

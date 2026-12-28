@@ -50,6 +50,27 @@ describe("AdditionalCharges: save a new charge for later orders", () => {
   });
 });
 
+describe("AdditionalCharges: charge types changed elsewhere", () => {
+  it("shows a type added after the page opened, and the new default amount", async () => {
+    const pack = ct({ id: 1, name: "Packaging", kind: "packaging", default_amount: "5.00" });
+    svc.listPosChargeTypes.mockReset().mockResolvedValueOnce([pack])
+      .mockResolvedValue([{ ...pack, default_amount: "7.00" }, ct({ id: 2, name: "Service Charge", kind: "service" })]);
+    render(<AdditionalCharges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    expect(await screen.findByRole("option", { name: "Service Charge" })).toBeTruthy();
+    expect((screen.getByPlaceholderText("0.00") as HTMLInputElement).value).toBe("7");
+  });
+
+  it("turns the button on when the first type is set up in another tab", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValueOnce([]).mockResolvedValue([ct({ name: "Other" })]);
+    render(<AdditionalCharges order={null} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect(svc.listPosChargeTypes).toHaveBeenCalledTimes(1));
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+});
+
 describe("AdditionalCharges Popup UX", () => {
   it("renders compact single row with '+ Add' and ₹0.00 without inline inputs or redundant rows", () => {
     render(<AdditionalCharges legacyMode canManage legacyCharges={[]} />);

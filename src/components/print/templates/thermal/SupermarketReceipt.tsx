@@ -6,6 +6,8 @@ import { thermalFooterText } from "../../../../utils/printDocumentFields";
 import { receiptLineAmounts, receiptTaxSummary, receiptYouSaved } from "./thermalReceiptMath";
 import BillBarcode from "./BillBarcode";
 import PoweredBy from "./PoweredBy";
+import { gccTaxInvoice } from "../../../../utils/gccTaxInvoice";
+import { GccTaxQr, LocalName } from "./GccReceiptParts";
 import { formatMoney } from "../../../../utils/currency";
 
 // Narrow columns: no thousands separators, so six figures fit on 80mm.
@@ -23,8 +25,9 @@ export default function SupermarketReceipt({
   settings: PrintSettings;
 }) {
   const items = data.items || [];
-  const taxName = translate(getTaxProfile(data.country).taxLabel);
-  const showTax = settings.thermalShowTax;
+  const gcc = gccTaxInvoice(data);
+  const taxName = gcc ? "VAT" : translate(getTaxProfile(data.country).taxLabel);
+  const showTax = settings.thermalShowTax || gcc !== null;
   const { amounts, subtotalLabel, gross } = receiptLineAmounts(data);
   const net = items.map((item, n) => amounts[n] - (gross ? Number(item.discountAmount ?? 0) : 0));
   // Lines that already carry their tax.
@@ -79,7 +82,7 @@ export default function SupermarketReceipt({
         className="h-fit w-[280px] bg-white px-2 py-4 text-[11px] font-bold leading-snug text-black shadow-sm"
         style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
       >
-        {!settings.hideThermalHeader && (
+        {(!settings.hideThermalHeader || gcc) && (
           <div className="text-center">
             {settings.thermalShowLogo && settings.thermalLogo && (
               <img data-thermal-part="logo" src={settings.thermalLogo} alt="" className="mx-auto mb-1 max-h-20 max-w-full" />
@@ -94,7 +97,7 @@ export default function SupermarketReceipt({
             )}
             {data.companyAddress && <div>{data.companyAddress}</div>}
             {data.companyPhone && <div>{translate("Ph")}: {data.companyPhone}</div>}
-            {data.trn && <div>{printTaxNumberLabel(data.country)}: {data.trn}</div>}
+            {data.trn && <div>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}: {data.trn}</div>}
             {headerLines.map((line, n) => <div key={n}>{line}</div>)}
           </div>
         )}
@@ -102,7 +105,7 @@ export default function SupermarketReceipt({
 
         {title && (
           <div data-thermal-part="title" className="text-center uppercase">
-            {title === "Invoice" && taxAmount > 0 ? translate("TAX INVOICE") : translate(title)}
+            {gcc ? gcc.title : title === "Invoice" && taxAmount > 0 ? translate("TAX INVOICE") : translate(title)}
           </div>
         )}
 
@@ -134,7 +137,7 @@ export default function SupermarketReceipt({
           </div>
           {items.map((item, n) => (
             <div key={`${item.name}-${n}`} data-thermal-part="item" className="mb-1">
-              <div className="break-words">{n + 1}  {item.name || "-"}</div>
+              <div className="break-words">{n + 1}  {item.name || "-"}<LocalName name={item.nameLocal} /></div>
               {/* A long code (13 digit barcode) would break inside its column. */}
               {(item.code || "").length > 10 && <div className="break-all">{item.code}</div>}
               <div style={grid}>
@@ -156,7 +159,7 @@ export default function SupermarketReceipt({
           {row(translate("Total Quantity"), count(items.reduce((t, item) => t + Number(item.qty ?? 0), 0)))}
           {row(translate("Total"), money(net.reduce((t, n) => t + n, 0)))}
           {discount > 0 && row(translate("Bill Discount"), `-${money(discount)}`)}
-          {showTax && !inclusive && taxAmount > 0 && row(taxName, money(taxAmount), "tax")}
+          {showTax && !inclusive && taxAmount > 0 && row(gcc?.taxLabel ?? taxName, money(taxAmount), "tax")}
           {adjustment !== 0 &&
             row(translate(Math.abs(adjustment) < 1 ? "Rounding Off" : "Adjustment"), money(adjustment), "adjustment")}
           {payments.map((p, n) => row(p.mode, money(p.amount), `pay-${n}`))}
@@ -189,7 +192,7 @@ export default function SupermarketReceipt({
         )}
 
         <div data-thermal-part="grand-total" className="mt-1.5 flex flex-wrap justify-between items-baseline gap-x-2 border-y-2 border-black py-1 text-[17px]">
-          <span>{translate("GRAND TOTAL")}:</span>
+          <span>{gcc?.totalLabel ?? translate("GRAND TOTAL")}:</span>
           <span className="ml-auto whitespace-nowrap">
             {data.currencySymbol ? `${data.currencySymbol} ` : ""}{money(data.total)}
           </span>
@@ -202,6 +205,7 @@ export default function SupermarketReceipt({
         {data.counterName && <div>{translate("POS")}: {data.counterName}</div>}
         {staff && <div>{translate("Staff")}: {staff}</div>}
 
+        <GccTaxQr gcc={gcc} />
         {!settings.hideThermalFooter && footer && (
           <>
             {dashed}

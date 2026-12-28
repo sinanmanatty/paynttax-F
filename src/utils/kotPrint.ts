@@ -89,7 +89,7 @@ const formatDate = (value?: string | null) => {
 const formatQty = (value?: number | string | null) => {
   const qty = Number(value || 0);
   if (!Number.isFinite(qty)) return String(value ?? 0);
-  return Number.isInteger(qty) ? String(qty) : qty.toFixed(2);
+  return Number.isInteger(qty) ? String(qty) : qty.toFixed(3).replace(/0$/, ""); // 0.125 kg is not 0.13
 };
 
 const KOT_FONT_PX = {

@@ -7,6 +7,8 @@ import { amountInWords } from "../../../../utils/amountInWords";
 import { formatMoney } from "../../../../utils/currency";
 import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import PoweredBy from "./PoweredBy";
+import { gccTaxInvoice } from "../../../../utils/gccTaxInvoice";
+import { GccTaxQr, LocalName } from "./GccReceiptParts";
 import { billPaymentLabel, isRestaurantBill, restaurantExtraRows, showPaymentBreakdown } from "../../../../utils/restaurantBillRows";
 
 export type SimpleStyle = "plain" | "compact" | "gst" | "big";
@@ -32,8 +34,9 @@ export default function SimpleReceipt({
 }) {
   const items = data.items || [];
   const is58mm = settings.thermalReceiptWidth === "58mm";
-  const taxName = translate(getTaxProfile(data.country).taxLabel);
-  const showTax = settings.thermalShowTax;
+  const gcc = gccTaxInvoice(data);
+  const taxName = gcc?.taxLabel ?? translate(getTaxProfile(data.country).taxLabel);
+  const showTax = settings.thermalShowTax || gcc !== null;
   const showQty = settings.thermalShowQty;
   const showRate = settings.thermalShowRate;
   const { amounts, subtotalLabel, gross } = receiptLineAmounts(data);
@@ -41,7 +44,7 @@ export default function SimpleReceipt({
   const adjustment = Number(data.adjustment ?? 0);
   const taxAmount = Number(data.taxAmount ?? 0);
   const taxParts = receiptTaxParts(data);
-  const taxSummary = style === "gst" && showTax ? receiptTaxSummary(data, taxName) : null;
+  const taxSummary = style === "gst" && showTax ? receiptTaxSummary(data, gcc ? "VAT" : taxName) : null;
   const totalQty = count(items.reduce((t, item) => t + Number(item.qty ?? 0), 0));
   const currency = data.currencySymbol;
   const total = `${currency ? `${currency} ` : ""}${money(data.total)}`;
@@ -77,6 +80,7 @@ export default function SimpleReceipt({
     <>
       {item.name || item.description || "-"}
       {item.comboName ? ` (${translate("Combo")}: ${item.comboName})` : ""}
+      <LocalName name={item.nameLocal} />
     </>
   );
   const note = (item: (typeof items)[number]) =>
@@ -196,7 +200,7 @@ export default function SimpleReceipt({
         className={`${is58mm ? "w-[220px]" : "w-[280px]"} ${fontClass} h-fit bg-white px-2.5 py-4 font-bold leading-snug text-black shadow-sm`}
         style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
       >
-        {!settings.hideThermalHeader && (
+        {(!settings.hideThermalHeader || gcc) && (
           <div className={centred ? "text-center" : ""}>
             {settings.thermalShowLogo && settings.thermalLogo && (
               <img data-thermal-part="logo" src={settings.thermalLogo} alt="" className={`mb-1 max-h-20 max-w-full ${centred ? "mx-auto" : ""}`} />
@@ -209,7 +213,7 @@ export default function SimpleReceipt({
             {subtitle && subtitle.toLowerCase() !== String(data.companyName || "").toLowerCase() && <div>{subtitle}</div>}
             {data.companyAddress && <div className="break-words">{data.companyAddress}</div>}
             {data.companyPhone && <div>{translate("Ph")}: {data.companyPhone}</div>}
-            {showTax && data.trn && <div>{printTaxNumberLabel(data.country)}: {data.trn}</div>}
+            {showTax && data.trn && <div>{gcc?.idLabel ?? printTaxNumberLabel(data.country)}: {data.trn}</div>}
             {headerLines.map((text, n) => <div key={n}>{text}</div>)}
           </div>
         )}
@@ -217,7 +221,7 @@ export default function SimpleReceipt({
 
         {title && (
           <div data-thermal-part="title" className={`uppercase ${centred ? "text-center" : ""}`}>
-            {title === "Invoice" && showTax && taxAmount > 0 ? translate("TAX INVOICE") : translate(title)}
+            {gcc ? gcc.title : title === "Invoice" && showTax && taxAmount > 0 ? translate("TAX INVOICE") : translate(title)}
           </div>
         )}
 
@@ -264,7 +268,7 @@ export default function SimpleReceipt({
           }
           style={{ fontSize: "1.35em" }}
         >
-          <div>{translate(totalLabel)}</div>
+          <div>{gcc?.totalLabel ?? translate(totalLabel)}</div>
           <div className="ml-auto whitespace-nowrap" style={style === "big" ? { fontSize: "1.5em", marginRight: "auto" } : undefined}>
             {total}
           </div>
@@ -280,6 +284,7 @@ export default function SimpleReceipt({
         )}
         {data.counterName && <div className={style === "big" ? "text-center" : ""}>{translate("POS")}: {data.counterName}</div>}
 
+        <GccTaxQr gcc={gcc} />
         {!settings.hideThermalFooter && footer && (
           <>
             {style === "big" ? <div className="h-2" /> : line}

@@ -10,6 +10,8 @@ export type InvoiceItemTaxComponent = {
 
 export type InvoiceItem = {
   name: string;
+  /** Second-language dish name (item master local_name), printed under the name on GCC receipts. */
+  nameLocal?: string;
   description: string;
   qty: number;
   price: number;
@@ -56,6 +58,9 @@ export type InvoiceTemplateProps = {
    *  read fresh from localStorage inside the template, so terminology
    *  stays consistent with the rest of this snapshot's company data. */
   country?: string | null;
+  /** Set for a saved sales invoice: what a VAT receipt needs besides the figures (utils/gccTaxInvoice.ts). `country`
+   *  above may hold only a tax profile key ("generic"), so the country itself is here. */
+  taxDocument?: { country: string | null; issuedAt: string | null; status: string | null };
   customerName: string;
   customerAddress: string;
   customerPhone: string;

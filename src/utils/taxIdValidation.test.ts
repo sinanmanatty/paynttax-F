@@ -27,9 +27,20 @@ describe("taxIdValidation", () => {
     expect(validateTaxId("UAE", "27AAACR5055K1Z7").ok).toBe(false);
     expect(validateTaxId("India", "100123456700003").ok).toBe(false);
   });
-  it("generic rule for other countries; blank is fine", () => {
+  it("Oman VATIN: OM and 10 characters, the last a digit or X", () => {
     expect(validateTaxId("Oman", "OM1100000000").ok).toBe(true);
-    expect(validateTaxId("Oman", "ab!").ok).toBe(false);
+    expect(validateTaxId("OM", "om 110000000x").normalized).toBe("OM110000000X");
+    expect(validateTaxId("Oman", "1100000000").ok).toBe(false);
+    expect(validateTaxId("Oman", "OM11000000001").ok).toBe(false);
+  });
+  it("Bahrain VAT account: 15 digits", () => {
+    expect(validateTaxId("BH", "200000898300002").ok).toBe(true);
+    expect(validateTaxId("Bahrain", "20000089830000").ok).toBe(false);
+    expect(validateTaxId("Bahrain", "BH0000898300002").ok).toBe(false);
+  });
+  it("generic rule for other countries; blank is fine", () => {
+    expect(validateTaxId("Kuwait", "KW12345").ok).toBe(true);
+    expect(validateTaxId("Qatar", "ab!").ok).toBe(false);
     expect(validateTaxId("India", "").ok).toBe(true);
   });
   it("check char helper", () => {

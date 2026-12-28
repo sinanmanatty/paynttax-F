@@ -12,7 +12,8 @@ import {
   type TransferKot,
   type TransferResult,
 } from "../../../services/billing/tableTransferService";
-import { currencySign } from "../../../utils/currency";
+import { currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals } from "../../../utils/money";
 
 type Props = {
   open: boolean;
@@ -27,7 +28,8 @@ type Props = {
   onRefresh: () => void | Promise<void>;
 };
 
-const money = (n: number) => `${currencySign()}${Number(n || 0).toFixed(0)}`;
+// Whole units for the card; three-decimal currencies keep their fils (3.750 is not "4").
+const money = (n: number) => `${currencySign()}${currencyDecimals() === 3 ? formatMoney(Number(n || 0)) : Number(n || 0).toFixed(0)}`;
 
 // Opened from TopNav's Transfer button (only offered when the BACKEND capability
 // probe says the feature is on and the caller may manage). Step 1: pick an

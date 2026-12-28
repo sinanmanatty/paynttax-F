@@ -3,6 +3,7 @@ import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
 import { PARTY_LOOKUP_TIMEOUT_MS, withPartyIdentity } from "./printPartyIdentity";
 import { businessDay } from "./localDate";
+import { isGccCountry, taxDocumentOf } from "./gccTaxInvoice";
 import { getEmployees } from "../services/creations/employeeService";
 import {
   getPrintablePaymentMode,
@@ -74,6 +75,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     // then the current company profile country (base.country) as the
     // fallback for drafts/legacy rows that never got one stamped.
     country: full.tax_profile_key || full.tax_country || base.country,
+    taxDocument: taxDocumentOf(full, base.country),
     currency: full.currency || base.currencySymbol,
     currencySymbol: full.currency || base.currencySymbol,
     customerName: full.customer_name || "Cash Sale",
@@ -97,6 +99,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     narration: full.narration || "",
     items: (full.items || []).map((item) => ({
       name: item.product_name || "Item",
+      nameLocal: isGccCountry(full.tax_country || base.country) ? (item as { local_name?: string | null }).local_name || undefined : undefined,
       code: item.product_code || "",
       mrp: Number(item.mrp ?? 0),
       description: "",
