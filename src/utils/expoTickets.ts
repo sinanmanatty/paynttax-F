@@ -13,6 +13,7 @@ export type ExpoItem = {
   kitchen_id: number | null;
   kitchen_name: string | null;
   requires_kitchen: boolean;
+  parent_line_id?: number | null;
 };
 
 export type ExpoKot = {

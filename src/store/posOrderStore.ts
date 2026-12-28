@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { roundNearest } from "../utils/money";
+import { addonsOf, attachAddons, changeQty, setDishQty, splitOne, withoutLine } from "../utils/cartAddons";
 
 // One item as returned by createKot()'s response (repository/billing/
 // KotRepository.py::create_kot's `items` list) -- only the fields
@@ -25,6 +26,8 @@ export type KotResponseItem = {
   bundle_id?: number | null;
   bundle_name?: string | null;
   bundle_instance_id?: string | null;
+  /** The dish this add-on belongs to. */
+  parent_line_id?: number | null;
 };
 
 // Restaurant/Cafe unified POS order state -- see project memory
@@ -107,6 +110,9 @@ export type CartLine = {
   bundle_id?: number;
   bundle_name?: string;
   bundle_instance_id?: string;
+  // Add-on of another cart line (utils/cartAddons.ts).
+  parent_key?: string;
+  per_dish?: number;
   isComboParent?: boolean;
   isComboComponent?: boolean;
   comboComponents?: ComboComponentLine[];
@@ -183,6 +189,51 @@ const emptyOrderMeta: OrderMeta = {
   narration: "",
 };
 
+type CatalogProduct = {
+  id?: number;
+  product_name?: string;
+  name?: string;
+  product_code?: string;
+  unit?: string;
+  unit_name?: string;
+  price?: number;
+  tax_pct?: number;
+  // false = direct-service product (no kitchen preparation)
+  requires_kitchen?: boolean;
+  requires_batch?: boolean;
+};
+
+const keyOf = (line: CartLine) => line.line_key;
+let lineNo = 0;
+/** Unique in this browser tab: a key made from the cart length came back after a line was removed. */
+const newKey = (start: string) => `${start}::${Date.now().toString(36)}${(lineNo += 1)}`;
+
+const catalogLine = (product: CatalogProduct): CartLine => ({
+  line_key: newKey(`${product.id ?? "adhoc"}::${product.product_code ?? ""}`),
+  product_id: product.id,
+  product_name: product.product_name || product.name || "",
+  product_code: product.product_code,
+  qty: 1,
+  unit: product.unit_name || product.unit || "Nos",
+  rate: Number(product.price) || 0,
+  tax_pct: Number(product.tax_pct) || 0,
+  discount_pct: 0,
+  sentToKot: false,
+  requires_kitchen: product.requires_kitchen === false ? false : undefined,
+  requires_batch: product.requires_batch === true,
+});
+
+/** Links sent add-on lines to the cart line of their dish, as the server stored it. */
+function linkSentAddons(cart: CartLine[], items: { id: number; parent_line_id?: number | null }[]): CartLine[] {
+  const parentOf = new Map(items.map((i) => [i.id, i.parent_line_id ?? null]));
+  const keyByItem = new Map(cart.filter((l) => l.kot_item_id != null).map((l) => [l.kot_item_id as number, l.line_key]));
+  return cart.map((l) => {
+    if (l.kot_item_id == null || !parentOf.has(l.kot_item_id)) return l;
+    const parent = parentOf.get(l.kot_item_id);
+    return { ...l, parent_key: parent == null ? undefined : keyByItem.get(parent) };
+  });
+}
+
 interface PosOrderState {
   activeRole: ActiveRole;
   cart: CartLine[];
@@ -209,6 +260,10 @@ interface PosOrderState {
     requires_kitchen?: boolean;
     requires_batch?: boolean;
   }) => void;
+  /** A new line of the dish with these add-ons under it. */
+  addDishWithAddons: (product: CatalogProduct, addons: CatalogProduct[]) => void;
+  /** Add-ons for a line in the cart: on every plate of it, or on one plate only. */
+  addAddons: (lineKey: string, addons: CatalogProduct[], onOnePlate?: boolean) => void;
   addCombo: (
     bundle: {
       id: number;
@@ -308,9 +363,6 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
 
   addItem: (product) => {
     const id = product.id;
-    const name = product.product_name || product.name || "";
-    const lineKey = id != null ? `${id}::${product.product_code ?? ""}` : `adhoc::${name}::${Date.now()}`;
-
     set((state) => {
       const existing =
         id != null
@@ -321,6 +373,8 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
                 !line.sentToKot &&
                 !line.isComboParent &&
                 !line.bundle_id &&
+                !line.parent_key &&
+                addonsOf(state.cart, line.line_key).length === 0 &&
                 !line.specification,
             )
           : undefined;
@@ -334,24 +388,25 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         };
       }
       return {
-        cart: [
-          ...state.cart,
-          {
-            line_key: `${lineKey}::${state.cart.length}`,
-            product_id: id,
-            product_name: name,
-            product_code: product.product_code,
-            qty: 1,
-            unit: product.unit_name || product.unit || "Nos",
-            rate: Number(product.price) || 0,
-            tax_pct: Number(product.tax_pct) || 0,
-            discount_pct: 0,
-            sentToKot: false,
-            requires_kitchen: product.requires_kitchen === false ? false : undefined,
-            requires_batch: product.requires_batch === true,
-          },
-        ],
+        cart: [...state.cart, catalogLine(product)],
       };
+    });
+  },
+
+  addDishWithAddons: (product, addons) => {
+    const dish = catalogLine(product);
+    set((state) => ({
+      cart: attachAddons([...state.cart, dish], keyOf, dish.line_key, addons, (l, a) => l.product_id === a.id, catalogLine),
+    }));
+  },
+
+  addAddons: (lineKey, addons, onOnePlate = false) => {
+    set((state) => {
+      const line = state.cart.find((l) => l.line_key === lineKey);
+      if (!line || line.sentToKot || line.parent_key) return state;
+      const copy = (l: CartLine) => ({ ...l, line_key: newKey(`${l.product_id ?? "adhoc"}::${l.product_code ?? ""}`) });
+      const { cart, key } = onOnePlate ? splitOne(state.cart, keyOf, lineKey, copy) : { cart: state.cart, key: lineKey };
+      return { cart: attachAddons(cart, keyOf, key, addons, (l, a) => l.product_id === a.id, catalogLine) };
     });
   },
 
@@ -402,13 +457,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
   },
 
   updateQty: (lineKey, delta) => {
-    set((state) => ({
-      cart: state.cart
-        .map((line) =>
-          line.line_key === lineKey ? { ...line, qty: line.qty + delta } : line,
-        )
-        .filter((line) => line.qty > 0),
-    }));
+    set((state) => ({ cart: changeQty(state.cart, keyOf, lineKey, delta) }));
   },
 
   setLineNote: (lineKey, note) => {
@@ -419,11 +468,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
   },
 
   setQty: (lineKey, qty) => {
-    set((state) => ({
-      cart: state.cart
-        .map((line) => (line.line_key === lineKey ? { ...line, qty } : line))
-        .filter((line) => line.qty > 0),
-    }));
+    set((state) => ({ cart: setDishQty(state.cart, keyOf, lineKey, qty) }));
   },
 
   setSaleUnit: (lineKey, unitId, unitName, content, rate, factor) => {
@@ -472,7 +517,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
   },
 
   removeLine: (lineKey) => {
-    set((state) => ({ cart: state.cart.filter((line) => line.line_key !== lineKey) }));
+    set((state) => ({ cart: withoutLine(state.cart, keyOf, lineKey) }));
   },
 
   clearCart: () => set({ cart: [] }),
@@ -683,7 +728,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           batch_allocations: item.batch_allocations ?? undefined });
       }
       return {
-        cart: nextCart,
+        cart: linkSentAddons(nextCart, kotItems),
         orderMeta: {
           ...state.orderMeta,
           activeKotIds: [...state.orderMeta.activeKotIds, kotId],
@@ -730,7 +775,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
       );
 
     set({
-      cart: items,
+      cart: linkSentAddons(items, kot?.items ?? []),
       orderMeta: {
         ...emptyOrderMeta,
         tableId: kot?.table_id ?? null,
@@ -810,7 +855,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     );
 
     set({
-      cart: [...items, ...carry],
+      cart: [...linkSentAddons(items, activeKots.flatMap((k: any) => k.items ?? [])), ...carry],
       orderMeta: {
         ...emptyOrderMeta,
         tableId: primary?.table_id ?? null,

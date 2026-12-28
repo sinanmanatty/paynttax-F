@@ -1,4 +1,5 @@
 import { ReceiptText, X } from "lucide-react";
+import { nestKotItems } from "../../utils/cartAddons";
 import { refireBadge } from "../../utils/kotRefire";
 import { ticketFlags } from "../../utils/kdsTickets";
 import { isVoidable, type FloorItem, type FloorKot } from "./waiterFloor";
@@ -47,12 +48,12 @@ export default function WaiterSentKots({ kots, onVoid, bill }: Props) {
             {k.narration && <span className="ml-1 text-xs italic text-amber-800">{k.narration}</span>}
             {allergy && <span className="ml-1 rounded bg-yellow-300 px-1.5 text-[10px] font-black uppercase text-black">Allergy</span>}
             <div className="mt-1 flex flex-wrap gap-1.5">
-              {k.items.map((i) => {
+              {nestKotItems(k.items).map(({ line: i, isAddon }) => {
                 const status = STATUS[i.line_status] ?? { label: i.line_status.toUpperCase(), className: "bg-slate-200 text-slate-600" };
                 const badge = refireBadge(k.refires, i.id);
                 return (
-                  <span key={i.id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs text-amber-900 shadow-sm">
-                    <span className={i.line_status === "cancelled" ? "line-through" : undefined}>{i.qty}× {i.product_name}</span>
+                  <span key={i.id} className={`inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs text-amber-900 shadow-sm ${isAddon ? "border border-blue-200" : ""}`}>
+                    <span className={i.line_status === "cancelled" ? "line-through" : undefined}>{isAddon && "+ "}{i.qty}× {i.product_name}</span>
                     <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${status.className}`}>{status.label}</span>
                     {badge && (
                       <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${badge.ready ? "bg-emerald-200 text-emerald-800" : "bg-orange-200 text-orange-900"}`}>

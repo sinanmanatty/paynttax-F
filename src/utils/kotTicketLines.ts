@@ -7,7 +7,11 @@
 // master is edited later. The live product setting is only a fallback for
 // lines that have no snapshot yet (not yet sent, or legacy payloads).
 
+import { nestLines } from "./cartAddons";
+
 export type TicketLine = {
+  id?: number;
+  parent_line_id?: number | null;
   product_id?: number | null;
   product_name?: string;
   product_code?: string | null;
@@ -26,10 +30,28 @@ export function isKitchenLine(line: TicketLine, directProductIds: ReadonlySet<nu
   return !(line.product_id != null && directProductIds.has(Number(line.product_id)));
 }
 
-export function buildKitchenTicketItems(lines: TicketLine[], directProductIds: ReadonlySet<number>) {
-  return lines
-    .filter((l) => !l.isFeeLine && isKitchenLine(l, directProductIds))
-    .map((l) => ({
+type KitchenTicketItem = Pick<TicketLine, "product_name" | "product_code" | "qty" | "unit" | "bundle_name"> & {
+  specification?: string;
+  kitchen_id: number | null;
+  is_addon?: boolean;
+  addon_of?: string;
+  other_addons?: string[];
+};
+
+const otherAddons = (addons: TicketLine[]) =>
+  addons.length > 0 ? { other_addons: addons.map((a) => `${a.qty} x ${a.product_name ?? "Item"}`) } : {};
+
+export function buildKitchenTicketItems(lines: TicketLine[], directProductIds: ReadonlySet<number>): KitchenTicketItem[] {
+  const kitchen = lines.filter((l) => !l.isFeeLine && isKitchenLine(l, directProductIds));
+  const sameTicket = (a: TicketLine, b: TicketLine) => (a.kitchen_id ?? null) === (b.kitchen_id ?? null);
+  const dishOf = (l: TicketLine) => (l.parent_line_id == null ? undefined : lines.find((d) => d.id === l.parent_line_id));
+  // Tickets are cut per station: an add-on stands under its dish only when both go to the same one. Otherwise each
+  // ticket names the other half.
+  const nested = nestLines(kitchen, (l) => l.id ?? l, (l) => {
+    const dish = dishOf(l);
+    return dish && sameTicket(dish, l) ? dish.id : null;
+  });
+  return nested.map(({ line: l, isAddon }) => ({
       product_name: l.product_name,
       product_code: l.product_code,
       qty: l.qty,
@@ -37,6 +59,8 @@ export function buildKitchenTicketItems(lines: TicketLine[], directProductIds: R
       bundle_name: l.bundle_name,
       specification: l.specification ?? undefined,
       kitchen_id: l.kitchen_id ?? null,
+      ...(isAddon ? { is_addon: true } : dishOf(l) ? { addon_of: dishOf(l)?.product_name } : {}),
+      ...otherAddons(lines.filter((a) => a.parent_line_id != null && a.parent_line_id === l.id && !(kitchen.includes(a) && sameTicket(a, l)))),
     }));
 }
 
@@ -59,5 +83,7 @@ export function buildKotReprintItems(kot: { items?: TicketLine[] } | null | unde
 export function buildKotCancelItems(kot: { items?: (TicketLine & { id?: number })[] } | null | undefined, itemId?: number) {
   const items = kot?.items ?? [];
   if (itemId === undefined) return buildKitchenTicketItemsFromKot(items);
-  return buildKitchenTicketItems(items.filter((i) => i.id === itemId), new Set());
+  // The add-ons the server voided with the dish stop being cooked too.
+  return buildKitchenTicketItems(items.filter((i) => i.id === itemId
+    || (i.parent_line_id != null && i.parent_line_id === itemId && i.line_status === "cancelled")), new Set());
 }

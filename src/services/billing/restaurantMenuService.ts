@@ -23,8 +23,10 @@ export const getRestaurantMenuConfig = () => api.get("/restaurant-menu/config");
 // Paid add-ons offered with a dish (Burger -> Extra Cheese). An add-on is a normal product.
 export const getItemAddons = (productId: number) => api.get(`/restaurant-menu/addons/${productId}`);
 
-export const saveItemAddons = (productId: number, addonProductIds: number[]) =>
-  api.put(`/restaurant-menu/addons/${productId}`, { addon_product_ids: addonProductIds });
+export const saveItemAddons = (productId: number, addonProductIds: number[], requiredIds: number[] = [], promptIds: number[] = []) =>
+  api.put(`/restaurant-menu/addons/${productId}`, {
+    addon_product_ids: addonProductIds, required_ids: requiredIds, prompt_ids: promptIds,
+  });
 
 export const updateRestaurantMenuConfig = (payload: { enabled: boolean; product_ids: number[] }) =>
   api.put("/restaurant-menu/config", payload);

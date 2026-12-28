@@ -21,7 +21,7 @@ import CategoryNav from "../../components/POS/rc/CategoryNav";
 import KeypadBar from "../../components/POS/rc/KeypadBar";
 import ProductCatalog from "../../components/POS/rc/ProductCatalog";
 import AddonPickerModal from "../../components/POS/AddonPickerModal";
-import { addonCartProduct, offeredAddons, type AddonOffer } from "../../utils/addons";
+import { addonCartProduct, asksForAddons, offeredAddons, type AddonOffer } from "../../utils/addons";
 import CartPanel from "../../components/POS/rc/CartPanel";
 import ActionControls from "../../components/POS/rc/ActionControls";
 import DiscountModal from "../../components/POS/rc/DiscountModal";
@@ -37,6 +37,7 @@ import { getEmployeeSelection } from "../../services/creations/employeeService";
 import { getTables, getKots, getOrderTypes, createKot, getKotById, cancelKot, updateKotDelivery, updateKotItemStatus } from "../../services/creations/kotMasterService";
 import { useFloorAlerts } from "./useFloorAlerts";
 import { markSoldOut } from "../../utils/soldOut";
+import { addonsOf } from "../../utils/cartAddons";
 import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import { hasPermission } from "../../utils/permissionAliases";
 import { shouldAutoPrintKot, type KitchenMode } from "../../utils/kitchenMode";
@@ -165,17 +166,28 @@ export default function RestaurantCafePOS() {
   };
   const addItem = (product: Parameters<typeof addItemToCart>[0]) => {
     addItemToCart(product);
+    listPriceAfterAdding(product);
+  };
+  const listPriceAfterAdding = (product: Parameters<typeof addItemToCart>[0]) => {
     const productId = Number((product as any).id);
     if (!priceListsOn || !productId) return;
     const addedRate = Number((product as any).price) || 0;
     normalRates.current.set(productId, addedRate);
     applyListPriceFor(productId, addedRate);
   };
-  // Paid add-ons: 1 tap always adds the dish directly. Cashiers open the add-on picker from the cart line's
-  // "+ Add-ons" button; each ticked add-on is rung in as its own catalog line (own price, tax, stock, kitchen).
-  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
+  // Paid add-ons: 1 tap adds the dish directly, unless one of its add-ons is required or asked for. Otherwise the
+  // cashier opens the picker from the cart line's "+ Add-ons" button. Each ticked add-on is a line of its own (own
+  // price, tax, stock, kitchen) under its dish. lineKey null = the dish is not in the cart yet.
+  const addDishWithAddons = usePosOrderStore((s) => s.addDishWithAddons);
+  const addAddonsToLine = usePosOrderStore((s) => s.addAddons);
+  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[]; lineKey: string | null; qty: number } | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const addCatalogItem = (product: any) => {
+    const offers = offeredAddons(product, products);
+    if (asksForAddons(offers)) {
+      setAddonDish({ product, offers, lineKey: null, qty: 1 });
+      return;
+    }
     addItem(product);
   };
   const hasAddonsForProduct = (productId: number | null | undefined) => {
@@ -183,16 +195,20 @@ export default function RestaurantCafePOS() {
     const p = products.find((item) => Number(item.id) === Number(productId));
     return p ? offeredAddons(p, products).length > 0 : false;
   };
-  const openAddonsForLine = (line: { product_id?: number | null }) => {
+  const openAddonsForLine = (line: { product_id?: number | null; line_key: string; qty: number }) => {
     if (line.product_id == null) return;
     const p = products.find((item) => Number(item.id) === Number(line.product_id));
     if (!p) return;
     const offers = offeredAddons(p, products);
-    if (offers.length > 0) setAddonDish({ product: p, offers });
+    if (offers.length > 0) setAddonDish({ product: p, offers, lineKey: line.line_key, qty: line.qty });
   };
-  const confirmAddons = (chosen: AddonOffer[]) => {
+  const confirmAddons = (chosen: AddonOffer[], onOnePlate: boolean) => {
+    if (!addonDish) return;
     setAddonDish(null);
-    chosen.forEach((a) => addItem(addonCartProduct(a, products)));
+    const extras = chosen.map((a) => addonCartProduct(a, products));
+    if (addonDish.lineKey === null) addDishWithAddons(addonDish.product, extras);
+    else addAddonsToLine(addonDish.lineKey, extras, onOnePlate);
+    [...(addonDish.lineKey === null ? [addonDish.product] : []), ...extras].forEach(listPriceAfterAdding);
   };
   // Customer changed after items were added: lines still at their normal or list price take the new customer's list
   // price (or go back to the normal price). Edited, batch, pack-unit and sent lines are left alone.
@@ -515,7 +531,8 @@ export default function RestaurantCafePOS() {
     (sign: 1 | -1) => {
       if (cart.length === 0) return;
       const amount = Number(qtyDraft) || 1;
-      const lastLine = cart[cart.length - 1];
+      // The last dish, not an add-on under it: the add-ons follow its quantity.
+      const lastLine = [...cart].reverse().find((l) => !l.parent_key) ?? cart[cart.length - 1];
       updateQty(lastLine.line_key, sign * amount);
       setQtyDraft("");
     },
@@ -1433,12 +1450,12 @@ export default function RestaurantCafePOS() {
         type: "item",
         kotId,
         itemId: line.kot_item_id,
-        itemName: line.product_name,
+        itemName: [line.product_name, ...addonsOf(cart, line.line_key).map((l) => l.product_name)].join(" + "),
         qty: line.qty,
       });
       setCancellationModalOpen(true);
     },
-    [owningKotId],
+    [owningKotId, cart],
   );
 
   const handleRefireItem = useCallback(
@@ -1485,16 +1502,14 @@ export default function RestaurantCafePOS() {
           }
           toast.success(`Item "${cancellationTarget.itemName}" voided`);
           await loadTodayKots();
-          setItemStatusById((prev) => ({
-            ...prev,
-            [cancellationTarget.itemId]: "cancelled",
-          }));
-          const targetLine = cart.find(
-            (l) => l.kot_item_id === cancellationTarget.itemId,
-          );
-          if (targetLine) {
-            removeLine(targetLine.line_key);
-          }
+          // The server voids the dish with its open add-ons; one already cooked or billed stays on the order.
+          const lines: any[] = voided?.data?.items ?? [];
+          const gone = new Set([cancellationTarget.itemId, ...lines
+            .filter((i) => i.parent_line_id === cancellationTarget.itemId && i.line_status === "cancelled").map((i) => i.id)]);
+          const kept = lines.filter((i) => i.parent_line_id === cancellationTarget.itemId && i.line_status !== "cancelled");
+          if (kept.length > 0) toast(`Still on the order: ${kept.map((i) => i.product_name).join(", ")}`, { duration: 8000 });
+          setItemStatusById((prev) => ({ ...prev, ...Object.fromEntries([...gone].map((id) => [id, "cancelled"])) }));
+          usePosOrderStore.setState((state) => ({ cart: state.cart.filter((l) => l.kot_item_id == null || !gone.has(l.kot_item_id)) }));
           if (orderMeta.tableId) {
             const refreshed = await getKots({ customer_id: undefined, include_active: true });
             const rows = extractRows(refreshed);
@@ -1795,7 +1810,8 @@ export default function RestaurantCafePOS() {
         dishName={addonDish?.product?.name ?? ""}
         offers={addonDish?.offers ?? []}
         catalog={products}
-        addonsOnly
+        addonsOnly={addonDish?.lineKey != null}
+        dishQty={addonDish?.qty}
         onConfirm={confirmAddons}
         onClose={() => setAddonDish(null)}
       />
@@ -1948,7 +1964,11 @@ export default function RestaurantCafePOS() {
             billQtyByKotItem={chargesV2 && posOrder ? billQtyByKotItem : undefined}
             onBillQtyChange={chargesV2 && posOrder ? (id, qty) =>
               setBillQtyByKotItem((current) => ({ ...current, [id]: qty })) : undefined}
-            onRemoveLine={removeLine}
+            onRemoveLine={(key) => {
+              const extras = addonsOf(cart, key).map((l) => l.product_name);
+              removeLine(key);
+              if (extras.length > 0) toast(`Removed with its add-ons: ${extras.join(", ")}`);
+            }}
             hasAddons={hasAddonsForProduct}
             onOpenAddons={openAddonsForLine}
             itemStatusById={itemStatusById}

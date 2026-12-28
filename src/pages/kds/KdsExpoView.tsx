@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useVersionedPoll } from "../../hooks/useVersionedPoll";
+import { nestKotItems } from "../../utils/cartAddons";
 import { getExpoQueue, setKotServed } from "../../services/creations/kotMasterService";
 import { expoCards, type ExpoCard, type ExpoKot } from "../../utils/expoTickets";
 import { isKdsStale } from "../../utils/kdsPolling";
@@ -117,11 +118,11 @@ export default function KdsExpoView({ now, onNewReady, formatElapsed, formatLine
                   {card.stations.map((station) => (
                     <div key={station.name}>
                       <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-neutral-400">{station.name}</div>
-                      {station.items.map((item) => (
-                        <div key={item.id} className="mb-1 flex items-center gap-2 rounded bg-neutral-700/60 px-2 py-1.5 text-sm">
+                      {nestKotItems(station.items).map(({ line: item, isAddon }) => (
+                        <div key={item.id} className={`${isAddon ? "ml-5 " : ""}mb-1 flex items-center gap-2 rounded bg-neutral-700/60 px-2 py-1.5 text-sm`}>
                           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[item.line_status] ?? "bg-neutral-500"}`} />
                           <span className="min-w-0 flex-1">
-                            {formatLine(item)}
+                            {isAddon && "+ "}{formatLine(item)}
                             {item.specification && <span className="block text-xs text-amber-300">{item.specification}</span>}
                           </span>
                           <span className="text-xs text-neutral-300">{STAGE[item.line_status] ?? item.line_status}</span>

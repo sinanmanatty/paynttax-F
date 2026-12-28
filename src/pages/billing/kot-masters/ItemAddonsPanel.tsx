@@ -31,6 +31,8 @@ export default function ItemAddonsPanel({
   const [dishSearch, setDishSearch] = useState("");
   const [dish, setDish] = useState<Dish | null>(null);
   const [addonIds, setAddonIds] = useState<number[]>([]);
+  // Per add-on: "" optional, "prompt" asked for when the dish is tapped, "required" one of these must be chosen.
+  const [asked, setAsked] = useState<Record<number, "" | "prompt" | "required">>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -55,6 +57,7 @@ export default function ItemAddonsPanel({
         if (cancelled) return;
         const rows: any[] = res?.data?.data ?? [];
         setAddonIds(rows.map((r) => Number(r.product_id)));
+        setAsked(Object.fromEntries(rows.map((r) => [Number(r.product_id), r.is_required ? "required" : r.auto_prompt ? "prompt" : ""])));
       })
       .catch((e) => !cancelled && toast.error(errText(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -92,7 +95,11 @@ export default function ItemAddonsPanel({
     if (!dish) return;
     setSaving(true);
     try {
-      await saveItemAddons(dish.id, addonIds);
+      await saveItemAddons(
+        dish.id, addonIds,
+        addonIds.filter((id) => asked[id] === "required"),
+        addonIds.filter((id) => asked[id] === "prompt"),
+      );
       setDirty(false);
       toast.success("Add-ons saved");
     } catch (e) {
@@ -195,7 +202,7 @@ export default function ItemAddonsPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">Add-ons for {dish.name}</h2>
-                <p className="text-[11px] text-slate-500">Shown when cashier taps &ldquo;+ Add-ons&rdquo; on this dish in the cart.</p>
+                <p className="text-[11px] text-slate-500">Optional ones are behind &ldquo;+ Add-ons&rdquo; in the cart. The others open as soon as the dish is tapped.</p>
               </div>
               <button
                 type="button"
@@ -228,6 +235,19 @@ export default function ItemAddonsPanel({
                         )}
                       </span>
                       <span className="flex items-center gap-1">
+                        <select
+                          aria-label={`When to ask for ${p?.name ?? `item ${id}`}`}
+                          value={asked[id] ?? ""}
+                          onChange={(e) => {
+                            setAsked((prev) => ({ ...prev, [id]: e.target.value as "" | "prompt" | "required" }));
+                            setDirty(true);
+                          }}
+                          className="mr-1 rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px]"
+                        >
+                          <option value="">Optional</option>
+                          <option value="prompt">Ask when the dish is tapped</option>
+                          <option value="required">Required: choose at least one</option>
+                        </select>
                         <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="p-1 text-slate-500 disabled:opacity-30">
                           <ArrowUp size={14} />
                         </button>

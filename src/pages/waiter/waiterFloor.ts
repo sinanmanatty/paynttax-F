@@ -14,6 +14,7 @@ export type FloorItem = {
   specification?: string | null;
   kitchen_id?: number | null;
   requires_kitchen?: boolean;
+  parent_line_id?: number | null;
 };
 
 export type FloorKot = Omit<ActiveKot, "items" | "order_meta_json"> & {

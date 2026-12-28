@@ -7,7 +7,19 @@ export type AddonOffer = {
   name: string;
   selling_price_exc_tax?: number;
   selling_price_inc_tax?: number;
+  /** At least one of the required add-ons of a dish must be chosen. */
+  is_required?: boolean;
+  /** Ask as soon as the dish is tapped; the guest may take none. */
+  auto_prompt?: boolean;
 };
+
+/** Tapping this dish opens the add-on picker before it goes into the cart. */
+export const asksForAddons = (offers: AddonOffer[]): boolean => offers.some((o) => o.is_required || o.auto_prompt);
+
+/** False while a required choice is still missing. */
+export function requiredChosen(offers: AddonOffer[], chosen: AddonOffer[]): boolean {
+  return !offers.some((o) => o.is_required) || chosen.some((o) => o.is_required);
+}
 
 /** Cart-ready product for one offered add-on: the catalog entry when the screen has it (branch price, tax),
  *  else the offer itself. */

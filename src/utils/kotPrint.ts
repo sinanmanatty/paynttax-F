@@ -15,6 +15,12 @@ export type KotPrintItem = {
   preparation_note?: string | null;
   preparation_message?: string | null;
   bundle_name?: string | null;
+  /** Printed indented under the dish before it. */
+  is_addon?: boolean;
+  /** The dish of an add-on whose dish is on another station's ticket. */
+  addon_of?: string | null;
+  /** Add-ons of this dish on another ticket, or on none. */
+  other_addons?: string[];
   /** Kitchen station the line was routed to (snapshot on the KOT line); none = no station. */
   kitchen_id?: number | null;
 };
@@ -109,6 +115,7 @@ const kotClassicCss = (cfg: KotPrintConfig) => `
   .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: ${KOT_FONT_PX[cfg.font_size].row}px; }
   .kot .name { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; font-weight: 800; line-height: 1.25; }
   .kot .note { font-size: ${KOT_FONT_PX[cfg.font_size].row}px; font-weight: 500; padding-left: 4mm; font-style: italic; }
+  .kot .addon { padding-left: 5mm; font-size: ${KOT_FONT_PX[cfg.font_size].row + 1}px; }
   .kot .kotno { font-size: ${KOT_FONT_PX[cfg.font_size].row + 2}px; font-weight: 800; white-space: nowrap; }
   .kot .big { font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
   .kot .tag { border: 2px solid #000; text-align: center; font-weight: 800; padding: 0.6mm 1mm; margin: 1mm 0; font-size: ${KOT_FONT_PX[cfg.font_size].big}px; }
@@ -117,6 +124,11 @@ const kotClassicCss = (cfg: KotPrintConfig) => `
   .kot-page { break-after: page; page-break-after: always; }
   .kot-page:last-child { break-after: auto; page-break-after: auto; }
 `;
+
+/** The half of the order that is on another ticket. */
+export const addonNote = (item: KotPrintItem, className: string): string =>
+  (item.addon_of ? `<div class="${className}">Add-on of ${escapeHtml(item.addon_of)}</div>` : "")
+  + (item.other_addons?.length ? `<div class="${className}">With ${escapeHtml(item.other_addons.join(", "))}</div>` : "");
 
 // One station's ticket. `station` null = items with no kitchen station (or a single-station KOT with none).
 // Layout follows kitchen-ticket practice: big KOT number and table up top, order details in a compact block,
@@ -131,7 +143,8 @@ function ticketHtml(kot: KotPrintData, items: KotPrintItem[], station: string | 
   const rows = items.map((item) => {
     const extra = item.specification || item.preparation_note || item.preparation_message || item.note || "";
     const unit = item.unit && item.unit !== "Nos" ? ` ${item.unit}` : "";
-    return `<div class="name"><b>${escapeHtml(formatQty(item.qty) + unit)} x</b> ${escapeHtml(item.product_name || "Item")}</div>`
+    return `<div class="name${item.is_addon ? " addon" : ""}">${item.is_addon ? "+ " : ""}<b>${escapeHtml(formatQty(item.qty) + unit)} x</b> ${escapeHtml(item.product_name || "Item")}</div>`
+      + addonNote(item, "note")
       + (item.bundle_name ? `<div class="note">[Combo: ${escapeHtml(item.bundle_name)}]</div>` : "")
       + (cfg.show_notes && extra ? `<div class="note">Note: ${escapeHtml(extra)}</div>` : "");
   }).join("");

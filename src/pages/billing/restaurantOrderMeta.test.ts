@@ -74,6 +74,7 @@ describe("buildKotItems", () => {
   it("keeps only the kitchen payload fields", () => {
     const [item] = buildKotItems([line({ kitchen_id: 3, sentToKot: true, line_key: "zzz" })] as any);
     expect(item).toEqual({
+      line_key: "zzz", // names the dish for its add-ons
       product_id: 1, product_name: "Tea", product_code: undefined, qty: 2, unit: "Nos", rate: 10,
       sales_unit_id: undefined, package_content_qty: undefined, batch_allocations: undefined,
       tax_pct: 5, discount_pct: 0, kitchen_id: 3,

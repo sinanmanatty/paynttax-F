@@ -36,11 +36,14 @@ import {
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import AddonPickerModal from "../../components/POS/AddonPickerModal";
-import { addonCartProduct, displayIncTaxPrice, offeredAddons, type AddonOffer } from "../../utils/addons";
+import { addonCartProduct, asksForAddons, displayIncTaxPrice, offeredAddons, type AddonOffer } from "../../utils/addons";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { currencySign, formatMoney } from "../../utils/currency";
-import { addToCart, changeLineQty, productQty, setLineNote, type CartLine } from "./waiterCart";
+import { addonsOf, kotLineKeys, nestCart } from "../../utils/cartAddons";
+import {
+  addAddons, addDishWithAddons, addToCart, cartKey, changeLineQty, productQty, removeCartLine, setLineNote, type CartLine,
+} from "./waiterCart";
 import { forgetPendingSend, readPendingSend, SEND_TIMEOUT_MS, sendOnce } from "./waiterSend";
 import { canRefire } from "../../utils/kotRefire";
 import { comboSoldOut, markSoldOut, soldOutIds } from "../../utils/soldOut";
@@ -52,7 +55,7 @@ import KotCancellationModal from "../../components/POS/rc/KotCancellationModal";
 import WaiterOrderDetailsModal from "./WaiterOrderDetailsModal";
 import WaiterSentKots from "./WaiterSentKots";
 import {
-  detailsPayload, NO_DETAILS, roundsOnScreen, type FloorItem, type FloorKot, type OrderDetails,
+  detailsPayload, isVoidable, NO_DETAILS, roundsOnScreen, type FloorItem, type FloorKot, type OrderDetails,
 } from "./waiterFloor";
 
 /** A table picked on the grid, a new takeaway order, or a running takeaway order (its token and key). */
@@ -437,10 +440,16 @@ export default function WaiterOrderScreen() {
 
   const addOne = (p: any, note?: string) => setCart((prev) => addToCart(prev, p, note));
 
-  // Paid add-ons: 1 tap adds the dish directly; waiters open add-ons from the cart line's "+ Add-ons" button.
-  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[] } | null>(null);
-  const tapAdd = (p: any) => {
-    addOne(p);
+  // Paid add-ons: 1 tap adds the dish directly, unless one is required or asked for; otherwise waiters open them from
+  // the cart line's "+ Add-ons" button. lineKey null = the dish is not in the cart yet.
+  const [addonDish, setAddonDish] = useState<{ product: any; offers: AddonOffer[]; lineKey: string | null; qty: number; note?: string } | null>(null);
+  const tapAdd = (p: any, note = "") => {
+    const offers = offeredAddons(p, products);
+    if (asksForAddons(offers)) {
+      setAddonDish({ product: p, offers, lineKey: null, qty: 1, note });
+      return;
+    }
+    addOne(p, note);
   };
   const hasAddonsForProduct = (productId: number) => {
     const p = products.find((item) => Number(item.id) === Number(productId));
@@ -450,11 +459,14 @@ export default function WaiterOrderScreen() {
     const p = products.find((item) => Number(item.id) === Number(line.product_id));
     if (!p) return;
     const offers = offeredAddons(p, products);
-    if (offers.length > 0) setAddonDish({ product: p, offers });
+    if (offers.length > 0) setAddonDish({ product: p, offers, lineKey: line.key, qty: line.qty });
   };
-  const confirmAddons = (chosen: AddonOffer[]) => {
+  const confirmAddons = (chosen: AddonOffer[], onOnePlate: boolean) => {
+    if (!addonDish) return;
+    const { product, lineKey, note } = addonDish;
     setAddonDish(null);
-    chosen.forEach((a) => addOne(addonCartProduct(a, products)));
+    const extras = chosen.map((a) => addonCartProduct(a, products));
+    setCart((prev) => (lineKey === null ? addDishWithAddons(prev, product, extras, note) : addAddons(prev, lineKey, extras, onOnePlate)));
   };
 
   // Note icon on a product tile: adds one more of the dish with its own note. It starts empty and never touches a
@@ -476,7 +488,11 @@ export default function WaiterOrderScreen() {
 
   const changeQty = (key: string, delta: number) => setCart((prev) => changeLineQty(prev, key, delta));
 
-  const removeLine = (key: string) => setCart((prev) => prev.filter((l) => l.key !== key));
+  const removeLine = (key: string) => {
+    const extras = addonsOf(cart, key).map((l) => l.product_name);
+    setCart((prev) => removeCartLine(prev, key));
+    if (extras.length > 0) toast(`Removed with its add-ons: ${extras.join(", ")}`);
+  };
 
   const addCombo = (b: Bundle) => {
     if (comboSoldOut(b, soldOut).length > 0) return;
@@ -518,7 +534,7 @@ export default function WaiterOrderScreen() {
     if ("key" in noteTarget) {
       setCart((prev) => setLineNote(prev, noteTarget.key, noteDraft));
     } else {
-      addOne(noteTarget.product, noteDraft);
+      tapAdd(noteTarget.product, noteDraft);
     }
     setNoteTarget(null);
   };
@@ -532,8 +548,9 @@ export default function WaiterOrderScreen() {
     sendLockRef.current = true;
     setSending(true);
     try {
+      const lines = nestCart(cart, cartKey).map((n) => n.line);
       const order = {
-        items: cart.map((l) => [l.product_id, l.qty, l.specification || ""]),
+        items: lines.map((l) => [l.product_id, l.qty, l.specification || "", l.parent_key ? lines.findIndex((d) => d.key === l.parent_key) : -1]),
         combos: comboCart.map((c) => ({ bundle_id: c.bundle_id, qty: c.qty })),
         details,
       };
@@ -547,7 +564,8 @@ export default function WaiterOrderScreen() {
         ...detailsPayload({ ...details, covers: details.covers ?? coversOf(sentKots) }, { takeaway, token }),
         order_type_id: orderTypeId ?? undefined,
         order_type_name: orderTypeName ?? undefined,
-        items: cart.map((l) => ({
+        items: lines.map((l) => ({
+          ...kotLineKeys(l, cartKey, cart),
           product_id: l.product_id,
           product_name: l.product_name,
           product_code: l.product_code,
@@ -942,7 +960,7 @@ export default function WaiterOrderScreen() {
         open={Boolean(pickerGroup)}
         displayName={pickerGroup?.displayName ?? ""}
         variants={pickerGroup?.variants ?? []}
-        onSelect={tapAdd}
+        onSelect={(p) => tapAdd(p)}
         onClose={() => setPickerGroup(null)}
       />
 
@@ -951,7 +969,8 @@ export default function WaiterOrderScreen() {
         dishName={addonDish?.product?.name ?? ""}
         offers={addonDish?.offers ?? []}
         catalog={products}
-        addonsOnly
+        addonsOnly={addonDish?.lineKey != null}
+        dishQty={addonDish?.qty}
         onConfirm={confirmAddons}
         onClose={() => setAddonDish(null)}
       />
@@ -966,7 +985,10 @@ export default function WaiterOrderScreen() {
         open={voiding !== null}
         onClose={() => setVoiding(null)}
         title="Void Kitchen Item"
-        targetDescription={voiding ? `${voiding.item.qty}x ${voiding.item.product_name} (${voiding.kot.kot_no})` : ""}
+        targetDescription={voiding
+          ? `${voiding.item.qty}x ${[voiding.item, ...voiding.kot.items.filter((i) => i.parent_line_id === voiding.item.id && isVoidable(i))]
+              .map((i) => i.product_name).join(" + ")} (${voiding.kot.kot_no})`
+          : ""}
         isItemVoid
         onConfirm={confirmVoid}
         confirmLoading={voidBusy}
@@ -1061,8 +1083,8 @@ function CartSheetContent({
               </button>
             </div>
           ))}
-          {cart.map((line) => (
-            <div key={line.key} className="flex items-center gap-1.5 border-b border-slate-100 py-2.5">
+          {nestCart(cart, cartKey).map(({ line, isAddon }) => (
+            <div key={line.key} className={`flex items-center gap-1.5 border-b border-slate-100 py-2.5 ${isAddon ? "ps-6" : ""}`}>
               {/* 2026-09-08: delete moved to the far left, away from the +
                   button, so a fast tap on + can't fat-finger a delete
                   instead (they used to sit right next to each other). */}
@@ -1075,13 +1097,13 @@ function CartSheetContent({
                 <X size={16} />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold lg:text-base">{line.product_name}</p>
+                <p className="truncate text-sm font-semibold lg:text-base">{isAddon && <span className="font-bold text-[#0146AD]">+ </span>}{line.product_name}</p>
                 {soldOut.has(line.product_id) && <p className="text-xs font-bold text-red-600">Sold out. Remove it to send the order.</p>}
                 <p className="text-xs font-bold text-emerald-700">
                   {currencySign()}{formatMoney(line.qty * line.rate * (1 + (line.tax_pct || 0) / 100))}
                 </p>
                 {line.specification && <p className="truncate text-xs text-amber-600">{line.specification}</p>}
-                {hasAddons(line.product_id) && (
+                {!isAddon && hasAddons(line.product_id) && (
                   <button
                     type="button"
                     onClick={() => onOpenAddons(line)}

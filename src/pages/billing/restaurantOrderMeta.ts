@@ -1,6 +1,7 @@
 import type { CartLine, OrderMeta } from "../../store/posOrderStore";
 import type { OrderMode } from "../../components/POS/rc/OrderModeModal";
 import { kotErrorMessage } from "../../utils/kotErrorMessage";
+import { kotLineKeys, nestCart } from "../../utils/cartAddons";
 
 // BILL-02: a KOT send whose outcome is unknown keeps its key + payload so a retry
 // is replayed (not duplicated) by the backend.
@@ -15,9 +16,11 @@ export function kotSendFailureMessage(err: any): string {
 
 // Regular KOT items: Packaging/Delivery fee lines and combo parents/components are not sent.
 export function buildKotItems(lines: CartLine[]) {
-  return lines
-    .filter((l) => !l.isFeeLine && !l.isComboParent && !l.isComboComponent)
-    .map((l) => ({
+  const own = lines.filter((l) => !l.isFeeLine && !l.isComboParent && !l.isComboComponent);
+  // Each dish with its add-ons right after it, which is also the order on the kitchen ticket.
+  return nestCart(own, (l) => l.line_key)
+    .map(({ line: l }) => ({
+      ...kotLineKeys(l, (x) => x.line_key, own),
       product_id: l.product_id,
       product_name: l.product_name,
       product_code: l.product_code,

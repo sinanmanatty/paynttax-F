@@ -31,6 +31,7 @@ import ConfirmDialog from "../../components/common/ConfirmDialog";
 import KdsMenu from "./KdsMenu";
 import KdsExpoView from "./KdsExpoView";
 import KdsTicketBadges from "./KdsTicketBadges";
+import { nestKotItems } from "../../utils/cartAddons";
 import { useKotPrint } from "../../hooks/useKotPrint";
 import { kotReprintData } from "../../utils/kotReprint";
 import KdsRefireTickets, { type KitchenRefire } from "./KdsRefireTickets";
@@ -102,6 +103,11 @@ type KOTItem = {
   line_status: string;
   kitchen_id: number | null;
   bundle_name?: string | null;
+  parent_line_id?: number | null;
+  /** The dish of this add-on, when another station cooks it. */
+  addon_of?: string | null;
+  /** Add-ons of this dish that another station (or none) prepares. */
+  other_addons?: string[];
 };
 
 type KOT = {
@@ -1273,7 +1279,7 @@ export default function KDSPage() {
                 </div>
 
                 <div className="space-y-2">
-                  {k.items.map((item) => {
+                  {nestKotItems(k.items).map(({ line: item, isAddon }) => {
                     const next = NEXT_STATUS[item.line_status];
                     const isReady = item.line_status === "completed";
                     return (
@@ -1281,13 +1287,18 @@ export default function KDSPage() {
                         key={item.id}
                         className={cx(
                           "flex items-center justify-between rounded px-2 py-1.5 transition-colors",
+                          isAddon && "ml-5",
                           isReady ? "border-l-2 border-emerald-600 bg-emerald-950/30" : "bg-neutral-700/60",
                         )}
                       >
                         <div className="min-w-0">
                           <div className={cx("text-sm font-medium", isReady && "text-neutral-400 line-through")}>
-                            {formatItemLine(item)}
+                            {isAddon && <span className="font-black text-sky-300">+ </span>}{formatItemLine(item)}
                           </div>
+                          {item.addon_of && <div className="text-xs font-semibold text-sky-300">Add-on of {item.addon_of}</div>}
+                          {(item.other_addons ?? []).length > 0 && (
+                            <div className="text-xs text-sky-300">With {item.other_addons!.join(", ")} (other station)</div>
+                          )}
                           {item.bundle_name && (
                             <div className="text-xs font-semibold text-orange-400">
                               [Combo: {item.bundle_name}]

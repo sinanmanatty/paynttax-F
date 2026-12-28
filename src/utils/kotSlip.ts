@@ -120,7 +120,9 @@ function itemsHtml(ctx: KotSlipContext): string {
   return ctx.items.map((item) => {
     const extra = item.specification || item.preparation_note || item.preparation_message || item.note || "";
     const unit = item.unit && item.unit !== "Nos" ? ` ${item.unit}` : "";
-    return `<div class="kname"><b>${esc(formatQty(item.qty) + unit)} x</b> ${esc(item.product_name || "Item")}</div>`
+    return `<div class="kname${item.is_addon ? " kaddon" : ""}">${item.is_addon ? "+ " : ""}<b>${esc(formatQty(item.qty) + unit)} x</b> ${esc(item.product_name || "Item")}</div>`
+      + (item.addon_of ? `<div class="knote">Add-on of ${esc(item.addon_of)}</div>` : "")
+      + (item.other_addons?.length ? `<div class="knote">With ${esc(item.other_addons.join(", "))}</div>` : "")
       + (item.bundle_name ? `<div class="knote">[Combo: ${esc(item.bundle_name)}]</div>` : "")
       + (ctx.cfg.show_notes && extra ? `<div class="knote">Note: ${esc(extra)}</div>` : "");
   }).join("");
@@ -174,5 +176,6 @@ export const KOT_SLIP_CSS = `
       .slip .kmeta { font-size: 1em; overflow-wrap: anywhere; } .slip .kmeta > span { font-weight: 500; }
       .slip .kcenter { text-align: center; }
       .slip .kname { font-size: 1.5em; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+      .slip .kaddon { font-size: 1.15em; padding-left: 5mm; }
       .slip .knote { font-size: 1em; font-weight: 500; padding-left: 4mm; font-style: italic; overflow-wrap: anywhere; }
       .slip.kot { page-break-after: auto; break-after: auto; }`;

@@ -1,3 +1,4 @@
+import { addonsOf, nestCart } from "../../../utils/cartAddons";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Armchair, ChevronDown, ChevronUp, Flame, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
@@ -151,7 +152,10 @@ export default function CartPanel({
 
   const rows = cart.map((line) => calcPreviewSalesLine(line, "exclusive"));
   // Manual/legacy fee lines (isFeeLine) are shown by the charges slot, not as item rows.
-  const productLines = cart.filter((line) => !line.isFeeLine);
+  // Add-ons right under their dish, whatever order they were added in.
+  const nested = nestCart(cart.filter((line) => !line.isFeeLine), (line) => line.line_key);
+  const productLines = nested.map((n) => n.line);
+  const addonKeys = new Set(nested.filter((n) => n.isAddon).map((n) => n.line.line_key));
 
   // POS V2 additional charges: server records on the active order. They are
   // billed on their own (tax per charge, no share of the header discount --
@@ -290,6 +294,7 @@ export default function CartPanel({
             {productLines.map((line, idx) => {
               const origIdx = cart.findIndex((l) => l.line_key === line.line_key);
               const row = rows[origIdx >= 0 ? origIdx : idx];
+              const isAddon = addonKeys.has(line.line_key);
               const isComboParent = Boolean(line.isComboParent);
               const isComboComponent = Boolean(!line.isComboParent && (line.isComboComponent || line.bundle_id != null));
               const isFirstOfComboGroup =
@@ -337,7 +342,8 @@ export default function CartPanel({
                         {isComboComponent && (
                           <span className="text-slate-400 font-mono text-xs pl-2">↳</span>
                         )}
-                        <span className={`font-medium ${isComboParent ? "font-bold text-[#081b3f]" : isComboComponent ? "text-slate-700 text-xs" : ""}`}>
+                        {isAddon && <span className="pl-4 text-sm font-bold text-[#0146AD]" aria-label="Add-on">+</span>}
+                        <span className={`font-medium ${isComboParent ? "font-bold text-[#081b3f]" : isComboComponent ? "text-slate-700 text-xs" : isAddon ? "text-slate-700 text-[13px]" : ""}`}>
                           {line.product_name}
                         </span>
                       {!isComboComponent && !line.isFeeLine && (
@@ -348,7 +354,7 @@ export default function CartPanel({
                           onChange={(text) => onLineNoteChange?.(line.line_key, text)}
                         />
                       )}
-                      {!line.sentToKot && !isComboParent && !isComboComponent && !line.isFeeLine && onOpenAddons && hasAddons?.(line.product_id) && (
+                      {!line.sentToKot && !isComboParent && !isComboComponent && !isAddon && !line.isFeeLine && onOpenAddons && hasAddons?.(line.product_id) && (
                         <button
                           type="button"
                           onClick={() => onOpenAddons(line)}
@@ -523,7 +529,7 @@ export default function CartPanel({
                           type="button"
                           onClick={() => onRemoveLine(line.line_key)}
                           className="flex h-11 w-11 items-center justify-center rounded text-slate-400 transition hover:bg-red-50 hover:text-red-600 active:bg-red-100"
-                          title="Remove item"
+                          title={addonsOf(cart, line.line_key).length > 0 ? "Remove item and its add-ons" : "Remove item"}
                         >
                           <Trash2 size={16} />
                         </button>
