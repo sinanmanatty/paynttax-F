@@ -17,15 +17,22 @@
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Home, Maximize2, Minimize2 } from "lucide-react";
+import { Home, Maximize2, Minimize2, Printer, Volume2, VolumeX } from "lucide-react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
-import { isOldTicket, orderModeStyle } from "../../utils/kdsTickets";
+import {
+  byPriority, isOldTicket, matchesOrderFilter, ORDER_FILTERS, orderModeStyle, placeLabel, ticketFlags, ticketLabel,
+  type OrderFilter,
+} from "../../utils/kdsTickets";
 import { isKdsStale, kdsPollDelay } from "../../utils/kdsPolling";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
 import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import KdsMenu from "./KdsMenu";
+import KdsExpoView from "./KdsExpoView";
+import KdsTicketBadges from "./KdsTicketBadges";
+import { useKotPrint } from "../../hooks/useKotPrint";
+import { kotReprintData } from "../../utils/kotReprint";
 import KdsRefireTickets, { type KitchenRefire } from "./KdsRefireTickets";
 import {
   getKitchenQueue,
@@ -35,6 +42,8 @@ import {
   bumpKitchenTicket,
   recallKitchenTicket,
   setRefireReady,
+  setKotFlags,
+  setSoldOut,
   getClearedKitchenTickets,
   getKdsSettings,
   updateKdsSettings,
@@ -85,6 +94,7 @@ export type CancellationAlert = {
 
 type KOTItem = {
   id: number;
+  product_id?: number | null;
   product_name: string;
   qty: number;
   unit: string;
@@ -101,7 +111,7 @@ type KOT = {
   table_name: string | null;
   order_type_name: string | null;
   order_mode?: string | null;
-  order_meta_json?: { token_number?: string | null } | null;
+  order_meta_json?: { token_number?: string | null; priority?: string | null; allergy?: string | null } | null;
   narration: string | null;
   items: KOTItem[];
   is_held: boolean;
@@ -115,13 +125,7 @@ type ClearedTicket = Pick<KOT, "id" | "kot_no" | "table_name" | "order_type_name
   items: { id: number; product_name: string; qty: number; unit: string }[];
 };
 
-// Ticket heading: the table for dine-in; otherwise the order type with its token (e.g. "Takeaway · T-3"),
-// which is what the kitchen calls out at the counter.
-const ticketLabel = (k: Pick<KOT, "table_name" | "order_type_name" | "order_meta_json">) => {
-  if (k.table_name) return k.table_name;
-  const token = k.order_meta_json?.token_number;
-  return [k.order_type_name, token].filter(Boolean).join(" · ") || "—";
-};
+type SoldOutItem = { product_id: number; product_name: string; since: string };
 
 const NEXT_STATUS: Record<string, LineStatus> = {
   pending: "in_progress",
@@ -144,6 +148,8 @@ const GRID_CLASS: Record<Layout, string> = {
 };
 
 const LAYOUT_STORAGE_KEY = "kds:layout";
+const MUTE_STORAGE_KEY = "kds:muted";
+const VIEW_STORAGE_KEY = "kds:view";
 const DEFAULT_THRESHOLDS = { caution_minutes: 5, critical_minutes: 10 };
 
 function getKdsTenantBranchScope(): string {
@@ -154,6 +160,21 @@ function getKdsTenantBranchScope(): string {
     return "none:none";
   }
 }
+
+const readStored = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // per-terminal convenience only
+  }
+};
 
 function loadStoredLayout(): Layout {
   try {
@@ -196,6 +217,13 @@ export default function KDSPage() {
   const assignedKitchenId = useAuthStore((state) => state.assignedKitchenId);
   const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "preparing" | "ready">("all");
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+  // "station": what one kitchen has to cook. "expo": every station of a ticket together, for the runner.
+  const [view, setView] = useState<"station" | "expo">(() => (readStored(VIEW_STORAGE_KEY) === "expo" ? "expo" : "station"));
+  const [soldOut, setSoldOutList] = useState<SoldOutItem[]>([]);
+  const [soldOutOpen, setSoldOutOpen] = useState(false);
+  const [confirmSoldOut, setConfirmSoldOut] = useState<{ product_id: number; product_name: string } | null>(null);
+  const [busyFlagId, setBusyFlagId] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [kots, setKots] = useState<KOT[]>([]);
   const [refires, setRefires] = useState<KitchenRefire[]>([]);
@@ -271,7 +299,28 @@ export default function KDSPage() {
   const [showHoldList, setShowHoldList] = useState(false);
   const holdBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const { playNewOrder, playClick } = useUiClickSound();
+  const sound = useUiClickSound();
+  // Remembered per terminal: a screen next to the pass can stay quiet while the one at the grill rings.
+  const [muted, setMuted] = useState(() => readStored(MUTE_STORAGE_KEY) === "1");
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  const playNewOrder = useCallback(() => {
+    if (!mutedRef.current) soundRef.current.playNewOrder();
+  }, []);
+  const playClick = () => {
+    if (!muted) sound.playClick();
+  };
+  const toggleMute = () => {
+    store(MUTE_STORAGE_KEY, muted ? "0" : "1");
+    setMuted(!muted);
+  };
+  const switchView = (next: "station" | "expo") => {
+    store(VIEW_STORAGE_KEY, next);
+    setView(next);
+  };
+  const { printKot } = useKotPrint();
   const knownIdsRef = useRef<Set<number> | null>(null);
 
   const [cancellationAlerts, setCancellationAlerts] = useState<CancellationAlert[]>([]);
@@ -320,6 +369,10 @@ export default function KDSPage() {
       if (afterChange) reloadAfterPollRef.current = true;
       return;
     }
+    if (view === "expo") {
+      setLoading(false); // the pass has its own question
+      return;
+    }
     if (needsKitchenPicker && !pickedKitchenId) {
       setKots([]);
       setRefires([]);
@@ -340,6 +393,7 @@ export default function KDSPage() {
       const again: KitchenRefire[] = res.data?.refires ?? [];
       setKots(data);
       setRefires(again);
+      setSoldOutList(res.data?.sold_out ?? []);
 
       // Handle cancellation alerts
       const incomingCancellations: CancellationAlert[] = res.data?.cancellations ?? [];
@@ -385,7 +439,7 @@ export default function KDSPage() {
         void loadRef.current();
       }
     }
-  }, [playNewOrder, needsKitchenPicker, pickedKitchenId]);
+  }, [playNewOrder, needsKitchenPicker, pickedKitchenId, view]);
 
   useEffect(() => {
     loadRef.current = load;
@@ -553,6 +607,28 @@ export default function KDSPage() {
     }
   };
 
+  const changeSoldOut = async (item: { product_id: number; product_name: string }, value: boolean) => {
+    setConfirmSoldOut(null);
+    try {
+      await setSoldOut(item.product_id, value);
+      await load(true);
+    } catch (err: any) {
+      setError(formatApiError(err, value ? "Failed to mark sold out" : "Failed to put the dish back on the menu"));
+    }
+  };
+
+  const toggleRush = async (k: KOT) => {
+    setBusyFlagId(k.id);
+    try {
+      await setKotFlags(k.id, { priority: ticketFlags(k).priority === "rush" ? null : "rush" });
+      await load(true);
+    } catch (err: any) {
+      setError(formatApiError(err, "Failed to change the priority"));
+    } finally {
+      setBusyFlagId(null);
+    }
+  };
+
   const saveThresholds = async () => {
     setSavingThresholds(true);
     try {
@@ -611,16 +687,23 @@ export default function KDSPage() {
     [current, refires],
   );
 
+  const soldOutIds = useMemo(() => new Set(soldOut.map((i) => i.product_id)), [soldOut]);
+  // Online has a button only while there is an online ticket; the three others are always there.
+  const orderFilters = ORDER_FILTERS.map((label) => ({
+    label, count: current.filter((k) => matchesOrderFilter(k, label)).length,
+  })).filter((f) => f.label !== "Online" || f.count > 0 || orderFilter === "Online");
+
   const visibleTickets = useMemo(() => {
-    if (statusFilter === "all") return current;
-    return current.filter((k) => {
+    const ofType = byPriority(current.filter((k) => matchesOrderFilter(k, orderFilter)));
+    if (statusFilter === "all") return ofType;
+    return ofType.filter((k) => {
       if (k.is_held) return false;
       const items = k.items || [];
       if (statusFilter === "ready") return items.some((i) => i.line_status === "completed");
       if (statusFilter === "preparing") return !items.some((i) => i.line_status === "completed") && items.some((i) => i.line_status === "in_progress");
       return !items.some((i) => i.line_status === "completed") && !items.some((i) => i.line_status === "in_progress");
     });
-  }, [current, statusFilter]);
+  }, [current, statusFilter, orderFilter]);
 
   const liveStale = isKdsStale(lastAnswerAt, now);
 
@@ -645,7 +728,21 @@ export default function KDSPage() {
           )}
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>
-            {(!needsKitchenPicker || pickedKitchenId) && (
+            <div role="group" aria-label="View" className="flex overflow-hidden rounded bg-neutral-800 text-xs font-bold">
+              {([["station", "Station"], ["expo", "Expo"]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={view === key}
+                  title={key === "expo" ? "The pass: every station of a table together" : "The tickets of one kitchen"}
+                  onClick={() => switchView(key)}
+                  className={cx("px-3 py-1.5", view === key ? "bg-neutral-200 text-neutral-900" : "text-neutral-300 hover:bg-neutral-700")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {view === "station" && (!needsKitchenPicker || pickedKitchenId) && (
               <span
                 title={liveStale ? "Offline — retrying" : lastAnswerAt ? "Live sync active" : "Connecting"}
                 className={cx(
@@ -662,7 +759,7 @@ export default function KDSPage() {
               </span>
             )}
           </div>
-          {needsKitchenPicker && (
+          {view === "station" && needsKitchenPicker && (
             <select
               aria-label="Kitchen"
               value={pickedKitchenId ?? ""}
@@ -692,7 +789,7 @@ export default function KDSPage() {
               ))}
             </select>
           )}
-          <div className="flex items-center gap-1.5 text-xs font-semibold">
+          {view === "station" && <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             {refires.length > 0 && <span className="rounded bg-white px-2 py-1 font-black text-black">Refire {refires.length}</span>}
             {([
               { key: "all", label: `Total ${current.length}`, base: "bg-neutral-800 text-neutral-200", active: "ring-2 ring-white" },
@@ -709,13 +806,61 @@ export default function KDSPage() {
                 {pill.label}
               </button>
             ))}
-          </div>
+            <span className="mx-0.5 h-5 w-px bg-neutral-700" aria-hidden="true" />
+            <div role="group" aria-label="Order type" className="flex flex-wrap gap-1.5">
+              {[{ label: "all" as OrderFilter, text: "All types" }, ...orderFilters.map((f) => ({ label: f.label as OrderFilter, text: `${f.label} ${f.count}` }))].map((f) => (
+                <button
+                  key={f.label}
+                  type="button"
+                  aria-pressed={orderFilter === f.label}
+                  onClick={() => setOrderFilter(f.label)}
+                  className={cx(
+                    "rounded px-2.5 py-1 transition hover:brightness-125",
+                    f.label === "all" ? "bg-neutral-800 text-neutral-200" : `${orderModeStyle({ kot_date: "", order_mode: f.label }).className} text-white`,
+                    orderFilter === f.label && "ring-2 ring-white",
+                  )}
+                >
+                  {f.text}
+                </button>
+              ))}
+            </div>
+          </div>}
         </div>
 
         <div className="flex items-center gap-2">
           <span className="hidden font-mono text-xs font-semibold tabular-nums text-neutral-400 sm:inline">
             {new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
           </span>
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-pressed={muted}
+            aria-label={muted ? "Turn sound on" : "Mute sound"}
+            title={muted ? "Sound is off on this screen" : "Mute sound on this screen"}
+            className={cx("flex h-8 w-8 items-center justify-center rounded", muted ? "bg-red-700 text-white hover:bg-red-600" : "bg-neutral-700 text-neutral-200 hover:bg-neutral-600")}
+          >
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          {view === "station" && (<>
+          {soldOut.length > 0 && (
+            <KdsMenu label={`Sold out (${soldOut.length})`} open={soldOutOpen} onOpenChange={setSoldOutOpen}>
+              <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Greyed out on the POS and the waiter screen</div>
+              <div className="space-y-1.5">
+                {soldOut.map((i) => (
+                  <div key={i.product_id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                    <span className="min-w-0 truncate text-sm font-medium">{i.product_name}</span>
+                    <button
+                      type="button"
+                      onClick={() => changeSoldOut(i, false)}
+                      className="ml-2 shrink-0 rounded bg-emerald-700 px-3 py-2 text-xs font-semibold hover:bg-emerald-600"
+                    >
+                      Back on menu
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </KdsMenu>
+          )}
           {/* Hold -- lists currently-held tickets, with Resume per ticket */}
           <div className="relative" ref={holdBoxRef}>
             <button
@@ -920,6 +1065,7 @@ export default function KDSPage() {
               </div>
             )}
           </div>
+          </>)}
 
           <button
             onClick={() => load()}
@@ -942,6 +1088,9 @@ export default function KDSPage() {
         </div>
       </nav>
 
+      {view === "expo" ? (
+        <main className="p-4"><KdsExpoView now={now} onNewReady={playNewOrder} formatElapsed={formatElapsed} formatLine={formatItemLine} /></main>
+      ) : (
       <main className="p-4">
       {allDay.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-800 px-3 py-2" data-testid="kds-all-day">
@@ -1020,8 +1169,8 @@ export default function KDSPage() {
             ? "Select a kitchen to see its queue."
             : lastAnswerAt === null || liveStale
               ? "The orders are not loaded. There may be open orders."
-              : statusFilter !== "all"
-                ? `No ${statusFilter} tickets.`
+              : statusFilter !== "all" || orderFilter !== "all"
+                ? `No ${[statusFilter, orderFilter].filter((f) => f !== "all").join(" ").toLowerCase()} tickets.`
                 : "Queue empty — nothing to prep."}
         </div>
       ) : (
@@ -1037,7 +1186,7 @@ export default function KDSPage() {
           />
           {visibleTickets.map((k) => {
             const mode = orderModeStyle(k);
-            const token = k.order_meta_json?.token_number;
+            const flags = ticketFlags(k);
             const elapsedMs = now - new Date(k.kot_date).getTime();
             const elapsedMin = elapsedMs / 60000;
             const isCritical = !k.is_held && elapsedMin >= thresholds.critical_minutes;
@@ -1056,10 +1205,12 @@ export default function KDSPage() {
               >
                 <div className={cx("-mx-3 -mt-3 mb-2 flex items-center justify-between gap-2 rounded-t-md px-3 py-2", mode.className)}>
                   <span className="truncate text-base font-bold">
-                    {[mode.label, k.table_name || token].filter(Boolean).join(" · ")}
+                    {[mode.label, placeLabel(k)].filter(Boolean).join(" · ")}
                   </span>
                   <span className="shrink-0 text-sm font-semibold">{k.kot_no}</span>
                 </div>
+
+                <KdsTicketBadges flags={flags} />
 
                 {k.narration && (
                   <div className="mb-2 rounded border-l-2 border-amber-500 bg-neutral-900/60 px-2 py-1.5 text-xs text-amber-200">
@@ -1087,6 +1238,26 @@ export default function KDSPage() {
                       BILLED
                     </span>
                   )}
+                  <span className="ml-auto mr-1 flex gap-1">
+                    <button
+                      type="button"
+                      aria-pressed={flags.priority === "rush"}
+                      onClick={() => toggleRush(k)}
+                      disabled={busyFlagId === k.id}
+                      className={cx("rounded px-2 py-1 text-xs font-semibold disabled:opacity-50", flags.priority === "rush" ? "bg-red-600 hover:bg-red-500" : "bg-neutral-700 hover:bg-neutral-600")}
+                    >
+                      Rush
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Print ${k.kot_no} again`}
+                      title="Print this ticket again"
+                      onClick={() => printKot(kotReprintData(k))}
+                      className="rounded bg-neutral-700 px-2 py-1 hover:bg-neutral-600"
+                    >
+                      <Printer size={14} />
+                    </button>
+                  </span>
                   <button
                     onClick={() => toggleHold(k)}
                     disabled={busyHoldId === k.id}
@@ -1127,6 +1298,19 @@ export default function KDSPage() {
                               {item.specification}
                             </div>
                           )}
+                          {item.product_id != null && (soldOutIds.has(item.product_id) ? (
+                            <span className="mt-1 inline-block rounded bg-red-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-200">Sold out</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmSoldOut({ product_id: item.product_id as number, product_name: item.product_name })}
+                              aria-label={`Mark ${item.product_name} sold out`}
+                              title="Ran out of this dish"
+                              className="mt-1 rounded border border-neutral-500 px-1.5 py-0.5 text-[10px] font-bold text-neutral-300 hover:bg-neutral-600"
+                            >
+                              86
+                            </button>
+                          ))}
                         </div>
                         {next ? (
                           <button
@@ -1179,6 +1363,16 @@ export default function KDSPage() {
         </div>
       )}
       </main>
+      )}
+      <ConfirmDialog
+        open={confirmSoldOut !== null}
+        title="Mark sold out"
+        message={`No more ${confirmSoldOut?.product_name ?? ""}? It is greyed out on the POS and the waiter screen until you put it back. Orders already sent stay.`}
+        confirmLabel="Sold out"
+        cancelLabel="Cancel"
+        onCancel={() => setConfirmSoldOut(null)}
+        onConfirm={() => confirmSoldOut && void changeSoldOut(confirmSoldOut, true)}
+      />
       <ConfirmDialog
         open={confirmClearOld}
         title="Clear old tickets"

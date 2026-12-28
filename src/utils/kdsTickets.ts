@@ -33,3 +33,51 @@ const OLD_TICKET_MS = 12 * 60 * 60 * 1000;
 /** Left over from an earlier shift. A held ticket was parked on purpose, so it stays on the screen. */
 export const isOldTicket = (t: Ticket, now: number) =>
   !t.is_held && now - new Date(t.kot_date).getTime() > OLD_TICKET_MS;
+
+type Place = { table_name?: string | null; order_type_name?: string | null; order_meta_json?: { token_number?: string | null } | null };
+
+/** "Table T1" or "Token TA-1": the word tells a table from a takeaway token, whatever the shop calls its tables. */
+export function placeLabel(t: Place): string {
+  if (t.table_name) return /^table\b/i.test(t.table_name) ? t.table_name : `Table ${t.table_name}`;
+  const token = t.order_meta_json?.token_number;
+  return token ? `Token ${token}` : "";
+}
+
+/** Heading of a ticket in a list: the table for dine-in, otherwise the order type with its token. */
+export const ticketLabel = (t: Place): string =>
+  t.table_name ? placeLabel(t) : [t.order_type_name, placeLabel(t)].filter(Boolean).join(" \u00b7 ") || "\u2014";
+
+export const ORDER_FILTERS = ["Dine-in", "Takeaway", "Delivery", "Online"] as const;
+export type OrderFilter = "all" | (typeof ORDER_FILTERS)[number];
+
+export const matchesOrderFilter = (t: Ticket, filter: OrderFilter): boolean =>
+  filter === "all" || orderModeStyle(t).label === filter;
+
+type Flagged = {
+  order_meta_json?: { priority?: string | null; allergy?: string | null } | null;
+  narration?: string | null;
+  items?: { specification?: string | null }[];
+};
+export type TicketFlags = { priority: "rush" | "priority" | null; allergy: string | null };
+
+/**
+ * Badges of a ticket. A note that says "allergy" / "allergic" raises the allergy badge as well: a waiter who typed it
+ * into the dish note instead of the allergy field must still be seen by the kitchen.
+ */
+export function ticketFlags(t: Flagged): TicketFlags {
+  const wanted = t.order_meta_json?.priority;
+  const priority = wanted === "rush" || wanted === "priority" ? wanted : null;
+  const typed = (t.order_meta_json?.allergy ?? "").trim();
+  const noted = [t.narration, ...(t.items ?? []).map((i) => i.specification)].find((n) => /allerg/i.test(n ?? ""));
+  return { priority, allergy: typed || (noted ?? "").trim() || null };
+}
+
+const PRIORITY_ORDER = { rush: 0, priority: 1 } as const;
+/** Rush first, then priority, then the rest; oldest first inside each, as the server sends them. */
+export const byPriority = <T extends Flagged>(tickets: T[]): T[] => {
+  const rank = (t: T) => {
+    const { priority } = ticketFlags(t);
+    return priority ? PRIORITY_ORDER[priority] : 2;
+  };
+  return tickets.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
+};

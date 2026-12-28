@@ -5,6 +5,7 @@ import KDSPage from "./KDSPage";
 import * as kotService from "../../services/creations/kotMasterService";
 import { useAuthStore } from "../../store/authStore";
 
+vi.mock("../../hooks/useKotPrint", () => ({ useKotPrint: () => ({ printKot: vi.fn() }) }));
 vi.mock("../../services/creations/kotMasterService", () => ({
   getKitchenQueue: vi.fn(), getKdsSettings: vi.fn(), getKitchens: vi.fn(), setRefireReady: vi.fn(),
   getClearedKitchenTickets: vi.fn(), bumpKitchenTicket: vi.fn(), recallKitchenTicket: vi.fn(),

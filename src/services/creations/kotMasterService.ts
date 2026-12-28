@@ -130,6 +130,20 @@ export const getKitchenQueue = (kitchenId?: number | null, version?: string | nu
     params: { ...(kitchenId ? { kitchen_id: kitchenId } : {}), ...(version ? { version } : {}) },
     timeout: KDS_TIMEOUT_MS,
   });
+/** Open KOTs of the outlet with their lines, and the sold-out dishes: one question for the whole waiter screen. */
+export const getFloorState = (version?: string | null) =>
+  api.get("/kot/floor-state", { params: version ? { version } : {}, timeout: KDS_TIMEOUT_MS });
+/** The pass: tickets of every station until they are served. */
+export const getExpoQueue = (version?: string | null) =>
+  api.get("/kot/expo-queue", { params: version ? { version } : {}, timeout: KDS_TIMEOUT_MS });
+export const setKotServed = (kotId: number, served: boolean) => api.put(`/kot/${kotId}/served`, { served });
+/** Rush / priority and allergy of a sent KOT. A key left out stays as it is; null removes it. */
+export const setKotFlags = (kotId: number, flags: { priority?: "rush" | "priority" | null; allergy?: string | null }) =>
+  api.put(`/kot/${kotId}/flags`, flags);
+export const getSoldOut = () => api.get("/kot/sold-out");
+export const setSoldOut = (productId: number, soldOut: boolean) => api.put(`/kot/sold-out/${productId}`, { sold_out: soldOut });
+export const requestTableBill = (tableId: number, requested: boolean) =>
+  api.put(`/kot/tables/${tableId}/bill-request`, { requested });
 export const getKitchenCancellations = () => api.get("/kot/kitchen-queue/cancellations");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });

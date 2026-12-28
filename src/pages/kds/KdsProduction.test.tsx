@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import KDSPage from "./KDSPage";
+import * as kotService from "../../services/creations/kotMasterService";
+import { useAuthStore } from "../../store/authStore";
+
+const printKot = vi.fn();
+vi.mock("../../hooks/useKotPrint", () => ({ useKotPrint: () => ({ printKot }) }));
+vi.mock("../../services/creations/kotMasterService", () => ({
+  getKitchenQueue: vi.fn(), getKdsSettings: vi.fn(), getKitchens: vi.fn(), setSoldOut: vi.fn(), setKotFlags: vi.fn(),
+  getExpoQueue: vi.fn(), setKotServed: vi.fn(),
+}));
+const playNewOrder = vi.fn();
+vi.mock("../../hooks/useUiClickSound", () => ({ useUiClickSound: () => ({ playNewOrder, playClick: vi.fn() }) }));
+
+const service = kotService as unknown as Record<string, ReturnType<typeof vi.fn>>;
+const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+const line = (id: number, name: string, over: object = {}) => ({
+  id, product_id: id * 10, product_name: name, qty: 1, unit: "Nos", line_status: "pending", kitchen_id: 7, specification: null, ...over,
+});
+const kot = (id: number, over: object = {}) => ({
+  id, kot_no: `KOT-${id}`, kot_date: at(3), table_name: null, order_type_name: null, order_mode: null, is_held: false,
+  narration: null, items: [line(id, `Dish ${id}`)], ...over,
+});
+const dineIn = kot(1, { table_name: "T1", order_mode: "Dine In" });
+const takeaway = kot(2, { order_mode: "Takeaway", order_meta_json: { token_number: "TA-1", priority: "rush", allergy: "Nuts" } });
+const delivery = kot(3, { order_mode: "Delivery" });
+const answer = (data: object[], over: object = {}) => ({ data: { version: String(Math.random()), data, refires: [], cancellations: [], sold_out: [], ...over } });
+const show = () => render(<KDSPage />, { wrapper: MemoryRouter });
+
+describe("kitchen screen in service", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    useAuthStore.setState({ role: "user", userId: 2, assignedKitchenId: 7 });
+    service.getKdsSettings.mockResolvedValue({ data: { data: null } });
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, takeaway, delivery]));
+    for (const name of ["setSoldOut", "setKotFlags", "setKotServed"]) service[name].mockResolvedValue({});
+  });
+  afterEach(cleanup);
+
+  it("filters by order type and tells table T1 from token TA-1", async () => {
+    show();
+    expect(await screen.findByText("Dine-in · Table T1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Takeaway 1" }));
+    expect(screen.getByText("Takeaway · Token TA-1")).toBeTruthy();
+    expect(screen.queryByText("KOT-1")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Online/ })).toBeNull();
+  });
+
+  it("puts a rush ticket first with its rush and allergy badges, and can take the rush off", async () => {
+    show();
+    const numbers = (await screen.findAllByText(/^KOT-\d$/)).map((n) => n.textContent);
+    expect(numbers).toEqual(["KOT-2", "KOT-1", "KOT-3"]);
+    expect(screen.getByText("Allergy: Nuts")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Rush", pressed: true }));
+    await waitFor(() => expect(service.setKotFlags).toHaveBeenCalledWith(2, { priority: null }));
+  });
+
+  it("stays silent while muted, also after a reload", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Mute sound" }));
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, kot(4)]));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("KOT-4")).toBeTruthy();
+    expect(playNewOrder).not.toHaveBeenCalled();
+    cleanup();
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn sound on" }));
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, kot(4), kot(5)]));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("KOT-5")).toBeTruthy();
+    expect(playNewOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("prints a ticket again, marked as a reprint", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Print KOT-2 again" }));
+    expect(printKot).toHaveBeenCalledWith(expect.objectContaining({
+      kot_no: "KOT-2", table_no: "TA-1", mode_tag: "REPRINT - TOKEN TA-1", items: [expect.objectContaining({ product_name: "Dish 2" })],
+    }));
+  });
+
+  it("marks a dish sold out only after a yes, and brings it back from the list", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark Dish 1 sold out" }));
+    expect(service.setSoldOut).not.toHaveBeenCalled();
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn], { sold_out: [{ product_id: 10, product_name: "Dish 1", since: at(0) }] }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Mark sold out" })).getByRole("button", { name: "Sold out" }));
+    await waitFor(() => expect(service.setSoldOut).toHaveBeenCalledWith(10, true));
+    fireEvent.click(await screen.findByRole("button", { name: "Sold out (1)" }));
+    expect(screen.queryByRole("button", { name: "Mark Dish 1 sold out" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back on menu" }));
+    await waitFor(() => expect(service.setSoldOut).toHaveBeenCalledWith(10, false));
+  });
+
+  it("shows the pass: all stations of a table on one card, served only when everything is ready", async () => {
+    const round = (id: number, station: string, line_status: string) => ({
+      ...kot(id, { table_id: 5, table_name: "T5", order_mode: "Dine In", pos_order_id: 9 }), refires: [],
+      items: [{ ...line(id, `Dish ${id}`), line_status, kitchen_name: station, requires_kitchen: true }],
+    });
+    service.getExpoQueue.mockResolvedValue({ data: { version: "a", data: [round(1, "Grill", "completed"), round(2, "Bar", "in_progress")] } });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Expo" }));
+    const card = await screen.findByRole("region", { name: "Table T5" });
+    for (const text of ["Grill", "Bar", "1 of 2 ready", "KOT-1, KOT-2"]) expect(within(card).getByText(text)).toBeTruthy();
+    expect((within(card).getByRole("button", { name: "Served" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    service.getExpoQueue.mockResolvedValue({ data: { version: "b", data: [round(1, "Grill", "completed"), round(2, "Bar", "completed")] } });
+    show(); // the screen remembers that it is the pass
+    fireEvent.click(await screen.findByRole("button", { name: "Served" }));
+    await waitFor(() => expect(service.setKotServed.mock.calls).toEqual([[1, true], [2, true]]));
+  });
+});
