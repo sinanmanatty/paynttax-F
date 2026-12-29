@@ -1,11 +1,12 @@
 // UOM v3 (S8-S13) API calls. Every rule is enforced by the server; the UI only displays and submits.
 import api from "../../api/api";
+import { sharedGet } from "../../api/sharedGet";
 
 export const getAdoptionEvidence = (productId) => api.get(`/product/${productId}/base-unit/adoption`);
 export const adoptBaseUnit = (productId, unitId, reason) =>
   api.post(`/product/${productId}/base-unit/adopt`, { unit_id: unitId, reason });
 
-export const getInventoryFeatures = () => api.get("/inventory/feature-settings");
+export const getInventoryFeatures = () => sharedGet("/inventory/feature-settings");
 export const setInventoryFeature = (feature, enabled) =>
   api.put(`/inventory/feature-settings/${feature}`, { enabled });
 
