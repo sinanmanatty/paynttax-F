@@ -12,16 +12,22 @@ export const V2_HOLD_UNAVAILABLE =
 
 export type KotLink = { id: number; pos_order_id?: number | null };
 
+type DraftCharge = { status: string; source?: string; edited?: boolean; removed?: boolean };
+
+// What a person decided about the charges. The order that is made when a held one is resumed gets its automatic charges
+// again by itself, as they were set up.
+const decided = (c: DraftCharge) => (c.status === "active" ? c.source !== "auto" || c.edited : c.source === "auto" && c.removed);
+
 // Hold only saves cart + orderMeta locally, so an unsent V2 draft (which owns
 // server-side charges) cannot be held without losing them. Hold/Recall for
 // V2 drafts is deliberately NOT implemented.
 export function holdBlockedReason(
   chargesV2: boolean,
-  order: { status: string; charges?: { status: string }[] } | null | undefined,
+  order: { status: string; charges?: DraftCharge[] } | null | undefined,
 ) {
   if (!chargesV2 || order?.status !== "draft") return undefined;
-  // A draft whose charges were all removed has nothing to lose (unknown charges stay blocked).
-  if (order.charges && !order.charges.some((c) => c.status === "active")) return undefined;
+  // A draft nobody touched has nothing to lose (unknown charges stay blocked).
+  if (order.charges && !order.charges.some(decided)) return undefined;
   return V2_HOLD_UNAVAILABLE;
 }
 
@@ -103,27 +109,6 @@ export function createResponseGate() {
       floor = issued;
     },
   };
-}
-
-type V2ChargeAmount = {
-  amount: string;
-  status: string;
-  billed?: boolean;
-  tax_exempt?: boolean;
-  tax_rate?: string | null;
-  tax_inclusive?: boolean | null;
-};
-
-// Unbilled charges as exclusive-mode preview lines. An inclusive tax is taken out of the amount, so the cart
-// total matches the bill the server creates.
-export function v2ChargeLines(charges: V2ChargeAmount[]) {
-  return charges
-    .filter((c) => c.status === "active" && !c.billed)
-    .map((c) => {
-      const amount = parseFloat(c.amount) || 0;
-      const tax_pct = c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0;
-      return { qty: 1, rate: c.tax_inclusive ? amount / (1 + tax_pct / 100) : amount, discount_pct: 0, tax_pct };
-    });
 }
 
 export class StaleOrderError extends Error {

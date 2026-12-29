@@ -56,6 +56,10 @@ describe("openOrderAmount", () => {
     expect(openOrderAmount([round])).toBe(136.5);
     expect(openOrderAmount([round, { unbilled_grand_total: 42, order_charges_total: 31.5 }])).toBe(178.5);
   });
+  it("adds the charges of each order when a table has two", () => {
+    const round = (pos_order_id: number, order_charges_total: number) => ({ unbilled_grand_total: 100, pos_order_id, order_charges_total });
+    expect(openOrderAmount([round(1, 10), round(1, 10), round(2, 7)])).toBe(317);
+  });
   it("is just the rounds when there are no charges or an older backend sends none", () => {
     expect(openOrderAmount([{ unbilled_grand_total: 105 }, { unbilled_grand_total: 42, order_charges_total: 0 }])).toBe(147);
   });

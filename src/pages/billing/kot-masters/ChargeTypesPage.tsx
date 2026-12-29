@@ -7,12 +7,17 @@ import {
   createPosChargeType,
   listPosChargeTypes,
   updatePosChargeType,
+  type ChargeBasis,
   type ChargeTreatment,
   type PosChargeType,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
+import { getAllBranches } from "../../../services/creations/branchService";
 import { getAllTaxes } from "../../../services/creations/taxService";
 import { searchLedgers } from "../../../services/creations/ledgerService";
+import { getResponseList } from "../../../utils/apiResponse";
+import { formatMoney } from "../../../utils/currency";
+import { BASIS_TEXT, rateText } from "../orderCharges";
 import ChargesActivation from "./ChargesActivation";
 import {
   buildChargeTypePayload,
@@ -26,6 +31,7 @@ import {
 
 type TaxOption = { id: number; label: string };
 type LedgerOption = { id: number; label: string };
+type BranchOption = { id: number; name: string };
 
 const MODES: { value: PosOrderMode; label: string }[] = [
   { value: "dine_in", label: "Dine In" },
@@ -49,6 +55,16 @@ const TREATMENTS: { value: ChargeTreatment; label: string; hint: string; noLedge
   },
 ];
 
+const amountText = (ct: PosChargeType) =>
+  ct.calculation === "percent" ? `${rateText(ct.percent)} ${BASIS_TEXT[ct.basis]}` : formatMoney(Number(ct.default_amount));
+
+const ordersText = (ct: PosChargeType) => {
+  if (ct.auto_apply_modes.length === 0) return "-";
+  const modes = MODES.filter((m) => ct.auto_apply_modes.includes(m.value)).map((m) => m.label).join(", ");
+  if (!ct.auto_apply) return `Suggested on ${modes}`;
+  return `By itself on ${modes}${ct.branch_ids.length ? ` (${ct.branch_ids.length} ${ct.branch_ids.length === 1 ? "branch" : "branches"})` : ""}`;
+};
+
 const rows = (res: any): any[] => {
   const d = res?.data?.data ?? res?.data ?? [];
   return Array.isArray(d) ? d : [];
@@ -67,6 +83,7 @@ export default function ChargeTypesPage() {
 
   const [types, setTypes] = useState<PosChargeType[]>([]);
   const [taxes, setTaxes] = useState<TaxOption[]>([]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [ledgers, setLedgers] = useState<LedgerOption[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
@@ -97,6 +114,13 @@ export default function ChargeTypesPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    getAllBranches()
+      .then((res) => setBranches(getResponseList(res).map((b: any) => ({ id: Number(b.id), name: String(b.name) }))))
+      .catch(() => setBranches([]));                       // the charge is then for all branches, as the form says
+  }, [isAdmin]);
 
   // The server lists the ledgers that fit the side picked. Read again when the owner comes back from Ledger Master.
   const editing = editingId !== null;
@@ -139,6 +163,8 @@ export default function ChargeTypesPage() {
 
   const toggleMode = (m: PosOrderMode) =>
     setForm((f) => ({ ...f, modes: f.modes.includes(m) ? f.modes.filter((x) => x !== m) : [...f.modes, m] }));
+  const toggleBranch = (id: number) =>
+    setForm((f) => ({ ...f, branch_ids: f.branch_ids.includes(id) ? f.branch_ids.filter((x) => x !== id) : [...f.branch_ids, id] }));
 
   const save = async () => {
     const isNew = editingId === "new";
@@ -176,15 +202,15 @@ export default function ChargeTypesPage() {
           <div>
             <h1 className="text-lg font-semibold text-gray-900">Charge Types</h1>
             <p className="text-xs text-gray-500">
-              Packaging, delivery, service charge and government fees. Each has its own tax and ledger. Order modes are
-              suggestions only; staff still add the charge at the till.
+              Packaging, delivery, service charge and government fees. Each has its own tax and ledger, and is added by
+              staff at the till or by itself. Changes are for new orders: bills and running orders keep what they have.
             </p>
           </div>
           {isAdmin && (
             <button
               type="button"
               onClick={openNew}
-              className="rounded-md bg-[#0146AD] px-3 py-1.5 text-sm font-semibold text-white"
+              className="ml-4 shrink-0 rounded-md bg-[#0146AD] px-3 py-1.5 text-sm font-semibold text-white"
             >
               + Add charge type
             </button>
@@ -208,7 +234,7 @@ export default function ChargeTypesPage() {
                 <th>Tax</th>
                 <th>Booked as</th>
                 <th>Ledger</th>
-                <th>Suggested on</th>
+                <th>Added</th>
                 <th>Status</th>
                 <th />
               </tr>
@@ -219,11 +245,11 @@ export default function ChargeTypesPage() {
                   <td className="py-2 font-mono text-xs">{ct.code}</td>
                   <td>{ct.name}</td>
                   <td className="capitalize">{ct.kind}</td>
-                  <td>{ct.default_amount}</td>
+                  <td>{amountText(ct)}</td>
                   <td>{taxLabel(ct)}</td>
                   <td>{ct.accounting_treatment === "liability" ? "Liability" : "Income"}</td>
                   <td>{ct.ledger_name ?? (ct.revenue_ledger_id == null ? "Not set" : "Set")}</td>
-                  <td>{(ct.suggest_modes ?? []).join(", ") || "-"}</td>
+                  <td>{ordersText(ct)}</td>
                   <td>
                     {!ct.is_active ? "Inactive" : ct.configured ? "Ready" : "Incomplete"}
                   </td>
@@ -285,16 +311,65 @@ export default function ChargeTypesPage() {
                     <option value="other">Other</option>
                   </select>
                 </label>
-                <label className="block">
-                  Default amount
-                  <input
-                    className="mt-1 w-full rounded border px-2 py-1"
-                    aria-label="Default amount"
-                    inputMode="decimal"
-                    value={form.default_amount}
-                    onChange={(e) => setForm({ ...form, default_amount: e.target.value })}
-                  />
-                </label>
+                <fieldset>
+                  <legend>How is it charged?</legend>
+                  <div className="mt-1 flex flex-wrap gap-4">
+                    {([["fixed", "Fixed amount"], ["percent", "Percentage of the food"]] as const).map(([value, label]) => (
+                      <label key={value} className="flex items-center gap-1">
+                        <input
+                          type="radio"
+                          name="calculation"
+                          checked={form.calculation === value}
+                          onChange={() => setForm({ ...form, calculation: value })}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  {form.calculation === "fixed" ? (
+                    <label className="mt-2 block">
+                      Amount
+                      <input
+                        className="mt-1 w-full rounded border px-2 py-1"
+                        aria-label="Amount"
+                        inputMode="decimal"
+                        value={form.default_amount}
+                        onChange={(e) => setForm({ ...form, default_amount: e.target.value })}
+                      />
+                    </label>
+                  ) : (
+                    <>
+                      <div className="mt-2 flex gap-2">
+                        <label className="block w-28">
+                          Percentage
+                          <input
+                            className="mt-1 w-full rounded border px-2 py-1"
+                            aria-label="Percentage"
+                            inputMode="decimal"
+                            placeholder="10"
+                            value={form.percent}
+                            onChange={(e) => setForm({ ...form, percent: e.target.value })}
+                          />
+                        </label>
+                        <label className="block flex-1">
+                          Counted on
+                          <select
+                            className="mt-1 w-full rounded border px-2 py-1"
+                            aria-label="Counted on"
+                            value={form.basis}
+                            onChange={(e) => setForm({ ...form, basis: e.target.value as ChargeBasis })}
+                          >
+                            <option value="after_discount">Food after discount</option>
+                            <option value="before_discount">Food before discount</option>
+                          </select>
+                        </label>
+                      </div>
+                      <span className="mt-1 block text-xs text-gray-500">
+                        Food and drinks without tax. Other charges are never counted in.
+                      </span>
+                    </>
+                  )}
+                </fieldset>
                 <fieldset>
                   <legend>Whose money is it?</legend>
                   {TREATMENTS.map((t) => (
@@ -368,15 +443,51 @@ export default function ChargeTypesPage() {
                   )}
                 </label>
                 <fieldset>
-                  <legend>Suggested on modes</legend>
-                  <div className="mt-1 flex flex-wrap gap-3">
-                    {MODES.map((m) => (
-                      <label key={m.value} className="flex items-center gap-1">
-                        <input type="checkbox" checked={form.modes.includes(m.value)} onChange={() => toggleMode(m.value)} />
-                        {m.label}
+                  <legend>Who adds it?</legend>
+                  <div className="mt-1 flex flex-wrap gap-4">
+                    {([[false, "Staff, at the till"], [true, "It is added by itself"]] as const).map(([value, label]) => (
+                      <label key={label} className="flex items-center gap-1">
+                        <input
+                          type="radio"
+                          name="automatic"
+                          checked={form.automatic === value}
+                          onChange={() => setForm({ ...form, automatic: value })}
+                        />
+                        {label}
                       </label>
                     ))}
                   </div>
+                  <div className="mt-2" role="group" aria-label="Orders">
+                    {form.automatic ? "On every new order of" : "Suggest it on"}
+                    <div className="mt-1 flex flex-wrap gap-3">
+                      {MODES.map((m) => (
+                        <label key={m.value} className="flex items-center gap-1">
+                          <input type="checkbox" checked={form.modes.includes(m.value)} onChange={() => toggleMode(m.value)} />
+                          {m.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  {form.automatic && branches.length > 1 && (
+                    <div className="mt-2" role="group" aria-label="Branches">
+                      In these branches (none ticked: all)
+                      <div className="mt-1 flex max-h-28 flex-wrap gap-3 overflow-y-auto">
+                        {branches.map((b) => (
+                          <label key={b.id} className="flex items-center gap-1">
+                            <input type="checkbox" checked={form.branch_ids.includes(b.id)} onChange={() => toggleBranch(b.id)} />
+                            {b.name}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {form.automatic && (
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Staff can still take it off an order.
+                      {form.kind === "other" && form.treatment === "income"
+                        && " Some countries do not allow a service charge on every bill: check your local rules."}
+                    </span>
+                  )}
                 </fieldset>
                 <label className="flex items-center gap-2">
                   <input

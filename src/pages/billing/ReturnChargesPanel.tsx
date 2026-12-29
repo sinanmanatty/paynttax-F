@@ -15,7 +15,12 @@ export default function ReturnChargesPanel({ charges, onChange, readOnly = false
   return (
     <fieldset disabled={readOnly} className="rounded-xl border border-gray-200 p-3 text-sm">
       <legend className="px-1 font-medium text-[#1b2b52]">Charges on this bill</legend>
-      {!readOnly && <p className="mb-2 text-xs text-slate-500">Tick what goes back to the customer. Amounts include tax.</p>}
+      {!readOnly && (
+        <p className="mb-2 text-xs text-slate-500">
+          Tick what goes back to the customer. Amounts include tax.
+          {charges.some((c) => c.percent) && " A percentage follows the items you return until you type an amount."}
+        </p>
+      )}
       <div className="max-w-3xl space-y-2">
         {charges.map((charge) => {
           const left = charge.remaining_total > settledWithin();
@@ -28,7 +33,7 @@ export default function ReturnChargesPanel({ charges, onChange, readOnly = false
                   checked={charge.picked}
                   disabled={!left}
                   onChange={(e) => set(charge.source_invoice_item_id, {
-                    picked: e.target.checked, amount: e.target.checked ? String(roundMoney(charge.remaining_total)) : "",
+                    picked: e.target.checked, typed: false, amount: e.target.checked ? String(roundMoney(charge.remaining_total)) : "",
                   })}
                 />
                 <span>
@@ -45,7 +50,7 @@ export default function ReturnChargesPanel({ charges, onChange, readOnly = false
                 step={moneyStep()}
                 value={charge.amount}
                 disabled={!charge.picked}
-                onChange={(e) => set(charge.source_invoice_item_id, { amount: e.target.value })}
+                onChange={(e) => set(charge.source_invoice_item_id, { amount: e.target.value, typed: true })}
                 className="h-9 w-32 rounded-md border border-gray-300 px-2 text-right disabled:bg-gray-50"
               />
               {!readOnly && (

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createGuardedOrder,
   createResponseGate,
-  v2ChargeLines,
   holdBlockedReason,
   sentOrderLink,
   settlementBlockedReason,
@@ -25,20 +24,16 @@ describe("holdBlockedReason", () => {
     expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "voided" }] })).toBeUndefined();
     expect(holdBlockedReason(true, { status: "draft", charges: [{ status: "active" }] })).toBeTruthy();
   });
+  it("lets automatic charges go that nobody touched: the resumed order gets them again", () => {
+    const held = (...charges: { status: string; source: string; edited?: boolean; removed?: boolean }[]) => !holdBlockedReason(true, { status: "draft", charges });
+    expect(held({ status: "active", source: "auto" }, { status: "voided", source: "manual", removed: true })).toBe(true);
+    expect(held({ status: "voided", source: "auto" })).toBe(true);                       // the order changed its mode
+    expect(held({ status: "active", source: "auto", edited: true })).toBe(false);
+    expect(held({ status: "voided", source: "auto", removed: true })).toBe(false);
+    expect(held({ status: "active", source: "auto" }, { status: "active", source: "manual" })).toBe(false);
+  });
   it("is inert when V2 is OFF", () => {
     expect(holdBlockedReason(false, { status: "draft" })).toBeUndefined();
-  });
-});
-
-describe("v2ChargeLines", () => {
-  const charge = { amount: "10.00", status: "active", tax_rate: "5.000" };
-  it("takes an inclusive tax out of the amount and leaves an exclusive one as is", () => {
-    const [incl, excl] = v2ChargeLines([{ ...charge, tax_inclusive: true }, { ...charge, tax_inclusive: false }]);
-    expect(incl.rate * (1 + incl.tax_pct / 100)).toBeCloseTo(10, 6);
-    expect(excl.rate).toBe(10);
-  });
-  it("skips voided and billed charges", () => {
-    expect(v2ChargeLines([{ ...charge, status: "voided" }, { ...charge, billed: true }])).toEqual([]);
   });
 });
 

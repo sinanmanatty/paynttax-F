@@ -14,7 +14,7 @@ import {
 } from "./salesReturnCustomer";
 import { isWalkInBill, planWalkInRefund } from "./walkInRefund";
 import ReturnChargesPanel from "./ReturnChargesPanel";
-import { addComponents, chargeProblem, chargesOfReturn, chargesPaidBack, sharedRate, type ReturnCharge } from "./returnCharges";
+import { addComponents, chargeProblem, chargesOfReturn, chargesPaidBack, followGoods, sharedRate, type ReturnCharge } from "./returnCharges";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
@@ -329,7 +329,8 @@ export default function SalesReturnPage() {
 
   // POS charges of the bill (packaging, service charge, a government fee) stand outside the item table and are paid back
   // by amount. The states above are the goods alone; the card, the refund and the print need both.
-  const [returnCharges, setReturnCharges] = useState<ReturnCharge[]>([]);
+  const [chargesOfBill, setReturnCharges] = useState<ReturnCharge[]>([]);
+  const returnCharges = followGoods(chargesOfBill, subTotal);
   const chargesBack = chargesPaidBack(returnCharges, formState.tax_mode || "exclusive");
   const returnSubTotal = subTotal + chargesBack.net;
   const returnTax = taxAmount + chargesBack.tax;

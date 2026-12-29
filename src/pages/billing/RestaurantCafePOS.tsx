@@ -57,14 +57,15 @@ import {
   createGuardedOrder,
   holdBlockedReason,
   createResponseGate,
-  v2ChargeLines,
   sentOrderLink,
   type KotLink,
   settlementBlockedReason,
   StaleOrderError,
   withKnownKot,
 } from "./posChargesGuards";
+import { chargesOnScreen, previewBill } from "./orderCharges";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
+import { useChargeTypes } from "../../components/POS/rc/useChargeTypes";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
@@ -88,8 +89,6 @@ import { createCheckoutStore, isUncertainOutcome } from "../../components/paymen
 
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotCancelItems, buildKotReprintItems } from "../../utils/kotTicketLines";
 import { canRefire } from "../../utils/kotRefire";
-import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
-import { calcTaxTotals } from "../../utils/taxCalculation";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
 import { handleButtonTapSound } from "../../utils/clickSound";
 import { CustomerModal, NarrationModal } from "../../components/POS/modals";
@@ -396,16 +395,19 @@ export default function RestaurantCafePOS() {
   // POS V2 additional charges are billed on their own (own tax, no share of the
   // header discount -- same as backend settlement), so they are added after the
   // discounted product totals. They live on the server order, never in `cart`,
-  // so they cannot be counted twice.
-  const v2ChargeTotals = useMemo(() => {
-    const lines = chargesV2 && posOrder?.charges ? v2ChargeLines(posOrder.charges) : [];
-    if (lines.length === 0) return null;
-    return calcPreviewSalesInvoice(lines, "exclusive", 0).totals;
-  }, [chargesV2, posOrder?.charges]);
-  const cartSubtotal = calcTaxTotals(billingPricingCart.map((line) => calcPreviewSalesLine(line, "exclusive"))).sub_total
-    + (v2ChargeTotals?.sub_total ?? 0);
-  const cartGrandTotal = calcPreviewSalesInvoice(billingPricingCart, "exclusive", orderMeta.discountAmount).totals.grand_total
-    + (v2ChargeTotals?.grand_total ?? 0);
+  // so they cannot be counted twice. Until the first KOT makes the order, the
+  // charges the server will add to it by itself are shown.
+  const chargeTypes = useChargeTypes(chargesV2);
+  const posOrderMode = (orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN").toLowerCase() as PosOrderMode;
+  const nothingSentYet = cart.length > 0 && orderMeta.activeKotIds.length === 0;
+  const bill = useMemo(
+    () => previewBill(billingPricingCart, orderMeta.discountAmount, (goods) => (chargesV2
+      ? chargesOnScreen(posOrder, nothingSentYet ? { types: chargeTypes.types, mode: posOrderMode } : null, goods) : [])),
+    [billingPricingCart, orderMeta.discountAmount, chargesV2, posOrder, nothingSentYet, chargeTypes.types, posOrderMode],
+  );
+  // What a discount in percent is taken of: the food, never the charges.
+  const cartSubtotal = bill.food.sub_total;
+  const cartGrandTotal = bill.totals.grand_total;
   // Company Round Off (Settings > Accounting). The server applies the same step when auto_round_off is sent, so
   // the amount the cashier collects and the split below equal the invoice's final grand total.
   const { step: roundingStep, mode: roundingMode } = useSalesRounding();
@@ -974,7 +976,9 @@ export default function RestaurantCafePOS() {
         return posOrder;
       } catch (e: unknown) {
         if (e instanceof StaleOrderError) throw e; // screen was cleared meanwhile; nothing to tell the cashier
-        const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+        const answer = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+        const detail = answer?.data?.detail;
+        if (answer?.status === 409 && posOrder) void getPosOrder(posOrder.id).then(setPosOrder).catch(() => undefined);
         toast.error(
           typeof detail === "string" ? detail
             : e instanceof Error && !("response" in e) && !("isAxiosError" in e) ? e.message
@@ -1036,9 +1040,11 @@ export default function RestaurantCafePOS() {
           }
           if (orderMeta.tableId == null) handlePickTable();
         }
+        // The automatic charges of an order that has begun go with its mode.
+        if (chargesV2 && posOrder && kind) void ensurePosOrder(kind).catch(() => undefined);
       }
     },
-    [setOrderMeta, setFeeLine, chargesV2, orderMeta.tableId, canPickTable, handlePickTable],
+    [setOrderMeta, setFeeLine, chargesV2, posOrder, ensurePosOrder, orderMeta.tableId, canPickTable, handlePickTable],
   );
   const handleCancelOrderMode = useCallback(() => {
     setModeModalOpen(false);
@@ -1097,10 +1103,9 @@ export default function RestaurantCafePOS() {
       });
 
       if (chargesV2) {
-        // V2: no fee lines and no automatic charges. Mode selection only
-        // keeps an EXISTING order's mode in sync (the order itself is
-        // created with the first KOT round); charges are added explicitly
-        // in the Additional Charges section.
+        // V2: no fee lines. An EXISTING order gets the new mode, and with it
+        // the server swaps its automatic charges (the order itself is created
+        // with the first KOT round).
         if (posOrder) void ensurePosOrder(modeModalKind).catch(() => undefined);
       } else {
         setFeeLine(
@@ -1371,7 +1376,7 @@ export default function RestaurantCafePOS() {
   );
 
   const handleSettleBill = useSettleBill({
-    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, printSentKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal,
+    canSettleBill, settling, setSettling, settleLockRef, v2SettlementBlockedRef, setNotReadyPrompt, kitchenMode, cart, itemStatusById, splitMode, splitAmounts, splitBankLegs, paymentMode, orderMeta, bankId, cartPayable, posOrder, setPosOrder, settleStoreRef, sendToKot, printSentKot, chargesV2, todayKots, billQtyByKotItem, setBillQtyByKotItem, defaultEmployeeId, buildOrderMetaJsonWithNarration, setBillToPrint, applyKotBilling, setOrderMeta, loadTodayKots, resetOrder, clearLastKot, setPaymentMode, setBankId, setPayModeId, setSplitMode, setSplitAmounts, setSplitBankLegs, cartSubtotal, banks, cartGrandTotal, screenCharges: bill.charges,
   });
 
   const { heldOrders, handleHold, handleResumeHeld, handleDeleteHeld } = useRestaurantHeldOrders({
@@ -1990,15 +1995,15 @@ export default function RestaurantCafePOS() {
             customerName={orderMeta.customerName}
             onCustomerClick={() => setShowCustomerModal(true)}
             offerPreviews={offerPreviews}
-            v2Charges={posOrder?.charges}
+            v2Charges={bill.charges}
             roundOff={cartRoundOff}
             additionalChargesSlot={
               chargesV2 ? (
                 <AdditionalCharges
                   order={posOrder}
-                  orderMode={
-                    ((orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN").toLowerCase()) as PosOrderMode
-                  }
+                  charges={bill.charges}
+                  chargeTypes={chargeTypes}
+                  orderMode={posOrderMode}
                   canManage={canManageCharges}
                   onChange={setPosOrder}
                   ensureOrder={() =>

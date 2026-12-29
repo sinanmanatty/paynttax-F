@@ -11,13 +11,21 @@ export type PosOrderMode = "dine_in" | "takeaway" | "delivery" | "online";
 // tourism fee), so it is no part of sales.
 export type ChargeTreatment = "income" | "liability";
 
+// A fixed amount, or a percentage of the food and drinks of the bill without tax, before or after its discounts.
+export type ChargeCalculation = "fixed" | "percent";
+export type ChargeBasis = "after_discount" | "before_discount";
+
 export type PosOrderCharge = {
   id: number;
   charge_type_id: number;
   kind: string;
   name: string;
   description: string | null;
+  // Of a percentage: what it comes to for the food sent and not billed yet. The till works out its own (orderCharges.ts).
   amount: string;
+  calculation: ChargeCalculation;
+  percent: string | null;
+  basis: ChargeBasis;
   tax_id: number | null;
   tax_exempt: boolean;
   tax_rate: string | null;
@@ -25,8 +33,12 @@ export type PosOrderCharge = {
   accounting_treatment: ChargeTreatment;
   revenue_ledger_id: number | null;
   source: "auto" | "manual";
-  status: "active" | "voided";
+  // billed: a percentage that is on a bill. The rest of the order carries on with an active one.
+  status: "active" | "voided" | "billed";
   billed?: boolean;
+  // Taken off by a person, or its amount changed for this order.
+  removed?: boolean;
+  edited?: boolean;
 };
 
 export type PosOrder = {
@@ -47,7 +59,7 @@ export type PosOrder = {
   charges_tax_status: "computed_at_settlement";
   settlement_available: boolean;
   // Quick-add suggestions for the current mode (display only, never billed).
-  suggested_charges: { charge_type_id: number; code: string; name: string; kind: string; amount: string }[];
+  suggested_charges: { charge_type_id: number; code: string; name: string; kind: string; amount: string; percent: string | null }[];
 };
 
 export type PosChargeType = {
@@ -62,8 +74,16 @@ export type PosChargeType = {
   revenue_ledger_id: number | null;
   // null for waiters, and when no ledger is set.
   ledger_name: string | null;
+  calculation: ChargeCalculation;
+  percent: string | null;
+  basis: ChargeBasis;
+  // As set up: the order modes of the charge, whether the server adds it to them by itself, and where ([] = every branch).
   auto_apply_modes: PosOrderMode[];
+  auto_apply: boolean;
+  branch_ids: number[];
+  // For this till: the modes on which it offers the charge, and those on which an order gets it by itself.
   suggest_modes: PosOrderMode[];
+  auto_modes: PosOrderMode[];
   is_active: boolean;
   configured: boolean;
   // Display-only description of the configured tax treatment.
@@ -123,7 +143,12 @@ export type PosChargeTypeSave = {
   tax_exempt?: boolean;
   accounting_treatment?: ChargeTreatment;
   revenue_ledger_id?: number | null;
+  calculation?: ChargeCalculation;
+  percent?: string;
+  basis?: ChargeBasis;
   auto_apply_modes?: PosOrderMode[];
+  auto_apply?: boolean;
+  branch_ids?: number[];
   is_active?: boolean;
 };
 

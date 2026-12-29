@@ -1,9 +1,9 @@
 import { addonsOf, nestCart } from "../../../utils/cartAddons";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Armchair, ChevronDown, ChevronUp, Flame, MessageSquarePlus, MessageSquareText, Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
-import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
+import { calcPreviewSalesLine, type PreviewSalesLine } from "../../../utils/marginPreview";
 import type { OfferPreview, CartPromotionPreview } from "../../../services/billing/offerResolutionService";
 import POSOfferPopover from "../POSOfferPopover";
 import { offersForProduct } from "../../Billing/productOfferMatches";
@@ -14,11 +14,12 @@ import PosSalesUnitSelector from "./PosSalesUnitSelector";
 // @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
 import PosBatchAllocator from "./PosBatchAllocator";
 import { currencySign, formatMoney } from "../../../utils/currency";
-import { v2ChargeLines } from "../../../pages/billing/posChargesGuards";
+import { previewBill } from "../../../pages/billing/orderCharges";
+import type { PosOrderCharge } from "../../../services/billing/posOrderService";
 
 type Props = {
   cart: CartLine[];
-  pricingCart?: Parameters<typeof calcPreviewSalesInvoice>[0];
+  pricingCart?: PreviewSalesLine[];
   cartPromotionPreviews?: CartPromotionPreview[];
   declinedOfferCampaignIds?: number[];
   onToggleCartPromotion?: (id: number, apply: boolean) => void;
@@ -72,7 +73,7 @@ type Props = {
   // create_kot/create_invoice time.
   offerPreviews?: Record<number, OfferPreview>;
   additionalChargesSlot?: React.ReactNode;
-  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; tax_inclusive?: boolean | null; status: string; billed?: boolean }[];
+  v2Charges?: PosOrderCharge[];
   canVoidItem?: boolean;
   onVoidSentItem?: (line: CartLine) => void;
   /** Cook a sent dish again (managers only; leave out to hide it). */
@@ -157,30 +158,17 @@ export default function CartPanel({
   const productLines = nested.map((n) => n.line);
   const addonKeys = new Set(nested.filter((n) => n.isAddon).map((n) => n.line.line_key));
 
-  // POS V2 additional charges: server records on the active order. They are
-  // billed on their own (tax per charge, no share of the header discount --
-  // same rule as the backend settlement), so they are added AFTER the invoice
-  // discount was allocated over the product lines. Never part of `cart`, so
-  // they cannot be counted twice.
-  const chargeLines = useMemo(() => v2ChargeLines(v2Charges ?? []), [v2Charges]);
   // Invoice discount is allocated to the lines before tax (shared rule).
   // With the Total in the footer, the Subtotal / Discount / Charges / Tax breakdown sits under an arrow, closed until opened.
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Sent line whose "Bill now" box the cashier opened by tapping its quantity.
   const [billQtyOpen, setBillQtyOpen] = useState<number | null>(null);
   const showDetails = !totalInFooter || detailsOpen;
-  const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
+  // POS V2 additional charges are billed on their own (tax per charge, no share of the invoice discount). Never part of
+  // `cart`, so they cannot be counted twice.
+  const { food, totals } = previewBill(pricingCart ?? cart, discountAmount, () => v2Charges ?? []);
   // Charges have a row of their own below: the Subtotal is the goods alone, so the rows add up to the Total.
-  const goodsSubTotal = productTotals.sub_total - cart.reduce((sum, line) => sum + (line.isFeeLine ? line.qty * line.rate : 0), 0);
-  const totals = useMemo(() => {
-    if (chargeLines.length === 0) return productTotals;
-    const ch = calcPreviewSalesInvoice(chargeLines, "exclusive", 0).totals;
-    return {
-      ...productTotals,
-      tax_amount: productTotals.tax_amount + ch.tax_amount,
-      grand_total: productTotals.grand_total + ch.grand_total,
-    };
-  }, [productTotals, chargeLines]);
+  const goodsSubTotal = food.sub_total - cart.reduce((sum, line) => sum + (line.isFeeLine ? line.qty * line.rate : 0), 0);
 
   return (
     <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[440px] xl:w-[500px] 2xl:w-[560px]">

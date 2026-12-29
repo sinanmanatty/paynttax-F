@@ -3,8 +3,9 @@ import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, valida
 import type { PosChargeType } from "../../../services/billing/posOrderService";
 
 const ct = (over: Partial<PosChargeType> = {}): PosChargeType => ({
-  id: 1, code: "PACKAGING", name: "Packaging", kind: "packaging", default_amount: "10.00",
-  tax_id: 5, tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 9, ledger_name: "Packaging Income", auto_apply_modes: ["takeaway"], suggest_modes: ["takeaway"],
+  id: 1, code: "PACKAGING", name: "Packaging", kind: "packaging", default_amount: "10.00", calculation: "fixed", percent: null, basis: "after_discount",
+  tax_id: 5, tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 9, ledger_name: "Packaging Income", auto_apply_modes: ["takeaway"],
+  auto_apply: false, branch_ids: [], suggest_modes: [], auto_modes: [],
   is_active: true, configured: true, tax_label: "GST 5%", tax_rate: "5", tax_inclusive: false, ...over,
 });
 
@@ -49,6 +50,37 @@ describe("buildChargeTypePayload", () => {
   });
 });
 
+describe("a percentage, and a charge added by itself", () => {
+  const service = ct({ kind: "other", name: "Service Charge", default_amount: "0.00", calculation: "percent", percent: "12.5", basis: "before_discount",
+    auto_apply: true, auto_apply_modes: ["dine_in"], branch_ids: [4] });
+
+  it("opens and saves the rule as it is, and never sends an amount with a percentage", () => {
+    const payload = buildChargeTypePayload(formFromChargeType(service), false);
+    expect(payload).toMatchObject({ calculation: "percent", percent: "12.5", basis: "before_discount", auto_apply: true, auto_apply_modes: ["dine_in"], branch_ids: [4] });
+    expect(payload.default_amount).toBeUndefined();
+    expect(buildChargeTypePayload({ ...formFromChargeType(service), default_amount: "6" }, false).default_amount).toBeUndefined();
+  });
+
+  it("back to a fixed amount added by staff leaves no rate and no branches behind", () => {
+    const payload = buildChargeTypePayload({ ...formFromChargeType(service), calculation: "fixed", default_amount: "6", automatic: false }, false);
+    expect(payload).toMatchObject({ calculation: "fixed", default_amount: "6", auto_apply: false, branch_ids: [] });
+    expect(payload.percent).toBeUndefined();
+  });
+
+  it.each(["", "0", "-1", "100.001", "1.2345", "abc", "1e1"])("refuses %o as a percentage", (percent) => {
+    expect(validateChargeTypeForm({ ...formFromChargeType(service), percent }, false)).toMatch(/percentage above 0/);
+  });
+
+  it("needs orders, and an amount or a percentage, to add a charge by itself", () => {
+    const form = formFromChargeType(service);
+    expect(validateChargeTypeForm(form, false)).toBe("");
+    expect(validateChargeTypeForm({ ...form, percent: "100" }, false)).toBe("");
+    expect(validateChargeTypeForm({ ...form, modes: [] }, false)).toMatch(/Choose the orders/);
+    expect(validateChargeTypeForm({ ...form, calculation: "fixed", default_amount: "0.00" }, false)).toMatch(/added by itself needs an amount/);
+    expect(validateChargeTypeForm({ ...form, kind: "delivery" }, false)).toBe("");              // 12.5% needs no amount
+  });
+});
+
 describe("validateChargeTypeForm", () => {
   it("requires code on new and name always", () => {
     expect(validateChargeTypeForm(emptyChargeTypeForm(), true)).toMatch(/Code/);
@@ -82,6 +114,10 @@ describe("turning charges on", () => {
   it("needs an amount for packaging and delivery, not for other charges", () => {
     expect(unreadyChargeNames([ct({ default_amount: "0.00" }),
       ct({ name: "Service", kind: "other", default_amount: "0.00" })])).toEqual(["Packaging"]);
+  });
+  it("a percentage is an amount, and an automatic charge needs one whatever its kind", () => {
+    const zero = { default_amount: "0.00" };
+    expect(unreadyChargeNames([ct({ ...zero, calculation: "percent", percent: "5" }), ct({ ...zero, name: "Cover", kind: "other", auto_apply: true })])).toEqual(["Cover"]);
   });
   it("explains a refusal", () => {
     const refusal = (detail: unknown) => ({ response: { status: 409, data: { detail } } });

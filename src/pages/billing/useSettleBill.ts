@@ -9,6 +9,7 @@ import { hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { shouldAutoPrintKot } from "../../utils/kitchenMode";
 import type { RestaurantInvoice } from "../../utils/restaurantBillPrint";
 import { isCodOrder, kotSendFailureMessage } from "./restaurantOrderMeta";
+import { sameCharges } from "./orderCharges";
 import {
   buildBilledKotItems,
   buildLegacyInvoiceItems,
@@ -63,6 +64,8 @@ export interface SettleBillDeps {
   cartSubtotal: any;
   banks: any;
   cartGrandTotal: any;
+  /** The charges in the total the cashier sees (chargesOnScreen). */
+  screenCharges: any;
 }
 
 /** Settle Bill (V2 order settle or legacy invoice). Moved verbatim out of RestaurantCafePOS.tsx. */
@@ -110,6 +113,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     cartSubtotal,
     banks,
     cartGrandTotal,
+    screenCharges,
   } = deps;
 
   const handleSettleBill = useCallback(async (printAfter = false, ignoreNotReady = false, codCashReceived = false) => {
@@ -195,6 +199,13 @@ export function useSettleBill(deps: SettleBillDeps) {
             /* keep going */
           }
         }
+      }
+
+      // The order's own charges were read only now. The guest pays what the screen said: if that was something else, the
+      // right total is on screen from here on and the cashier bills again.
+      if (currentPosOrder && currentPosOrder !== posOrder && !sameCharges(screenCharges, currentPosOrder.charges)) {
+        toast.error("The charges of this order are not what was shown. Check the new total, then bill again", { duration: 8000 });
+        return;
       }
 
       // Billing a KOT requires the kitchen stage to be "completed" first
@@ -385,6 +396,7 @@ export function useSettleBill(deps: SettleBillDeps) {
     applyKotBilling,
     setOrderMeta,
     loadTodayKots,
+    screenCharges,
   ]);
 
   return handleSettleBill;

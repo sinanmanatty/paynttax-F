@@ -3,7 +3,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import ReturnChargesPanel from "./ReturnChargesPanel";
-import { addComponents, chargeFromSource, chargeProblem, chargesOfReturn, chargesPaidBack, sharedRate, type ReturnCharge } from "./returnCharges";
+import { addComponents, chargeFromSource, chargeProblem, chargesOfReturn, chargesPaidBack, followGoods, sharedRate, type ReturnCharge } from "./returnCharges";
 
 afterEach(cleanup);
 const line = (id: number, product_name: string, charge: Record<string, unknown>, more = {}) =>
@@ -55,6 +55,46 @@ describe("charges paid back", () => {
     expect(addComponents([{ component_name: "CGST", amount: 1 }], [{ component_name: "CGST", amount: 0.5 }, { component_name: "Cess", amount: 0.1 }]))
       .toEqual([{ component_name: "CGST", amount: 1.5 }, { component_name: "Cess", amount: 0.1 }]);
     expect([sharedRate(5, [5]), sharedRate(5, [18]), sharedRate(null, [5]), sharedRate(null, []), sharedRate("multiple", [5])]).toEqual([5, "multiple", 5, null, "multiple"]);
+  });
+});
+
+describe("a percentage paid back", () => {
+  // 10% service charge and 5% VAT on 180 of goods.
+  const rate = line(3, "Service Charge 10%", { accounting_treatment: "income", percent: 10, goods: 180, total: 18.9, tax: 0.9, remaining_total: 18.9, remaining_tax: 0.9 }, { tax_pct: 5 });
+  const back = (charge: ReturnCharge, goods: number) => followGoods([charge], goods)[0].amount;
+
+  it("follows the goods that come back until an amount is typed", () => {
+    const ticked = pick(rate, "18.9");
+    expect([90, 60, 180, 200].map((goods) => back(ticked, goods))).toEqual(["9.45", "6.3", "18.9", "18.9"]);
+    expect(back(ticked, 0)).toBe("18.9");                                                // the food was fine, only the charge goes back
+    expect(back({ ...ticked, amount: "5", typed: true }, 90)).toBe("5");
+    expect(back(rate, 90)).toBe("");
+  });
+
+  it("never offers more than is left, and leaves a fixed charge alone", () => {
+    expect(back(pick({ ...rate, remaining_total: 4 }, "4"), 90)).toBe("4");
+    expect(back(pick(service, "10.5"), 90)).toBe("10.5");
+  });
+
+  it("keeps the amount of a saved draft", () => {
+    const [saved] = chargesOfReturn([{ source_invoice_item_id: 3, total: 2, charge_treatment: "income" }], [rate]);
+    expect(back(saved, 90)).toBe("2");
+  });
+
+  it("on screen the amount moves with the items, and stays once typed", () => {
+    const Host = ({ goods }: { goods: number }) => {
+      const [charges, setCharges] = useState([rate]);
+      return <ReturnChargesPanel charges={followGoods(charges, goods)} onChange={setCharges} />;
+    };
+    const { rerender } = render(<Host goods={180} />);
+    const amount = () => (screen.getByLabelText(/^Amount of Service Charge/) as HTMLInputElement).value;
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(amount()).toBe("18.9");
+    rerender(<Host goods={90} />);
+    expect(amount()).toBe("9.45");
+    fireEvent.change(screen.getByLabelText(/^Amount of Service Charge/), { target: { value: "7" } });
+    rerender(<Host goods={60} />);
+    expect(amount()).toBe("7");
   });
 });
 

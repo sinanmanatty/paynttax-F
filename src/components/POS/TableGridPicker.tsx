@@ -15,7 +15,7 @@
 // its callers' row-mapping until now). Each table card stays a single
 // button -- no sub-buttons -- so it remains one massive touch target.
 import { useEffect, useState } from "react";
-import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
+import { kotHasNoActiveItems, openOrderAmount } from "../../utils/kotOpenAmount";
 import type { LoadStatus } from "../../utils/loadStatus";
 import { currencySign, formatMoney } from "../../utils/currency";
 import { currencyDecimals } from "../../utils/money";
@@ -40,6 +40,8 @@ export type ActiveKot = {
   billing_state: "not_billed" | "partially_billed" | "fully_billed";
   grand_total: number;
   unbilled_grand_total?: number | null;
+  pos_order_id?: number | null;
+  order_charges_total?: number | null;
   // Present on the KOT list payload; used to ignore KOTs whose every line is cancelled.
   items?: Array<{ line_status?: string | null; qty?: number | string | null; kitchen_id?: number | null }>;
   // Staff login that rang the order in (null for the owner account / older KOTs); drives the waiter's ready alert.
@@ -145,7 +147,7 @@ export default function TableGridPicker({
   const renderTable = (table: TableGridRow) => {
               const running = kotsForTable(activeKots, table.id);
               const occupied = running.length > 0;
-              const total = running.reduce((sum, k) => sum + kotOpenAmount(k), 0);
+              const total = openOrderAmount(running);
               const selected = selectedTableId === table.id;
               const covers = coversOf(running);
               const since = occupiedFor(running, now);

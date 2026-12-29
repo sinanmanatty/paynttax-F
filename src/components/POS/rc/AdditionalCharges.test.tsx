@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { useAuthStore } from "../../../store/authStore";
 import AdditionalCharges from "./AdditionalCharges";
+import { useChargeTypes } from "./useChargeTypes";
 
 const svc = vi.hoisted(() => ({
   addPosCharge: vi.fn(),
   createPosChargeType: vi.fn(),
   listPosChargeTypes: vi.fn(),
   updatePosCharge: vi.fn(),
+  voidPosCharge: vi.fn(),
 }));
 vi.mock("../../../services/billing/posOrderService", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -15,14 +19,22 @@ vi.mock("../../../services/billing/posOrderService", async (orig) => ({
   createPosChargeType: svc.createPosChargeType,
   listPosChargeTypes: svc.listPosChargeTypes,
   updatePosCharge: svc.updatePosCharge,
+  voidPosCharge: svc.voidPosCharge,
 }));
 
 const ct = (o: Record<string, unknown>) => ({
   id: 1, code: "X", name: "X", kind: "other", default_amount: "0.00", tax_id: 14,
-  tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 175, auto_apply_modes: [], suggest_modes: [],
+  tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 175, auto_apply_modes: [], suggest_modes: [], auto_modes: [],
+  calculation: "fixed", percent: null, basis: "after_discount",
   is_active: true, configured: true, tax_label: "GST 5%", tax_rate: 5, tax_inclusive: false, ...o,
 });
 
+/** As on the POS screen, which reads the charge types and hands them down. */
+function Charges(props: ComponentProps<typeof AdditionalCharges>) {
+  return <AdditionalCharges {...props} chargeTypes={useChargeTypes(true)} />;
+}
+
+beforeEach(() => useAuthStore.setState({ role: "admin" }));
 afterEach(cleanup);
 
 describe("AdditionalCharges: save a new charge for later orders", () => {
@@ -32,7 +44,7 @@ describe("AdditionalCharges: save a new charge for later orders", () => {
     svc.createPosChargeType.mockResolvedValue(ct({ id: 9, name: "Candle" }));
     const order = { id: 3, version: 7, status: "open", charges: [] };
     svc.addPosCharge.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ...order, version: 8 });
-    render(<AdditionalCharges order={order as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    render(<Charges order={order as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
     await waitFor(() => expect(svc.listPosChargeTypes).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     fireEvent.change(await screen.findByPlaceholderText(/Service Charge/i), { target: { value: "Candle" } });
@@ -58,7 +70,7 @@ describe("AdditionalCharges: a fee collected for others", () => {
     svc.addPosCharge.mockReset().mockResolvedValue({ id: 3, version: 8, status: "open", charges: [] });
     const charge = { id: 1, charge_type_id: 6, kind: "other", name: "Municipality Fee", description: null, amount: "7.00", tax_id: null, tax_exempt: true,
       tax_rate: null, accounting_treatment: "liability", revenue_ledger_id: 30, source: "manual", status: "active" };
-    render(<AdditionalCharges order={{ id: 3, version: 7, status: "open", charges: [charge] } as never} orderMode="dine_in" canManage defaultExpanded onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    render(<Charges order={{ id: 3, version: 7, status: "open", charges: [charge] } as never} orderMode="dine_in" canManage defaultExpanded onChange={vi.fn()} ensureOrder={vi.fn()} />);
     expect(screen.getByText(/fee we pay on/)).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
@@ -78,7 +90,7 @@ describe("AdditionalCharges: name and amount of the picked type", () => {
   it("a type with a default amount fills both in, the free-text one stays empty and is where the dialog opens", async () => {
     svc.listPosChargeTypes.mockReset().mockResolvedValue([
       ct({ id: 2, name: "Service Charge", default_amount: "10.00" }), ct({ id: 5, name: "Other" }), ct({ id: 6, name: "Fee", accounting_treatment: "liability" })]);
-    render(<AdditionalCharges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    render(<Charges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
     await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     const type = screen.getByLabelText("Charge Type") as HTMLSelectElement;
@@ -91,12 +103,101 @@ describe("AdditionalCharges: name and amount of the picked type", () => {
   });
 });
 
+describe("AdditionalCharges: a percentage, and charges added by themselves", () => {
+  const service = ct({ id: 4, name: "Service Charge", calculation: "percent", percent: "10", suggest_modes: ["dine_in"], tax_label: "VAT 5%", tax_rate: "5.0" });
+  const row = (over: Record<string, unknown> = {}) => ({ id: -4, charge_type_id: 4, kind: "other", name: "Service Charge", description: null, amount: "18", calculation: "percent",
+    percent: "10", basis: "after_discount", tax_id: 14, tax_exempt: false, tax_rate: "5.0", tax_inclusive: false, accounting_treatment: "income", source: "auto", status: "active", ...over });
+  const button = (name: string) => screen.queryByRole("button", { name }) as HTMLButtonElement | null;
+
+  it("is offered first where it is suggested, and is added without an amount", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([ct({ id: 5, name: "Other" }), service]);
+    svc.addPosCharge.mockReset().mockResolvedValue({ id: 3, version: 2, status: "open", charges: [] });
+    render(<Charges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect(button("+ Add")!.disabled).toBe(false));
+    fireEvent.click(button("+ Add")!);
+    expect((screen.getByLabelText("Charge Type") as HTMLSelectElement).value).toBe("4");
+    expect(screen.getByText(/10% of the food after discount, without tax/)).toBeTruthy();
+    expect([screen.queryByLabelText("Charge Name"), screen.queryByPlaceholderText("0.00"), screen.queryByRole("checkbox")]).toEqual([null, null, null]);
+    fireEvent.click(button("Add Charge")!);
+    await waitFor(() => expect(svc.addPosCharge).toHaveBeenCalledExactlyOnceWith(3, 4, 1));
+  });
+
+  it("is not offered first again once it is on the bill, nor on another kind of order", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([ct({ id: 5, name: "Other" }), service]);
+    const order = { id: 3, version: 1, status: "open", charges: [row({ id: 9 })] } as never;
+    const { rerender } = render(<Charges order={order} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    const preselected = async () => {
+      await waitFor(() => expect(button("+ Add")!.disabled).toBe(false));
+      fireEvent.click(button("+ Add")!);
+      const { value } = screen.getByLabelText("Charge Type") as HTMLSelectElement;
+      fireEvent.click(button("Cancel")!);
+      return value;
+    };
+    expect(await preselected()).toBe("5");
+    rerender(<Charges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="takeaway" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    expect(await preselected()).toBe("5");
+  });
+
+  it("shows what will be added before the order exists, and taking it off starts the order first", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([service]);
+    const opened = { id: 3, version: 1, status: "draft", charges: [row({ id: 70, status: "voided" }), row({ id: 71 })] };
+    const gone = { ...opened, version: 2, charges: [] };
+    svc.voidPosCharge.mockReset().mockResolvedValue(gone);
+    const ensureOrder = vi.fn().mockResolvedValue(opened);
+    const onChange = vi.fn();
+    render(<Charges order={null} charges={[row()] as never} canManage defaultExpanded onChange={onChange} ensureOrder={ensureOrder} />);
+    expect((await screen.findByText(/10% of the food after discount · VAT 5% · 5% excl. · automatic/)).textContent).toBeTruthy();
+    expect(screen.getByTestId("additional-charges").firstElementChild?.textContent).toContain("18.00");
+    expect(button("Edit")).toBeNull();                                                   // a percentage has no amount to type
+    fireEvent.click(button("Remove")!);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(gone));
+    expect(ensureOrder).toHaveBeenCalledTimes(1);
+    expect(svc.voidPosCharge).toHaveBeenCalledExactlyOnceWith(3, 71, 1, "removed at POS");
+  });
+
+  it("shows the order as it is when the server did not add the charge after all", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([service]);
+    svc.voidPosCharge.mockReset();
+    const opened = { id: 3, version: 1, status: "draft", charges: [] };
+    const onChange = vi.fn();
+    render(<Charges order={null} charges={[row()] as never} canManage defaultExpanded onChange={onChange} ensureOrder={async () => opened as never} />);
+    fireEvent.click(button("Remove")!);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(opened));
+    expect(svc.voidPosCharge).not.toHaveBeenCalled();
+  });
+
+  it("changes the amount of a fixed one for this order, and leaves out the part of a percentage on an earlier bill", async () => {
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([ct({ id: 6, name: "Bag", kind: "packaging", default_amount: "2.00" })]);
+    const bag = row({ id: -6, charge_type_id: 6, name: "Bag", amount: "2.00", calculation: "fixed", percent: null });
+    const opened = { id: 3, version: 1, status: "draft", charges: [{ ...bag, id: 80 }] };
+    svc.updatePosCharge.mockReset().mockResolvedValue(opened);
+    render(<Charges order={null} charges={[bag, row({ id: 60, status: "billed", billed: true, amount: "10.00" })] as never} canManage defaultExpanded onChange={vi.fn()}
+      ensureOrder={async () => opened as never} />);
+    expect(screen.getByText("(1)")).toBeTruthy();
+    expect(screen.getByTestId("additional-charges").firstElementChild?.textContent).toMatch(/2\.00$/);
+    fireEvent.click(button("Edit")!);
+    fireEvent.change(screen.getByDisplayValue("2"), { target: { value: "4" } });
+    fireEvent.click(button("Save Changes")!);
+    await waitFor(() => expect(svc.updatePosCharge).toHaveBeenCalledExactlyOnceWith(3, 80, "4", 1, "Bag"));
+  });
+
+  it("lets only the administrator save a charge for later orders", async () => {
+    useAuthStore.setState({ role: "user" });
+    svc.listPosChargeTypes.mockReset().mockResolvedValue([ct({ id: 5, name: "Other" })]);
+    render(<Charges order={{ id: 3, version: 1, status: "open", charges: [] } as never} canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    await waitFor(() => expect(button("+ Add")!.disabled).toBe(false));
+    fireEvent.click(button("+ Add")!);
+    fireEvent.change(screen.getByLabelText("Charge Name"), { target: { value: "Candle" } });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
 describe("AdditionalCharges: charge types changed elsewhere", () => {
   it("shows a type added after the page opened, and the new default amount", async () => {
     const pack = ct({ id: 1, name: "Packaging", kind: "packaging", default_amount: "5.00" });
     svc.listPosChargeTypes.mockReset().mockResolvedValueOnce([pack])
       .mockResolvedValue([{ ...pack, default_amount: "7.00" }, ct({ id: 2, name: "Service Charge", kind: "service" })]);
-    render(<AdditionalCharges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    render(<Charges order={{ id: 3, version: 1, status: "open", charges: [] } as never} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
     await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     expect(await screen.findByRole("option", { name: "Service Charge" })).toBeTruthy();
@@ -105,7 +206,7 @@ describe("AdditionalCharges: charge types changed elsewhere", () => {
 
   it("turns the button on when the first type is set up in another tab", async () => {
     svc.listPosChargeTypes.mockReset().mockResolvedValueOnce([]).mockResolvedValue([ct({ name: "Other" })]);
-    render(<AdditionalCharges order={null} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
+    render(<Charges order={null} orderMode="dine_in" canManage onChange={vi.fn()} ensureOrder={vi.fn()} />);
     await waitFor(() => expect(svc.listPosChargeTypes).toHaveBeenCalledTimes(1));
     fireEvent(window, new Event("focus"));
     await waitFor(() => expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(false));
@@ -282,7 +383,7 @@ describe("AdditionalCharges Popup UX", () => {
     svc.addPosCharge.mockResolvedValue({ id: 9, version: 2, status: "draft", charges: [] });
     const order = { id: 9, version: 1, status: "draft", charges: [] } as never;
     render(
-      <AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />,
+      <Charges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />,
     );
 
     const add = await screen.findByRole("button", { name: "+ Add" });
@@ -307,7 +408,7 @@ describe("AdditionalCharges Popup UX", () => {
       charges: [{ id: 7, charge_type_id: 3, name: "Other Charge", description: "Corkage", amount: "10.00", status: "active" }],
     } as never;
     svc.updatePosCharge.mockResolvedValue(order);
-    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+    render(<Charges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByDisplayValue("Corkage"), { target: { value: "Cake cutting" } });
@@ -322,7 +423,7 @@ describe("AdditionalCharges Popup UX", () => {
       id: 9, version: 5, status: "open",
       charges: [{ id: 7, charge_type_id: 3, name: "Packaging Charge", description: null, amount: "10.00", status: "active", billed: true }],
     } as never;
-    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+    render(<Charges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
 
     expect(await screen.findByText("Billed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
@@ -334,7 +435,7 @@ describe("AdditionalCharges Popup UX", () => {
   it("V2: + Add stays disabled with a warning when no type is configured", async () => {
     svc.listPosChargeTypes.mockResolvedValue([ct({ id: 1, kind: "packaging", configured: false })]);
     const order = { id: 9, version: 1, status: "draft", charges: [] } as never;
-    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />);
+    render(<Charges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} />);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect((screen.getByRole("button", { name: "+ Add" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -346,7 +447,7 @@ describe("AdditionalCharges Popup UX", () => {
       id: 9, version: 2, status: "open",
       charges: [{ id: 7, charge_type_id: 3, name: "Packaging Charge", description: null, amount: "10.00", status: "active", tax_id: null, tax_exempt: true, tax_rate: null }],
     } as never;
-    render(<AdditionalCharges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
+    render(<Charges order={order} canManage onChange={vi.fn()} ensureOrder={async () => order} defaultExpanded />);
 
     expect(await screen.findByText("Exempt")).toBeTruthy();
     expect(screen.queryByText(/GST 5%/)).toBeNull();

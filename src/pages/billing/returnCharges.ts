@@ -18,9 +18,14 @@ export interface ReturnCharge {
   remaining_qty: number;
   remaining_total: number;
   remaining_tax: number;
+  /** A percentage: its rate, and all goods of the bill before tax. */
+  percent?: number;
+  goods?: number;
   picked: boolean;
-  /** What goes back now, tax included, as typed. */
+  /** What goes back now, tax included. */
   amount: string;
+  /** The amount was typed, or saved before: it no longer follows the goods. */
+  typed?: boolean;
 }
 
 /** A line of GET /sales-return/from-source with its `charge` figures. Nothing is ticked: paying a charge back is a decision. */
@@ -37,8 +42,18 @@ export const chargeFromSource = (line: any): ReturnCharge => ({
   remaining_qty: Number(line.remaining_qty ?? 0),
   remaining_total: Number(line.charge.remaining_total),
   remaining_tax: Number(line.charge.remaining_tax),
+  percent: line.charge.percent,
+  goods: line.charge.goods,
   picked: false,
   amount: "",
+});
+
+/** A ticked percentage goes back with the goods it was charged on: its share of what comes back now, before tax, or all that
+ *  is left when no goods or all of them do. Until somebody types an amount. */
+export const followGoods = (charges: ReturnCharge[], goodsBack: number): ReturnCharge[] => charges.map((charge) => {
+  if (!charge.picked || charge.typed || !charge.goods) return charge;
+  const part = goodsBack > 0 && goodsBack < charge.goods - moneyTolerance() ? (charge.total * goodsBack) / charge.goods : charge.total;
+  return { ...charge, amount: String(roundMoney(Math.min(part, charge.remaining_total))) };
 });
 
 /** The charges of a saved return. A draft goes by what is left on the bill now, a posted one shows what it paid back. */
@@ -47,7 +62,7 @@ export const chargesOfReturn = (items: any[], ofBill: ReturnCharge[] | null): Re
   if (ofBill) {
     return ofBill.map((charge) => {
       const line = saved.get(charge.source_invoice_item_id);
-      return line ? { ...charge, picked: true, amount: String(roundMoney(Math.min(Number(line.total), charge.remaining_total))) } : charge;
+      return line ? { ...charge, picked: true, typed: true, amount: String(roundMoney(Math.min(Number(line.total), charge.remaining_total))) } : charge;
     });
   }
   return [...saved.values()].map((i) => ({

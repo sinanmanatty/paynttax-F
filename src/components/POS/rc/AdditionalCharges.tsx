@@ -5,7 +5,6 @@ import {
   addPosCharge,
   createPosChargeType,
   getPosOrder,
-  listPosChargeTypes,
   updatePosCharge,
   voidPosCharge,
   type PosChargeType,
@@ -13,8 +12,11 @@ import {
   type PosOrderCharge,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
+import { BASIS_TEXT, rateText } from "../../../pages/billing/orderCharges";
+import { useAuthStore } from "../../../store/authStore";
 import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
 import { moneyStep } from "../../../utils/money";
+import type { ChargeTypes } from "./useChargeTypes";
 
 export type LegacyCharge = {
   line_key: string;
@@ -25,6 +27,9 @@ export type LegacyCharge = {
 type Props = {
   // V2 Props
   order?: PosOrder | null;
+  /** The charges of the bill on screen (chargesOnScreen); before the first KOT those the server will add by itself. */
+  charges?: PosOrderCharge[];
+  chargeTypes?: ChargeTypes;
   orderMode?: PosOrderMode;
   onChange?: (order: PosOrder) => void;
   ensureOrder?: () => Promise<PosOrder | null>;
@@ -70,26 +75,37 @@ const chargeTaxText = (c: PosOrderCharge, t?: PosChargeType) => {
   return `${label}${rate}${c.tax_inclusive == null ? "" : c.tax_inclusive ? " incl." : " excl."}`;
 };
 
-// "Other" without an amount is free text. A type with an amount of its own (Service Charge 10.00) or a fee collected for
-// others (Municipality Fee) is ready-made: it comes with its name and amount.
-const isFreeText = (t: PosChargeType) =>
-  t.kind === "other" && t.accounting_treatment !== "liability" && !(Number(t.default_amount) > 0);
+const byPercent = (c?: { calculation?: string }) => c?.calculation === "percent";
+const percentText = (c: Pick<PosOrderCharge, "percent" | "basis">) => `${rateText(c.percent)} of the food ${BASIS_TEXT[c.basis]}`;
 
-// The dialog opens on the free-text charge, and on a fee that belongs to someone else only when nothing else is set up.
-const firstChoice = (types: PosChargeType[]) => {
+// "Other" without an amount is free text. A type with an amount or a percentage of its own (Service Charge 10%) or a fee
+// collected for others (Municipality Fee) is ready-made: it comes with its name and amount.
+const isFreeText = (t: PosChargeType) =>
+  t.kind === "other" && t.accounting_treatment !== "liability" && !byPercent(t) && !(Number(t.default_amount) > 0);
+
+// The dialog opens on what is suggested for this kind of order and not on the bill yet, else on the free-text charge, and
+// on a fee that belongs to someone else only when nothing else is set up.
+const firstChoice = (types: PosChargeType[], mode: PosOrderMode, onBill: PosOrderCharge[]) => {
   const own = types.filter((t) => t.accounting_treatment !== "liability");
-  return own.find(isFreeText) ?? own[0] ?? types[0];
+  return types.find((t) => t.suggest_modes?.includes(mode) && !onBill.some((c) => c.charge_type_id === t.id))
+    ?? own.find(isFreeText) ?? own[0] ?? types[0];
 };
 
 type EditTarget = {
   idOrKey: number | string;
   name: string;
   amount: number;
+  charge?: PosOrderCharge;
 } | null;
+
+const NO_TYPES: PosChargeType[] = [];
+const NO_CHARGES: PosOrderCharge[] = [];
 
 export default function AdditionalCharges({
   order = null,
-  orderMode: _orderMode = "dine_in",
+  charges = order?.charges ?? NO_CHARGES,
+  chargeTypes,
+  orderMode = "dine_in",
   canManage,
   onChange,
   ensureOrder,
@@ -100,7 +116,9 @@ export default function AdditionalCharges({
   onRemoveLegacyCharge,
   defaultExpanded,
 }: Props) {
-  const [types, setTypes] = useState<PosChargeType[]>([]);
+  const types = chargeTypes?.types ?? NO_TYPES;
+  // Saving a charge for later orders sets its ledger, which only the administrator may do.
+  const isAdmin = useAuthStore((s) => s.role === "admin");
   const [busy, setBusy] = useState(false);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
 
@@ -114,17 +132,6 @@ export default function AdditionalCharges({
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (legacyMode) return;
-    listPosChargeTypes()
-      .then(setTypes)
-      .catch(() => setTypes([]));
-    // "+ Add" is off while no type is ready, so types set up in another tab are read when the cashier comes back.
-    const reload = () => void listPosChargeTypes().then(setTypes).catch(() => undefined);
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [legacyMode]);
 
   // Handle Escape key to close modal
   useEffect(() => {
@@ -163,16 +170,16 @@ export default function AdditionalCharges({
     () => configuredTypes.find((t) => t.id === selectedTypeId),
     [configuredTypes, selectedTypeId],
   );
+  const percentPicked = !editTarget && byPercent(selectedType);
 
   // A type set up or changed in KOT Masters shows in the next dialog, without a page reload.
   const refreshTypes = async () => {
     try {
-      const fresh = await listPosChargeTypes();
-      setTypes(fresh);
+      const fresh = (await chargeTypes?.reload()) ?? NO_TYPES;
       const usable = fresh.filter((t) => t.is_active && t.configured);
       const picked = usable.find((t) => t.id === selectedRef.current);
       const before = types.find((t) => t.id === selectedRef.current);
-      if (!picked) pickType(firstChoice(usable));
+      if (!picked) pickType(firstChoice(usable, orderMode, onBill));
       // Only the untouched default follows a changed price; an amount the cashier typed stays.
       else if (before && Number(before.default_amount) !== Number(picked.default_amount)) {
         setAmount((now) => (Number(now) === Number(before.default_amount) && Number(picked.default_amount) > 0 ? String(Number(picked.default_amount)) : now));
@@ -197,23 +204,21 @@ export default function AdditionalCharges({
   };
 
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
-  const activeV2 = useMemo(
-    () => (order?.charges ?? []).filter((c) => c.status === "active"),
-    [order?.charges],
-  );
+  // The part of a percentage that is on an earlier bill is done with; a fixed charge stays in sight, marked as billed.
+  const onBill = useMemo(() => charges.filter((c) => c.status === "active"), [charges]);
 
   const editable = canManage && (legacyMode || !order || order.status === "draft" || order.status === "open");
 
-  const hasCharges = legacyMode ? (legacyCharges && legacyCharges.length > 0) : activeV2.length > 0;
-  const chargeCount = legacyMode ? (legacyCharges?.length ?? 0) : activeV2.length;
+  const hasCharges = legacyMode ? (legacyCharges && legacyCharges.length > 0) : onBill.length > 0;
+  const chargeCount = legacyMode ? (legacyCharges?.length ?? 0) : onBill.length;
 
   const totalChargesNum = useMemo(() => {
     if (legacyMode) {
       return legacyCharges.reduce((sum, c) => sum + (c.amount || 0), 0);
     }
     // Charges already on an earlier bill (guest split) are not payable again.
-    return activeV2.reduce((sum, c) => sum + (c.billed ? 0 : parseFloat(c.amount) || 0), 0);
-  }, [legacyMode, legacyCharges, activeV2]);
+    return onBill.reduce((sum, c) => sum + (c.billed ? 0 : parseFloat(c.amount) || 0), 0);
+  }, [legacyMode, legacyCharges, onBill]);
 
   const totalChargesStr = `${currencySign()}${formatMoney(totalChargesNum)}`;
 
@@ -245,6 +250,12 @@ export default function AdditionalCharges({
     }
   };
 
+  // A charge shown before the order exists gets its row on the server together with the order.
+  const onCharge = (charge: PosOrderCharge, change: (o: PosOrder, chargeId: number) => Promise<PosOrder>) => async (o: PosOrder) => {
+    const row = charge.id > 0 ? charge : o.charges.find((c) => c.status === "active" && c.charge_type_id === charge.charge_type_id);
+    return row ? change(o, row.id) : o;
+  };
+
   const openAddModal = () => {
     setEditTarget(null);
     setChargeName("");
@@ -252,14 +263,14 @@ export default function AdditionalCharges({
     setSelectedTypeId(null);
     setSaveAsReusable(false);
     if (!legacyMode) {
-      pickType(firstChoice(configuredTypes));
+      pickType(firstChoice(configuredTypes, orderMode, onBill));
       void refreshTypes();
     }
     setModalOpen(true);
   };
 
-  const openEditModal = (idOrKey: number | string, name: string, currentAmount: number) => {
-    setEditTarget({ idOrKey, name, amount: currentAmount });
+  const openEditModal = (idOrKey: number | string, name: string, currentAmount: number, charge?: PosOrderCharge) => {
+    setEditTarget({ idOrKey, name, amount: currentAmount, charge });
     setChargeName(name);
     setAmount(String(currentAmount));
     setModalOpen(true);
@@ -289,7 +300,7 @@ export default function AdditionalCharges({
         revenue_ledger_id: like.revenue_ledger_id,
         is_active: true,
       });
-      setTypes((prev) => (prev.some((t) => t.id === created.id) ? prev : [...prev, created]));
+      chargeTypes?.add(created);
       setSelectedTypeId(created.id);
       selectedRef.current = created.id;
       setSaveAsReusable(false);
@@ -307,6 +318,13 @@ export default function AdditionalCharges({
     e?.preventDefault();
     if (busy) return;
 
+    if (percentPicked && selectedType) {
+      void runV2((o) => addPosCharge(o.id, selectedType.id, o.version), () => {
+        setModalOpen(false);
+        setIsExpanded(true);
+      });
+      return;
+    }
     const trimmedName = chargeName.trim();
     if (!trimmedName) {
       toast.error("Charge Name is required");
@@ -326,8 +344,9 @@ export default function AdditionalCharges({
         setEditTarget(null);
         return;
       }
+      if (!editTarget.charge) return;
       runV2(
-        (o) => updatePosCharge(o.id, Number(editTarget.idOrKey), amount.trim(), o.version, trimmedName),
+        onCharge(editTarget.charge, (o, chargeId) => updatePosCharge(o.id, chargeId, amount.trim(), o.version, trimmedName)),
         () => {
           setModalOpen(false);
           setEditTarget(null);
@@ -365,13 +384,8 @@ export default function AdditionalCharges({
     }
   };
 
-  const handleRemove = (idOrKey: number | string) => {
-    if (legacyMode) {
-      onRemoveLegacyCharge?.(String(idOrKey));
-      return;
-    }
-    runV2((o) => voidPosCharge(o.id, Number(idOrKey), o.version, "removed at POS"));
-  };
+  const handleRemove = (charge: PosOrderCharge) =>
+    runV2(onCharge(charge, (o, chargeId) => voidPosCharge(o.id, chargeId, o.version, "removed at POS")));
 
   return (
     <div className="text-sm" data-testid="additional-charges">
@@ -438,7 +452,7 @@ export default function AdditionalCharges({
                       <button
                         type="button"
                         className="text-xs font-medium text-red-600 hover:underline"
-                        onClick={() => handleRemove(c.line_key)}
+                        onClick={() => onRemoveLegacyCharge?.(c.line_key)}
                       >
                         Remove
                       </button>
@@ -449,15 +463,17 @@ export default function AdditionalCharges({
             ))}
 
           {!legacyMode &&
-            activeV2.map((c) => (
+            onBill.map((c) => (
               <div key={c.id} className="flex items-center justify-between gap-2 py-0.5">
                 <span className="min-w-0">
                   <span className="block truncate font-medium text-slate-800">
                     {c.description || c.name}
                   </span>
                   <span className="block text-[10px] text-slate-400">
+                    {byPercent(c) && `${percentText(c)} · `}
                     {chargeTaxText(c, typeById.get(c.charge_type_id))}
                     {c.accounting_treatment === "liability" && " · fee we pay on"}
+                    {c.source === "auto" && " · automatic"}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -467,25 +483,28 @@ export default function AdditionalCharges({
                   {c.billed && <span className="text-[10px] font-semibold text-emerald-700">Billed</span>}
                   {editable && !c.billed && (
                     <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className="text-xs font-medium text-blue-600 hover:underline"
-                        onClick={() =>
-                          openEditModal(
-                            c.id,
-                            c.description || c.name,
-                            parseFloat(c.amount) || 0,
-                          )
-                        }
-                      >
-                        Edit
-                      </button>
+                      {!byPercent(c) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="text-xs font-medium text-blue-600 hover:underline"
+                          onClick={() =>
+                            openEditModal(
+                              c.id,
+                              c.description || c.name,
+                              parseFloat(c.amount) || 0,
+                              c,
+                            )
+                          }
+                        >
+                          Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
                         className="text-xs font-medium text-red-600 hover:underline"
-                        onClick={() => handleRemove(c.id)}
+                        onClick={() => handleRemove(c)}
                       >
                         Remove
                       </button>
@@ -548,7 +567,12 @@ export default function AdditionalCharges({
                     </select>
                   </label>
                 )}
-                <label className="block space-y-1.5">
+                {percentPicked && selectedType && (
+                  <p className="rounded bg-slate-50 p-2.5 text-xs text-slate-700">
+                    {percentText(selectedType)}, without tax. The amount follows the bill.
+                  </p>
+                )}
+                {!percentPicked && <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-[#081b3f]">Charge Name</span>
                   <input
                     ref={nameInputRef}
@@ -562,9 +586,9 @@ export default function AdditionalCharges({
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none transition focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
                     autoFocus
                   />
-                </label>
+                </label>}
 
-                <label className="block space-y-1.5">
+                {!percentPicked && <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-[#081b3f]">Amount ({currencyMark()})</span>
                   <input
                     type="number"
@@ -577,7 +601,7 @@ export default function AdditionalCharges({
                     disabled={busy}
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none transition focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
                   />
-                </label>
+                </label>}
 
                 {legacyMode && (
                   <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
@@ -590,7 +614,7 @@ export default function AdditionalCharges({
                       Tax: <span className="font-medium text-slate-800">{taxText(selectedType)}</span>
                     </div>
                     {selectedType.accounting_treatment === "liability" && <div>Fee we collect and pay on. Not counted as sales.</div>}
-                    {chargeName.trim() && chargeName.trim().toLowerCase() !== selectedType.name.toLowerCase() && (
+                    {isAdmin && chargeName.trim() && chargeName.trim().toLowerCase() !== selectedType.name.toLowerCase() && (
                       <label className="flex items-start gap-2 pt-0.5 text-slate-700">
                         <input
                           type="checkbox"
@@ -620,7 +644,7 @@ export default function AdditionalCharges({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || !chargeName.trim() || !(Number(amount) > 0)}
+                  disabled={busy || (!percentPicked && (!chargeName.trim() || !(Number(amount) > 0)))}
                   className="h-9 rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy ? "Saving..." : editTarget ? "Save Changes" : "Add Charge"}

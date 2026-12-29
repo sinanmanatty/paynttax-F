@@ -60,7 +60,7 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
           <b>Off.</b> The POS still uses the old packaging and delivery fees from Settings, which carry no tax.
         </p>
         {types.length > 0 && unready.length > 0 && (
-          <p className="text-xs">Set amount, tax and ledger first, or make inactive: {unready.join(", ")}.</p>
+          <p className="text-xs">Set amount or percentage, tax and ledger first, or make inactive: {unready.join(", ")}.</p>
         )}
         {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
       </div>
@@ -75,7 +75,7 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
       <ConfirmDialog
         open={asking}
         title="Turn on charges"
-        message="Bill all open tables and orders first. After this, staff add packaging and delivery at the till and the old fees stop. It cannot be turned off here. Continue?"
+        message="Bill all open tables and orders first. After this the old fees stop: only charges set to be added by themselves are, staff add the others at the till. It cannot be turned off here. Continue?"
         confirmLabel="Turn on"
         cancelLabel="Cancel"
         onCancel={() => setAsking(false)}

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { settlePosOrder, type PosOrderSettle } from "../../services/billing/posOrderService";
 import api from "../../api/api";
-import { calcPreviewSalesInvoice, type PreviewSalesLine } from "../../utils/marginPreview";
+import type { PreviewSalesLine } from "../../utils/marginPreview";
+import { previewBill } from "./orderCharges";
 
 vi.mock("../../api/api", () => ({
   default: {
@@ -135,20 +136,7 @@ describe("V2 Settlement Integration (Frontend Contract)", () => {
       { id: 3, name: "Voided Fee", amount: "50.00", tax_exempt: true, tax_rate: null, status: "voided" },
     ];
 
-    const lines: PreviewSalesLine[] = [...cart];
-    for (const c of activeCharges) {
-      if (c.status === "active") {
-        lines.push({
-          product_id: null,
-          qty: 1,
-          rate: parseFloat(c.amount) || 0,
-          discount_pct: 0,
-          tax_pct: c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0,
-        });
-      }
-    }
-
-    const { totals } = calcPreviewSalesInvoice(lines, "exclusive", 0);
+    const { totals } = previewBill(cart, 0, () => activeCharges as never);
 
     // 400 (products) + 25 (pkg) + 35 (dlv) = 460 subtotal
     expect(totals.sub_total).toBe(460);
