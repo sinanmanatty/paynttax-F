@@ -114,3 +114,50 @@ describe("the charges of the order, read only when the bill is saved", () => {
     expect(orders.settle).not.toHaveBeenCalled();
   });
 });
+
+describe("a dish added after the last KOT and not sent yet", () => {
+  const sent = { line_key: "a", product_id: 1, product_name: "Tikka", qty: 1, rate: 10, sentToKot: true, kot_item_id: 51 };
+  const tea = { line_key: "b", product_id: 2, product_name: "Tea", qty: 2, rate: 5, sentToKot: false };
+  const table = { activeKotIds: [5], activeKotNos: ["KOT-0005"], orderType: { id: 1, name: "Dine In", order_mode: "Dine In" } };
+  const secondRound = (pos_order_id: number | null) => sendToKot.mockImplementationOnce(async () => {
+    order.push("kot");
+    usePosOrderStore.setState({ cart: [sent, { ...tea, sentToKot: true, kot_item_id: 61 }] as never });
+    return { ...kot, id: 6, kot_no: "KOT-0006", pos_order_id };
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+    order.length = 0;
+  });
+
+  it("goes to the kitchen with Save, and is on the bill", async () => {
+    const running = { id: 9, version: 3, status: "open", charges: [] };
+    secondRound(9);
+    orders.get.mockResolvedValue(running);
+    orders.settle.mockImplementation(async () => (order.push("invoice"), { invoice: { id: 1, invoice_no: "INV-1" }, order: { status: "settled" } }));
+    await settle("printer", { chargesV2: true, posOrder: running, cart: [sent, tea], orderMeta: table, todayKots: [{ id: 5, pos_order_id: 9 }], cartPayable: 20 });
+    expect(orders.settle.mock.calls[0][1]).toMatchObject({ kot_items: [{ id: 51, billed_qty: 1 }, { id: 61, billed_qty: 2 }], source_ids: [5, 6] });
+    expect(printSentKot).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kot_no: "KOT-0006" }), true);
+    expect(order).toEqual(["kot", "invoice", "print"]);
+  });
+
+  it("the same for a company without order charges", async () => {
+    secondRound(null);
+    createInvoice.mockResolvedValue({ data: { data: { id: 1, invoice_no: "INV-1" } } });
+    await settle("none", { cart: [sent, tea], orderMeta: table });
+    expect(createInvoice.mock.calls[0][0]).toMatchObject({ kot_items: [{ id: 51, billed_qty: 1 }, { id: 61, billed_qty: 2 }], source_ids: [5, 6] });
+  });
+
+  it("nothing is billed when the kitchen did not get it", async () => {
+    sendToKot.mockRejectedValueOnce({ response: { status: 409, data: { detail: "Sold out" } } });
+    await settle("none", { cart: [sent, tea], orderMeta: table });
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("an old fee line alone is no dish: the ticket is billed as it is", async () => {
+    usePosOrderStore.setState({ cart: [sent] as never });
+    createInvoice.mockResolvedValue({ data: { data: { id: 1, invoice_no: "INV-1" } } });
+    await settle("none", { cart: [sent, { ...tea, product_id: null, isFeeLine: true }], orderMeta: table });
+    expect(sendToKot).not.toHaveBeenCalled();
+    expect(createInvoice).toHaveBeenCalledTimes(1);
+  });
+});

@@ -162,14 +162,15 @@ export function useSettleBill(deps: SettleBillDeps) {
     try {
       let activeKotIds = orderMeta.activeKotIds;
 
-      // Cafe pay-first: nothing sent to the kitchen yet -- fire the KOT
-      // and the invoice together as one action (spec: "SETTLE BILL
-      // generates both the customer receipt and kitchen token").
-      if (activeKotIds.length === 0 && cart.some((l: { sentToKot?: boolean }) => !l.sentToKot)) {
-        if (!hasSendableUnsentLines(cart)) {
-          toast.error("Add an item before billing -- charges alone cannot be settled");
-          return;
-        }
+      // What the kitchen has not got yet goes there first, and is billed with the rest as one action: all of it when a
+      // cafe is paid first, or the last tea of a table. It is in the total on screen; left behind, it would be paid for
+      // and neither made nor billed.
+      const dishes = hasSendableUnsentLines(cart);
+      if (activeKotIds.length === 0 && !dishes && cart.some((l: { sentToKot?: boolean }) => !l.sentToKot)) {
+        toast.error("Add an item before billing -- charges alone cannot be settled");
+        return;
+      }
+      if (dishes) {
         const kot = await sendToKot(true, shouldAutoPrintKot(kitchenMode));
         if (kot) {
           paidFirstKot = kot;
