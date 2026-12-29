@@ -420,12 +420,11 @@ export default function KDSPage() {
   }, [load]);
 
   const loadThresholds = useCallback(async () => {
-    // Admin without an assigned kitchen has no station-scoped settings endpoint — skip to avoid HTTP 400.
-    if (needsKitchenPicker) return;
+    if (needsKitchenPicker && !pickedKitchenId) return;
     try {
-      const res = await getKdsSettings();
+      const res = await getKdsSettings(needsKitchenPicker ? pickedKitchenId : null);
       const d = res.data?.data;
-      if (d) {
+      if (d && stationRef.current === pickedKitchenId) {
         setThresholds({ caution_minutes: d.caution_minutes, critical_minutes: d.critical_minutes });
         setStationName(d.name || null);
       }
@@ -433,7 +432,7 @@ export default function KDSPage() {
       // Keep defaults -- settings are a convenience, not required for the
       // queue itself to function.
     }
-  }, [needsKitchenPicker]);
+  }, [needsKitchenPicker, pickedKitchenId]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -590,7 +589,7 @@ export default function KDSPage() {
 
   const saveThresholds = async (next: Thresholds): Promise<boolean> => {
     try {
-      await updateKdsSettings(next.caution_minutes, next.critical_minutes);
+      await updateKdsSettings(next.caution_minutes, next.critical_minutes, stationId);
       setThresholds(next);
       return true;
     } catch (err: any) {
@@ -614,6 +613,7 @@ export default function KDSPage() {
     setLastAnswerAt(null);
     if (!needsKitchenPicker) return;
     const id = Number(value) || null;
+    if (id !== pickedKitchenId) setThresholds(DEFAULT_THRESHOLDS); // until those of this kitchen are read
     setPickedKitchenId(id);
     try {
       if (id) localStorage.setItem("kds:pickedKitchen", String(id));

@@ -175,12 +175,15 @@ export const getClearedKitchenTickets = (kitchenId?: number | null) =>
   api.get("/kot/kitchen-queue/cleared", { params: forKitchen(kitchenId) });
 export const getRecentCompletedKitchenItems = (minutes = 30, limit = 50) =>
   api.get("/kot/kitchen-queue/recent-completed", { params: { minutes, limit } });
-export const getKdsSettings = () => api.get("/kot/kitchen-queue/settings");
-export const updateKdsSettings = (cautionMinutes: number, criticalMinutes: number) =>
-  api.put("/kot/kitchen-queue/settings", {
-    caution_minutes: cautionMinutes,
-    critical_minutes: criticalMinutes,
-  });
+/** When a ticket is late, per kitchen. kitchen_id as in getKitchenQueue: the kitchen the admin picked on the screen. */
+export const getKdsSettings = (kitchenId?: number | null) =>
+  api.get("/kot/kitchen-queue/settings", { params: forKitchen(kitchenId) });
+export const updateKdsSettings = (cautionMinutes: number, criticalMinutes: number, kitchenId?: number | null) =>
+  api.put(
+    "/kot/kitchen-queue/settings",
+    { caution_minutes: cautionMinutes, critical_minutes: criticalMinutes },
+    { params: forKitchen(kitchenId) },
+  );
 
 // =====================================================================
 // DELETE FUNCTIONS

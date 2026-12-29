@@ -10,6 +10,7 @@ vi.mock("../../hooks/useKotPrint", () => ({ useKotPrint: () => ({ printKot }) })
 vi.mock("../../services/creations/kotMasterService", () => ({
   getKitchenQueue: vi.fn(), getKdsSettings: vi.fn(), getKitchens: vi.fn(), setSoldOut: vi.fn(), setKotFlags: vi.fn(),
   getExpoQueue: vi.fn(), setKotServed: vi.fn(), reprintKot: vi.fn(), setKotHold: vi.fn(),
+  updateKdsSettings: vi.fn(),
 }));
 const playNewOrder = vi.fn();
 vi.mock("../../hooks/useUiClickSound", () => ({ useUiClickSound: () => ({ playNewOrder, playClick: vi.fn() }) }));
@@ -87,6 +88,30 @@ describe("kitchen screen in service", () => {
     expect(await screen.findByText("KOT-1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "All 2", pressed: true })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^On hold/ })).toBeNull();
+  });
+
+  it("the owner reads and sets when a ticket is late for the kitchen on the screen", async () => {
+    localStorage.setItem("kds:pickedKitchen", "3");
+    useAuthStore.setState({ role: "admin", userId: 1, assignedKitchenId: null });
+    service.getKitchens.mockResolvedValue({ data: { data: [{ id: 3, name: "Grill" }, { id: 4, name: "Bar" }] } });
+    service.getKdsSettings.mockImplementation(async (id: number) => ({
+      data: { data: id === 3 ? { name: "Grill", caution_minutes: 2, critical_minutes: 9 } : { name: "Bar", caution_minutes: 1, critical_minutes: 2 } },
+    }));
+    service.updateKdsSettings.mockResolvedValue({});
+    show();
+    const card = () => screen.getByRole("region", { name: "KOT-1" }); // 3 minutes old
+    await screen.findByText("KOT-1");
+    await waitFor(() => expect(card().className).toContain("border-amber-500"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Kitchen" }), { target: { value: "4" } });
+    await screen.findByText("KOT-1");
+    await waitFor(() => expect(card().className).toContain("border-red-500"));
+    click("Menu");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Amber" }), { target: { value: "10" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Red" }), { target: { value: "20" } });
+    click("Save");
+    await waitFor(() => expect(service.updateKdsSettings).toHaveBeenCalledWith(10, 20, 4));
+    await waitFor(() => expect(card().className).toContain("border-neutral-600"));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull(); // saved: the menu closes
   });
 
   it("asks before it logs out, and the answer does not close the question", async () => {
