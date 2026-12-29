@@ -12,7 +12,7 @@ const hi = {
 
     // User dashboard
     "My Dashboard": "मेरा डैशबोर्ड",
-    "My Sales Today": "आज की मेरी बिक्री",
+    "My Net Sales Today": "आज की मेरी निवल बिक्री",
     "Open Invoices": "खुले चालान",
     "Pending Amount": "बकाया राशि",
     "Collected Today": "आज एकत्रित",
@@ -270,7 +270,11 @@ const hi = {
 
     // Dashboard
     "Operations Dashboard": "संचालन डैशबोर्ड",
-    "Today Sales": "आज की बिक्री",
+    "Net Sales Today": "आज की निवल बिक्री",
+    "Tax Collected": "वसूला गया कर",
+    "Total Billed": "कुल बिल राशि",
+    "Sales are without tax.": "बिक्री में कर शामिल नहीं है।",
+    "Purchases include tax.": "खरीद में कर शामिल है।",
     Collection: "संग्रह",
     "Pending Dues": "बकाया राशि",
     "Low Stock": "कम स्टॉक",
@@ -803,7 +807,7 @@ const hi = {
     "Sub Total": "उप योग",
     "Total Before VAT": "कुल पहले वैट",
     "VAT Amount": "वैट राशि",
-    "Round Off": "Round बंद",
+    "Round Off": "राउंड ऑफ",
     "SWIFT Code": "SWIFT कोड",
     IBAN: "IBAN",
     ACCOUNT: "खाता",

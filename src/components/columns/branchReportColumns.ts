@@ -3,32 +3,32 @@ import { currencyCode, formatMoney as groupedAmount } from "../../utils/currency
 
 const formatMoney = (value: unknown) => `${groupedAmount(Number(value || 0))} ${currencyCode()}`;
 
-const branchReportColumns: Column<any>[] = [
+const money = (key: string, label: string): Column<any> => ({ key, label, render: (row) => formatMoney(row[key]) });
+
+const activity: Column<any>[] = [
   { key: "date", label: "DATE" },
   { key: "branchName", label: "BRANCH NAME" },
   { key: "invoiceCount", label: "INVOICES" },
   { key: "salesReturnCount", label: "SALES RETURNS" },
-  {
-    key: "totalSales",
-    label: "TOTAL SALES",
-    render: (row) => formatMoney(row.totalSales),
-  },
-  {
-    key: "totalReturns",
-    label: "TOTAL RETURNS",
-    render: (row) => formatMoney(row.totalReturns),
-  },
-  {
-    key: "netSales",
-    label: "NET SALES",
-    render: (row) => formatMoney(row.netSales),
-  },
 ];
 
-/** Fees collected for others (a municipality fee) are in none of the sales figures: they get a column when there are any. */
-export const branchColumnsFor = (rows: { collectedFees?: number }[]): Column<any>[] =>
-  rows.some((row) => Number(row.collectedFees ?? 0) !== 0)
-    ? [...branchReportColumns, { key: "collectedFees", label: "COLLECTED FEES", render: (row) => formatMoney(row.collectedFees) }]
-    : branchReportColumns;
+/** Net sales come first; tax, fees collected for others and rounding lead from there to what the customers were billed. */
+const figures = [
+  { key: "totalSales", label: "SALES EXCL. TAX" },
+  { key: "totalReturns", label: "RETURNS EXCL. TAX" },
+  { key: "netSales", label: "NET SALES" },
+  { key: "taxCollected", label: "TAX COLLECTED" },
+  { key: "collectedFees", label: "COLLECTED FEES", onlyWhenAny: true },
+  { key: "roundOff", label: "ROUND OFF", onlyWhenAny: true },
+  { key: "totalBilled", label: "TOTAL BILLED" },
+];
 
-export default branchReportColumns;
+export const branchMoneyKeys = figures.map((figure) => figure.key);
+
+/** Fees and rounding get a column when there are any; most branches have neither. */
+export const branchColumnsFor = (rows: Record<string, unknown>[]): Column<any>[] => [
+  ...activity,
+  ...figures
+    .filter(({ key, onlyWhenAny }) => !onlyWhenAny || rows.some((row) => Number(row[key] ?? 0) !== 0))
+    .map(({ key, label }) => money(key, label)),
+];

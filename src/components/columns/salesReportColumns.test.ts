@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSalesRows } from "../../pages/reports/SalesReportPage";
 import { branchColumnsFor } from "./branchReportColumns";
-import branchReportColumns from "./branchReportColumns";
 import { salesColumnsFor, salesMoneyKeys, salesReportColumns } from "./salesReportColumns";
 import { salesReturnColumnsFor, salesReturnReportColumns } from "./salesReturnReportColumns";
 
@@ -33,8 +32,11 @@ describe("charges beside Net Value", () => {
     expect([fees?.render?.(row(0, 7) as never), fees?.renderTotal?.(7, [])]).toEqual(["7.00", "7.00"]);
   });
 
-  it("the branch report shows collected fees apart from its sales figures", () => {
-    expect(branchColumnsFor([{ collectedFees: 0 }, {}])).toBe(branchReportColumns);
-    expect(keys(branchColumnsFor([{ collectedFees: 3.5 }]))).toEqual([...keys(branchReportColumns), "collectedFees"]);
+  it("the branch report leads from sales without tax to the total billed; fees and rounding only when there are any", () => {
+    const always = ["date", "branchName", "invoiceCount", "salesReturnCount", "totalSales", "totalReturns", "netSales", "taxCollected"];
+    expect(keys(branchColumnsFor([{ collectedFees: 0, roundOff: 0 }, {}]))).toEqual([...always, "totalBilled"]);
+    expect(keys(branchColumnsFor([{ collectedFees: 3.5 }, { roundOff: -0.2 }]))).toEqual([...always, "collectedFees", "roundOff", "totalBilled"]);
+    const sales = branchColumnsFor([]).find((column) => column.key === "totalSales");
+    expect([sales?.label, sales?.render?.({ totalSales: 1100 } as never)]).toEqual(["SALES EXCL. TAX", expect.stringMatching(/^1,100\.00 /)]);
   });
 });

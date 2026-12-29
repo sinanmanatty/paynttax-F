@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
-import { branchColumnsFor } from "../../components/columns/branchReportColumns";
+import { branchColumnsFor, branchMoneyKeys } from "../../components/columns/branchReportColumns";
 import { getBranchReport, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useAuthStore } from "../../store/authStore";
 // @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
@@ -60,9 +60,9 @@ export default function BranchReportPage() {
     data,
     dateKey: "date",
     dateColumnKey: "date",
-    amountKeys: ["totalSales", "totalReturns", "netSales", "collectedFees"],
+    amountKeys: branchMoneyKeys,
     numberKeys: ["invoiceCount", "salesReturnCount"],
-    totalKeys: ["invoiceCount", "salesReturnCount", "totalSales", "totalReturns", "netSales", "collectedFees"],
+    totalKeys: ["invoiceCount", "salesReturnCount", ...branchMoneyKeys],
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadBranchReport,

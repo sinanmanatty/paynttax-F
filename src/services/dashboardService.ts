@@ -1,9 +1,16 @@
 import api from "../api/api";
 
 export interface DashboardKpis {
+  /** Net sales, as on Profit & Loss: without tax, collected fees and rounding, sales returns taken off. */
   todaySales: number;
-  /** Fees collected for others today (a municipality fee): in the bills and in the money received, but no sales. */
+  /** What was taken off for returns, by the same rule. */
+  todayReturns: number;
+  todayTax: number;
+  /** Fees collected for others (a municipality fee): in the bills and in the money received, but no sales. */
   todayFees: number;
+  todayRoundOff: number;
+  /** sales + tax + fees + rounding: what customers were asked for, on credit too. */
+  todayBilled: number;
   todayBillCount: number;
   todayCollection: number;
   pendingDues: number;
@@ -45,7 +52,9 @@ export interface DashboardActivityItem {
 export interface DashboardTrendPoint {
   label: string;
   date: string;
+  /** Sales and sales returns without tax; purchases are the bill totals. */
   sales: number;
+  salesReturn: number;
   purchase: number;
 }
 
@@ -70,7 +79,11 @@ export interface UnassignedLegacyPurchaseSummary {
 export interface UserDashboardData {
   kpis: {
     mySales: number;
+    myReturns: number;
+    myTax: number;
     myFees: number;
+    myRoundOff: number;
+    myBilled: number;
     myBillCount: number;
     openInvoiceCount: number;
     pendingAmount: number;

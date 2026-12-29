@@ -1,31 +1,33 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Two bills: 200 of food, 10 service charge, 7 municipality fee, 10.50 VAT, 0.50 rounding = 228. One dish (100 + 5 VAT) and the fee went back.
 const { today, cashFlow } = vi.hoisted(() => ({
-  today: "2026-12-28", cashFlow: { cash: 122.7, bank: 0, upiCard: 0, receipts: 122.7, payments: 0, net: 122.7 },
+  today: "2026-12-29", cashFlow: { cash: 58, bank: 0, upiCard: 0, receipts: 58, payments: 0, net: 58 },
 }));
 vi.mock("../../services/dashboardService", () => ({
   getAdminDashboard: vi.fn().mockResolvedValue({ data: { data: {
-    kpis: { todaySales: 115.7, todayFees: 7, todayBillCount: 1, todayCollection: 122.7, pendingDues: 0, pendingInvoiceCount: 0, lowStockCount: 0, activeUsers: 1 },
+    kpis: { todaySales: 110, todayReturns: 100, todayTax: 5.5, todayFees: 0, todayRoundOff: 0.5, todayBilled: 116, todayBillCount: 2,
+      todayCollection: 58, pendingDues: 58, pendingInvoiceCount: 1, lowStockCount: 0, activeUsers: 1 },
     cashFlow, kotStatus: { occupiedTables: 0, totalTables: 0, new: 0, preparing: 0, ready: 0, served: 0 }, alerts: [], recentActivity: [],
-    salesTrend: [{ label: "Mon", date: today, sales: 115.7, purchase: 0 }],
+    salesTrend: [{ label: "Mon", date: "2026-12-28", sales: 0, salesReturn: 30, purchase: 50 }, { label: "Tue", date: today, sales: 210, salesReturn: 100, purchase: 0 }],
   } } }),
   getUserDashboard: vi.fn().mockResolvedValue({ data: { data: {
-    kpis: { mySales: 115.7, myFees: 0, myBillCount: 1, openInvoiceCount: 0, pendingAmount: 0, collectedToday: 0, customerCount: 0, averageBill: 0, quotationCount: 0, salesOrderCount: 0, salesReturnCount: 0, paidInvoiceCount: 0 },
+    kpis: { mySales: 1100, myReturns: 0, myTax: 57, myFees: 28, myRoundOff: 0, myBilled: 1185, myBillCount: 1, openInvoiceCount: 0, pendingAmount: 0,
+      collectedToday: 0, customerCount: 0, averageBill: 1100, quotationCount: 0, salesOrderCount: 0, salesReturnCount: 0, paidInvoiceCount: 0 },
     periodSummary: { weekSales: 0, monthSales: 0, topCustomer: { name: "-", billCount: 0, amount: 0 } },
     invoiceStatus: { draft: 0, posted: 0, paidToday: 0, open: 0 }, alerts: [], recentActivity: [],
   } } }),
   getDashboardTrend: vi.fn(),
   getUnassignedLegacyPurchaseSummary: vi.fn().mockRejectedValue(new Error("none")),
 }));
+const reports = vi.hoisted(() => ({ salesReturns: vi.fn(), purchaseReturns: vi.fn() }));
 vi.mock("../../services/reports/reportsService", async (orig) => ({
   ...(await orig<object>()),
-  getPurchaseReturnReport: vi.fn().mockResolvedValue([]),
-  // 20.70 went back, 7.00 of it the fee; and a return of nothing but a fee.
-  getSalesReturnReport: vi.fn().mockResolvedValue([
-    { salesReturnDate: today, netAmount: 20.7, collectedFees: 7 }, { salesReturnDate: today, netAmount: 7, collectedFees: 7 }]),
+  getPurchaseReturnReport: reports.purchaseReturns.mockResolvedValue([{ purchaseReturnDate: today, netAmount: 20 }]),
+  getSalesReturnReport: reports.salesReturns.mockResolvedValue([]),
 }));
 vi.mock("../layout/Layout", () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
 vi.mock("./AdminBranchSelector.jsx", () => ({ default: () => null }));
@@ -36,19 +38,39 @@ import { dashboardConfig } from "../../config/dashboardConfig";
 afterEach(cleanup);
 const open = (role: "admin" | "user") => render(
   <MemoryRouter><DashboardLayout config={dashboardConfig[role]} variant={role} /></MemoryRouter>);
+const breakdown = async () => {
+  const box = await screen.findByTestId("sales-breakdown");
+  return within(box).getAllByRole("term").map((term) => `${term.textContent} ${term.nextElementSibling?.textContent}`);
+};
 
-describe("dashboard with fees collected for others", () => {
-  it("names the fees beside today's sales, and counts them as billed when it compares with the money received", async () => {
+describe("sales on the dashboard", () => {
+  it("headlines net sales and leads from there to the total billed", async () => {
     open("admin");
-    expect(await screen.findByText("1 bill, collected fees 7.00 apart")).toBeTruthy();
-    expect(screen.getAllByText("115.70").length).toBeGreaterThan(0);
-    expect(screen.getByText("100%")).toBeTruthy();                                    // 122.70 received of 122.70 billed, not 106%
-    expect((await screen.findByText(/^Returns: 13\.70/)).textContent).toBeTruthy();   // the fees given back are no sales return
-    expect(screen.getByText(/^Net: 102\.00/)).toBeTruthy();
+    expect(await breakdown()).toEqual(["Tax Collected 5.50", "Round Off 0.50", "Total Billed 116.00"]);
+    const card = screen.getByText("Net Sales Today").parentElement as HTMLElement;
+    expect(within(card).getByText("110.00")).toBeTruthy();
+    expect(within(card).getByText("2 bills, less 100.00 returned, without tax")).toBeTruthy();
   });
 
-  it("says nothing about fees when there are none", async () => {
+  it("compares the money received with the total billed, tax included, and not with net sales", async () => {
+    open("admin");
+    expect(await screen.findByText("50%")).toBeTruthy();                              // 58 of 116, not 53% of 110
+  });
+
+  it("takes returns from the server, by the same rule as sales, also on a day that had only returns", async () => {
+    open("admin");
+    expect((await screen.findByText(/^Gross: 210\.00/)).textContent).toBeTruthy();
+    expect(screen.getByText(/^Returns: 130\.00/)).toBeTruthy();
+    expect(screen.getByText(/^Net: 80\.00/)).toBeTruthy();
+    expect(screen.getByText(/Sales are without tax\.$/)).toBeTruthy();
+    expect(reports.salesReturns).not.toHaveBeenCalled();
+    expect((await screen.findByText(/^Net: 30\.00/)).textContent).toBeTruthy();       // purchases: 50 less 20, tax included
+    expect(screen.getByText(/Purchases include tax\.$/)).toBeTruthy();
+  });
+
+  it("shows a cashier the same parts, with the fees collected for others", async () => {
     open("user");
-    expect(await screen.findByText("1 bill created")).toBeTruthy();
+    expect(await breakdown()).toEqual(["Tax Collected 57.00", "Collected Fees 28.00", "Total Billed 1,185.00"]);
+    expect(screen.getByText("1 bill, without tax")).toBeTruthy();
   });
 });

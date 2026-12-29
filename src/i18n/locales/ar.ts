@@ -12,7 +12,7 @@ const ar = {
 
     // User dashboard
     "My Dashboard": "لوحتي",
-    "My Sales Today": "مبيعاتي اليوم",
+    "My Net Sales Today": "صافي مبيعاتي اليوم",
     "Open Invoices": "الفواتير المفتوحة",
     "Pending Amount": "المبلغ المستحق",
     "Collected Today": "المحصل اليوم",
@@ -270,7 +270,11 @@ const ar = {
 
     // Dashboard
     "Operations Dashboard": "لوحة العمليات",
-    "Today Sales": "مبيعات اليوم",
+    "Net Sales Today": "صافي المبيعات اليوم",
+    "Tax Collected": "الضريبة المحصّلة",
+    "Total Billed": "إجمالي الفواتير",
+    "Sales are without tax.": "المبيعات بدون ضريبة.",
+    "Purchases include tax.": "المشتريات شاملة الضريبة.",
     Collection: "التحصيل",
     "Pending Dues": "المستحقات المعلقة",
     "Low Stock": "مخزون منخفض",

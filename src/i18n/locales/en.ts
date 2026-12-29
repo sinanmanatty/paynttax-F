@@ -12,7 +12,7 @@ const en = {
 
     // User dashboard
     "My Dashboard": "My Dashboard",
-    "My Sales Today": "My Sales Today",
+    "My Net Sales Today": "My Net Sales Today",
     "Open Invoices": "Open Invoices",
     "Pending Amount": "Pending Amount",
     "Collected Today": "Collected Today",
@@ -160,7 +160,7 @@ const en = {
 
     // Dashboard
     "Operations Dashboard": "Operations Dashboard",
-    "Today Sales": "Today Sales",
+    "Net Sales Today": "Net Sales Today",
     Collection: "Collection",
     "Pending Dues": "Pending Dues",
     "Low Stock": "Low Stock",

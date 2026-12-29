@@ -16,6 +16,7 @@ import {
   ShoppingCart,
   TrendingUp,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 import {
   Area,
@@ -59,12 +60,20 @@ import {
   type DashboardTrendRange,
   type UserDashboardData,
 } from "../../services/dashboardService";
-import {
-  getPurchaseReturnReport,
-  getSalesReturnReport,
-} from "../../services/reports/reportsService";
+import { getPurchaseReturnReport } from "../../services/reports/reportsService";
+import SalesBreakdown, { type SalesParts } from "./SalesBreakdown";
 import { numberLocale } from "../../utils/currency";
 import { moneyDigits, roundNearest } from "../../utils/money";
+
+type KpiCard = {
+  label: string;
+  value: string;
+  helper: string;
+  icon: LucideIcon;
+  tone: string;
+  /** Net sales only: what leads from there to the total billed. */
+  parts?: SalesParts;
+};
 
 type Props = {
   config: DashboardRoleConfig;
@@ -101,12 +110,16 @@ const trendRangeDescriptions: Record<DashboardTrendRange, string> = {
   year: "Monthly totals for the last 12 months, excluding cancelled documents.",
 };
 
+/** Sales are counted without tax; purchases still are the bill totals. Each chart says which. */
+const salesTaxNote = "Sales are without tax.";
+const purchaseTaxNote = "Purchases include tax.";
+
 function money(value: number | undefined) {
   return (value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 }
 
-/** Fees collected for others (a municipality fee) are in the bills but in no sales figure: named beside it when there are any. */
-const feesNote = (fees: number | undefined) => (fees ? `, collected fees ${money(fees)} apart` : "");
+const billsNote = (bills: number, returned: number | undefined) =>
+  `${bills} bill${bills === 1 ? "" : "s"}${returned ? `, less ${money(returned)} returned` : ""}, without tax`;
 
 function compactMoney(value: number | undefined) {
   const amount = value ?? 0;
@@ -149,31 +162,35 @@ interface EnrichedTrendPoint extends DashboardTrendPoint {
   purchaseReturn?: number;
   netPurchase?: number;
   grossSales?: number;
-  salesReturn?: number;
   netSales?: number;
 }
 
 interface DashboardReturnRow {
   purchaseReturnDate?: string;
-  salesReturnDate?: string;
   netAmount?: number | string;
   netValue?: number | string;
-  collectedFees?: number | string;
   createdTime?: string;
 }
 
-function mergePointsWithReturns(
+/** The server counts sales and sales returns by one rule: without tax and without fees collected for others. */
+function salesPoints(points: DashboardTrendPoint[]): EnrichedTrendPoint[] {
+  return points.map((p) => {
+    const gross = Number(p.sales || 0);
+    const returns = Number(p.salesReturn || 0);
+    return { ...p, grossSales: gross, salesReturn: returns, netSales: roundNearest(gross - returns) };
+  });
+}
+
+function purchasePoints(
   points: DashboardTrendPoint[],
   returns: DashboardReturnRow[],
   range: DashboardTrendRange,
-  type: "purchase" | "sales"
 ): EnrichedTrendPoint[] {
   const returnTotalsByBucket: Record<string, number> = {};
 
   for (const r of returns) {
-    const rawDate = type === "purchase" ? r.purchaseReturnDate : r.salesReturnDate;
-    // Sales are counted without the fees collected for others, so what is given back of those is no sales return either.
-    const amount = Number(r.netAmount ?? r.netValue ?? 0) - Number(r.collectedFees ?? 0);
+    const rawDate = r.purchaseReturnDate;
+    const amount = Number(r.netAmount ?? r.netValue ?? 0);
     if (!rawDate || isNaN(amount) || amount <= 0) continue;
 
     if (range === "year") {
@@ -218,27 +235,9 @@ function mergePointsWithReturns(
       returnAmount = returnTotalsByBucket[bucket] || 0;
     }
 
-    if (type === "purchase") {
-      const gross = Number(p.purchase || 0);
-      const returns = roundNearest(returnAmount);
-      const net = Math.max(0, roundNearest(gross - returns));
-      return {
-        ...p,
-        grossPurchase: gross,
-        purchaseReturn: returns,
-        netPurchase: net,
-      };
-    } else {
-      const gross = Number(p.sales || 0);
-      const returns = roundNearest(returnAmount);
-      const net = Math.max(0, roundNearest(gross - returns));
-      return {
-        ...p,
-        grossSales: gross,
-        salesReturn: returns,
-        netSales: net,
-      };
-    }
+    const gross = Number(p.purchase || 0);
+    const returns = roundNearest(returnAmount);
+    return { ...p, grossPurchase: gross, purchaseReturn: returns, netPurchase: roundNearest(gross - returns) };
   });
 }
 
@@ -349,14 +348,15 @@ function UserOperationsDashboard({
     };
   }, []);
 
-  const kpis = data
+  const kpis: KpiCard[] = data
     ? [
         {
-          label: "My Sales Today",
+          label: "My Net Sales Today",
           value: money(data.kpis.mySales),
-          helper: `${data.kpis.myBillCount} bill${data.kpis.myBillCount === 1 ? "" : "s"} created${feesNote(data.kpis.myFees)}`,
+          helper: billsNote(data.kpis.myBillCount, data.kpis.myReturns),
           icon: Receipt,
           tone: "blue",
+          parts: { tax: data.kpis.myTax, fees: data.kpis.myFees, roundOff: data.kpis.myRoundOff, billed: data.kpis.myBilled },
         },
         {
           label: "Open Invoices",
@@ -389,7 +389,7 @@ function UserOperationsDashboard({
         {
           label: "Average Bill",
           value: money(data.kpis.averageBill),
-          helper: "your invoices today",
+          helper: "your invoices today, without tax",
           icon: ShoppingCart,
           tone: "blue",
         },
@@ -415,14 +415,14 @@ function UserOperationsDashboard({
         {
           label: "This Week",
           value: money(data.periodSummary.weekSales),
-          helper: "your 7-day sales",
+          helper: "your 7-day net sales",
           icon: CalendarDays,
           tone: "blue",
         },
         {
           label: "This Month",
           value: money(data.periodSummary.monthSales),
-          helper: "your 30-day sales",
+          helper: "your 30-day net sales",
           icon: TrendingUp,
           tone: "green",
         },
@@ -506,6 +506,7 @@ function UserOperationsDashboard({
                     <Icon size={18} />
                   </span>
                 </div>
+                {item.parts && <SalesBreakdown {...item.parts} money={money} />}
               </CardTag>
             );
           })}
@@ -729,33 +730,14 @@ function AdminOperationsDashboard({
         setDashboardResult({ scope: selectedScope, data: res.data.data });
         if (res.data.data.salesTrend) {
           trendCache.current[`${selectedScope}:week`] = res.data.data.salesTrend;
+          setSalesTrendResult({ scope: selectedScope, range: "week", data: salesPoints(res.data.data.salesTrend) });
           const { fromDate, toDate } = getRangeDateBounds("week");
           getPurchaseReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope)
             .catch(() => [])
             .then((rows) => {
               if (mounted) {
                 setPurchaseTrendResult({ scope: selectedScope, range: "week", data:
-                  mergePointsWithReturns(
-                    res.data.data.salesTrend,
-                    Array.isArray(rows) ? rows : [],
-                    "week",
-                    "purchase"
-                  )
-                });
-              }
-            });
-
-          getSalesReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope)
-            .catch(() => [])
-            .then((rows) => {
-              if (mounted) {
-                setSalesTrendResult({ scope: selectedScope, range: "week", data:
-                  mergePointsWithReturns(
-                    res.data.data.salesTrend,
-                    Array.isArray(rows) ? rows : [],
-                    "week",
-                    "sales"
-                  )
+                  purchasePoints(res.data.data.salesTrend, Array.isArray(rows) ? rows : [], "week")
                 });
               }
             });
@@ -804,12 +786,7 @@ function AdminOperationsDashboard({
         }
         if (mounted) {
           setPurchaseTrendResult({ scope: selectedScope, range: purchaseRange, data:
-            mergePointsWithReturns(
-              points,
-              Array.isArray(returnRows) ? returnRows : [],
-              purchaseRange,
-              "purchase"
-            )
+            purchasePoints(points, Array.isArray(returnRows) ? returnRows : [], purchaseRange)
           });
         }
       } catch {
@@ -850,22 +827,8 @@ function AdminOperationsDashboard({
           points = res.data.data.trend || [];
           trendCache.current[cacheKey] = points;
         }
-        const { fromDate, toDate } = getRangeDateBounds(salesRange);
-        let returnRows: DashboardReturnRow[] = [];
-        try {
-          returnRows = await getSalesReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope);
-        } catch {
-          returnRows = [];
-        }
         if (mounted) {
-          setSalesTrendResult({ scope: selectedScope, range: salesRange, data:
-            mergePointsWithReturns(
-              points,
-              Array.isArray(returnRows) ? returnRows : [],
-              salesRange,
-              "sales"
-            )
-          });
+          setSalesTrendResult({ scope: selectedScope, range: salesRange, data: salesPoints(points) });
         }
       } catch {
         if (mounted) {
@@ -903,14 +866,15 @@ function AdminOperationsDashboard({
     { gross: 0, returns: 0, net: 0 }
   );
 
-  const kpis = data
+  const kpis: KpiCard[] = data
     ? [
         {
-          label: "Today Sales",
+          label: "Net Sales Today",
           value: money(data.kpis.todaySales),
-          helper: `${data.kpis.todayBillCount} bill${data.kpis.todayBillCount === 1 ? "" : "s"}${feesNote(data.kpis.todayFees)}`,
+          helper: billsNote(data.kpis.todayBillCount, data.kpis.todayReturns),
           icon: Receipt,
           tone: "blue",
+          parts: { tax: data.kpis.todayTax, fees: data.kpis.todayFees, roundOff: data.kpis.todayRoundOff, billed: data.kpis.todayBilled },
         },
         {
           label: "Collection",
@@ -960,18 +924,17 @@ function AdminOperationsDashboard({
   // produced two identical bars. Kept to 3 distinct, non-redundant values.
   const movementChart = data
     ? [
-        { name: "Sales", amount: data.kpis.todaySales, fill: "#0146AD" },
+        { name: "Billed", amount: data.kpis.todayBilled, fill: "#0146AD" },
         { name: "Receipts", amount: data.cashFlow.receipts, fill: "#059669" },
         { name: "Payments", amount: data.cashFlow.payments, fill: "#EF4444" },
       ]
     : [];
 
-  // Collection Rate — how much of today's billed sales has actually been
-  // collected as cash today. Not clamped in the label (can exceed 100% when
+  // Collection Rate — how much of what was billed today, tax and fees included, has
+  // been collected today. Not clamped in the label (can exceed 100% when
   // receipts include payments against older invoices), but clamped for the
   // gauge's visual fill so the arc never overdraws.
-  // The money received holds the fees collected for others too, so they count as billed here.
-  const billedToday = data ? data.kpis.todaySales + (data.kpis.todayFees || 0) : 0;
+  const billedToday = data ? data.kpis.todayBilled : 0;
   const collectionRatePct = data && billedToday > 0
     ? Math.round((data.cashFlow.receipts / billedToday) * 100)
     : 0;
@@ -1045,6 +1008,7 @@ function AdminOperationsDashboard({
                     <Icon size={20} />
                   </span>
                 </div>
+                {item.parts && <SalesBreakdown {...item.parts} money={money} />}
               </CardTag>
             );
           })}
@@ -1058,7 +1022,7 @@ function AdminOperationsDashboard({
               <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-950">{t("Sales Overview")}</h2>
-                  <p className="text-xs text-slate-500">{trendRangeDescriptions[salesRange]}</p>
+                  <p className="text-xs text-slate-500">{t(trendRangeDescriptions[salesRange])} {t(salesTaxNote)}</p>
                 </div>
 
                 <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
@@ -1167,7 +1131,7 @@ function AdminOperationsDashboard({
               <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-950">{t("Purchase Overview")}</h2>
-                  <p className="text-xs text-slate-500">{trendRangeDescriptions[purchaseRange]}</p>
+                  <p className="text-xs text-slate-500">{t(trendRangeDescriptions[purchaseRange])} {t(purchaseTaxNote)}</p>
                 </div>
 
                 <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
@@ -1279,7 +1243,7 @@ function AdminOperationsDashboard({
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-950">{t("Business Movement")}</h2>
-              <p className="text-xs text-slate-500">Today&apos;s sales billed vs. cash received and paid out.</p>
+              <p className="text-xs text-slate-500">Total billed today, tax included, vs. money received and paid out.</p>
             </div>
             {data && (
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
