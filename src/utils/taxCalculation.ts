@@ -24,8 +24,9 @@ export type TaxTotalsResult = {
   grand_total: number;
 };
 
+/** Half-up on the decimal value, as the server does: 5% of 1.235 is 0.0618, though the computer holds 0.061749999... */
 export const round4 = (value: number) =>
-  Math.round((value + Number.EPSILON) * 10000) / 10000;
+  Math.round(Number((value * 10000).toPrecision(15))) / 10000;
 
 /** Currency precision (INR): 2dp, ROUND_HALF_UP on the value's 4dp form --
  *  mirrors backend money2() (Decimal half-up), e.g. 119.175 -> 119.18
