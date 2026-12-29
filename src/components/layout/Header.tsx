@@ -2,7 +2,7 @@
 import { ChevronDown, Globe, Menu, Search, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ProfileDrawer from "./ProfileDrawer";
-import { sidebarConfig } from "../../config/sidebar";
+import { dashboardScreens, sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
 import { useLanguage } from "../../i18n";
 import { getMyProfile } from "../../services/profileService";
@@ -79,7 +79,10 @@ export const Header: React.FC = () => {
 
   const pages = useMemo(() => {
     const rawMenu = sidebarConfig[role ?? "user"] ?? [];
-    return flattenPages(rawMenu, permissions ?? [], businessCategory);
+    const menu = flattenPages(rawMenu, permissions ?? [], businessCategory);
+    const screens = flattenPages(dashboardScreens, permissions ?? [], businessCategory, ["Dashboard"]);
+    // Right after the Dashboard: "kitchen" and Enter opens the kitchen screen, "dashboard" and Enter still the dashboard.
+    return [...menu.slice(0, 1), ...screens, ...menu.slice(1)];
   }, [permissions, role, businessCategory]);
 
   const matches = useMemo(() => {

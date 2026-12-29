@@ -23,6 +23,16 @@ describe("page search", () => {
       expect(screen.getAllByText(page).length).toBeGreaterThan(0);
     });
 
+  it("opens the kitchen screen first for 'kitchen', and the dashboard for 'dashboard'", () => {
+    const found = () => [...document.querySelectorAll("a.block")].map((link) => link.getAttribute("href"));
+    search("kitchen");
+    expect(found().slice(0, 2)).toEqual(["/kds", "/kot-masters/kitchens"]);
+    expect(found().filter((path) => path === "/kds")).toHaveLength(1);
+    cleanup();
+    search("dashboard");
+    expect(found()[0]).toBe("/dashboard");
+  });
+
   it("staff find only the screens they may open, other shops none of them", () => {
     signIn({ role: "user", permissions: ["KOT", "WAITER_SCREEN"] });
     search("screen");

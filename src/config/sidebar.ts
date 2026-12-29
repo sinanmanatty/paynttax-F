@@ -172,19 +172,14 @@ export const inventorySubmenuItems: SidebarItem[] = [
   },
 ];
 
+/** The two screens of the shift open from the dashboard, never from the side menu, where KOT holds the masters. This list is
+ *  for the page search only, so someone who took them off the dashboard still finds them. */
+export const dashboardScreens: SidebarItem[] = [
+  { name: "Kitchen Display", path: "/kds", permission: "KDS_SCREEN", requiresCategory: ["RESTAURANT", "CAFE"] },
+  { name: "Waiter Screen", path: "/waiter", permission: "WAITER_SCREEN", requiresCategory: ["RESTAURANT", "CAFE"] },
+];
+
 const kotSubmenuItems = [
-  // The two screens of the shift come first. The page search reads this list too, so they are found there even by
-  // someone whose saved dashboard shortcuts do not have them.
-  {
-    name: "Kitchen Display",
-    path: "/kds",
-    permission: "KDS_SCREEN",
-  },
-  {
-    name: "Waiter Screen",
-    path: "/waiter",
-    permission: "WAITER_SCREEN",
-  },
   {
     name: "Order Type",
     path: "/kot-masters/order-type",
