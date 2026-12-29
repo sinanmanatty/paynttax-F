@@ -4,6 +4,9 @@ import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getProfitAndLoss, getReportErrorMessage } from "../../services/reports/reportsService";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
+import { useStatementBranchScope } from "../../components/hooks/useStatementBranchScope";
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -112,13 +115,14 @@ export default function ProfitLossReportPage() {
     });
   };
 
+  const branchScope = useStatementBranchScope();
   const loadReport = () => {
     setErrorMessage(null);
     setLoading(true);
     getProfitAndLoss({
       from_date: fromDate || undefined,
       to_date: toDate || undefined,
-    })
+    }, branchScope)
       .then(setData)
       .catch((error) => {
         setData(null);
@@ -130,7 +134,7 @@ export default function ProfitLossReportPage() {
   useEffect(() => {
     loadReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [branchScope]);
 
   const account = data?.tradingAccount;
   const { grossProfit, operatingExpenses, otherIncome, netProfit, finalTotal } = figures;
@@ -205,6 +209,7 @@ export default function ProfitLossReportPage() {
                       className="mt-1 block h-9 min-w-[170px] rounded-md border border-gray-300 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0146AD]"
                     />
                   </label>
+                  <div className="self-end"><AdminBranchSelector /></div>
                 </div>
 
                 <div className="flex gap-2">
@@ -223,6 +228,12 @@ export default function ProfitLossReportPage() {
                   </button>
                 </div>
               </div>
+
+              {(data as any)?.branchNote && (
+                <p role="status" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {(data as any).branchNote}
+                </p>
+              )}
 
               {loading && !data && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">{t("Loading...")}</div>}
 

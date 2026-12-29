@@ -64,10 +64,19 @@ function asList(value: unknown): string[] {
   return text ? text.split(",").map((v) => v.trim()).filter(Boolean) : [];
 }
 
+const text = (value: unknown) => String(value ?? "").trim();
+
 /** Original-document reference of a saved document, when it has one. */
 export function documentReference(kind: DocumentKind, doc: SavedDocument) {
+  if (kind === "quotation") {
+    const ref = text(doc.reference_no);
+    return ref ? { referenceLabel: "Customer Ref", referenceNo: ref } : {};
+  }
   if (kind === "sales_order") {
-    const no = String(doc.quotation_no ?? "").trim();
+    const no = text(doc.quotation_no);
+    const customerRef = text(doc.customer_reference);
+    if (no && customerRef) return { referenceLabel: "Quotation / Customer PO", referenceNo: `${no} / ${customerRef}` };
+    if (customerRef) return { referenceLabel: "Customer PO", referenceNo: customerRef };
     return no ? { referenceLabel: "Quotation", referenceNo: no } : {};
   }
   if (kind === "delivery_note") {
@@ -79,11 +88,42 @@ export function documentReference(kind: DocumentKind, doc: SavedDocument) {
   return {};
 }
 
+/** Dispatch details of a delivery note on one line, as a delivery challan shows them. The delivery
+ *  address goes here, not under "Bill To", so the customer's billing address still prints. */
+export function dispatchDetails(doc: SavedDocument) {
+  return [
+    ["Deliver to", doc.delivery_address],
+    ["Vehicle", doc.vehicle_no],
+    ["Transporter", doc.transporter],
+    ["LR / Docket", doc.lr_no],
+    ["E-Way Bill", doc.eway_bill_no],
+  ]
+    .filter(([, value]) => text(value))
+    .map(([label, value]) => `${label}: ${text(value)}`)
+    .join(" · ");
+}
+
+function documentTerms(kind: DocumentKind, doc: SavedDocument) {
+  if (kind === "proforma_invoice") return "Proforma Invoice – Not a tax invoice";
+  const note = text(doc.narration || doc.comment);
+  const lead = kind === "quotation" ? text(doc.terms) : kind === "delivery_note" ? dispatchDetails(doc) : "";
+  return [lead, note].filter(Boolean).join(" — ");
+}
+
+function documentDueDate(kind: DocumentKind, doc: SavedDocument, date: string) {
+  const due =
+    kind === "purchase_order" ? doc.delivery_date
+      : kind === "quotation" ? doc.valid_until
+        : kind === "sales_order" ? doc.expected_delivery_date
+          : null;
+  return due ? printableDate(due) : date;
+}
+
 export function buildSavedDocumentPrintSnapshot(kind: DocumentKind, doc: SavedDocument, base: Base) {
   const cfg = DOCUMENT_CONFIG[kind];
   const date = documentDate(kind, doc);
-  const dueDate =
-    kind === "purchase_order" && doc.delivery_date ? printableDate(doc.delivery_date) : date;
+  // Purchase order: delivery date; quotation: valid until; sales order: expected delivery.
+  const dueDate = documentDueDate(kind, doc, date);
 
   return {
     ...base,
@@ -100,7 +140,8 @@ export function buildSavedDocumentPrintSnapshot(kind: DocumentKind, doc: SavedDo
     customerName: documentPartyName(kind, doc),
     customerPhone: doc.phone || "",
     // Customer documents persist the party's tax id (trn_no); purchase orders
-    // persist none. Address is never stored on a document.
+    // persist none. The billing address comes from the party master; a delivery note's own
+    // delivery address prints with its dispatch details.
     customerTaxId: cfg.party === "customer" ? String(doc.trn_no ?? "").trim() : "",
     customerAddress: "",
     paymentMode: doc.payment_method || "",
@@ -120,7 +161,7 @@ export function buildSavedDocumentPrintSnapshot(kind: DocumentKind, doc: SavedDo
     discount: num(doc.discount_amount),
     total: num(doc.grand_total),
     amountInWords: "",
-    terms: kind === "proforma_invoice" ? "Proforma Invoice – Not a tax invoice" : doc.narration || doc.comment || "",
+    terms: documentTerms(kind, doc),
     bankDetails: null,
   };
 }

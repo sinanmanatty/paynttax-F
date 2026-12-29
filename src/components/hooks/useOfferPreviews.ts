@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { resolveOffersBatch, type OfferPreview } from "../../services/billing/offerResolutionService";
 import { promotionRequestLines, type PromotionLine } from "../../services/billing/promotionSelection";
+import { isNetworkFailure } from "../../offline/offlineBilling";
+import { outOfReach } from "../../offline/serverReach";
+
+export type RequestLines = ReturnType<typeof promotionRequestLines>;
+/** The same previews worked out on this computer, for when the server cannot be reached (retail POS). */
+export type LocalOfferPreviews = (lines: RequestLines, customerId: number | null | undefined,
+  declinedCampaignIds: number[]) => Promise<OfferPreview[]>;
 
 const EMPTY: Record<string, OfferPreview> = {};
 export function useOfferPreviews(
   lines: PromotionLine[], customerId: number | null | undefined,
   declinedCampaignIds: number[] = [], selectedBundleIds: number[] = [], taxMode = "exclusive",
+  local?: LocalOfferPreviews,
 ): Record<string, OfferPreview> {
   const [result, setResult] = useState<{ key: string; linesKey: string; cartKey: string; rows: Record<string, OfferPreview> }>({ key: "", linesKey: "", cartKey: "", rows: {} });
   const requestSeq = useRef(0);
+  const localRef = useRef(local);
+  localRef.current = local;
   const linesKey = JSON.stringify(promotionRequestLines(lines));
   const declinedKey = JSON.stringify([...declinedCampaignIds].sort((a, b) => a - b));
   const bundleKey = JSON.stringify([...selectedBundleIds].sort((a, b) => a - b));
@@ -23,9 +33,14 @@ export function useOfferPreviews(
     const delayMs = result.linesKey === linesKey ? 0 : 300;
     const timer = setTimeout(() => {
       resolveOffersBatch(requestLines, customerId, JSON.parse(declinedKey), JSON.parse(bundleKey), taxMode)
-        .then((response) => {
+        .then((response) => (response?.data?.data ?? response?.data ?? []) as OfferPreview[])
+        .catch(async (error) => {
+          const offline = localRef.current;
+          if (!offline || !isNetworkFailure(error) || !(await outOfReach())) throw error;
+          return offline(requestLines, customerId, JSON.parse(declinedKey));
+        })
+        .then((rows) => {
           if (cancelled || requestSeq.current !== seq) return;
-          const rows: OfferPreview[] = response?.data?.data ?? response?.data ?? [];
           const next: Record<string, OfferPreview> = {};
           requestLines.forEach((line: { preview_key: string }, i: number) => {
             if (rows[i]) next[line.preview_key] = rows[i];

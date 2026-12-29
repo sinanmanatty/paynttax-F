@@ -105,6 +105,8 @@ export interface ProformaOut {
   payment_received:  string;   // pending | partial | completed
   narration?:        string;
   status:            string;   // draft | sent | advance_pending | converted
+  billing_status?:   string | null;   // open | billed, from the list endpoint
+  billing_ref?:      string | null;   // bill number when billed
   created_at:        string;
   updated_at?:       string;
   items:             ProformaItemOut[];
@@ -172,5 +174,5 @@ export const deleteDraftProforma = (id: number) =>
  * Fetch all proforma invoices belonging to a given customer.
  * Backend: GET /proforma?customer_id={id}
  */
-export const getProformasByCustomer = (customerId: number) =>
-  api.get("/proforma", { params: { customer_id: customerId } });
+export const getProformasByCustomer = (customerId: number, unbilled = false) =>
+  api.get("/proforma", { params: { customer_id: customerId, ...(unbilled ? { unbilled: true } : {}) } });

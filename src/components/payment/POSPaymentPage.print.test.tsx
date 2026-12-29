@@ -36,6 +36,12 @@ vi.mock("../../utils/printCompanyProfile", () => ({
   getTenantCurrency: () => Promise.resolve("AED"),
 }));
 
+// No server answers in these tests: the reachability check must not take the page offline (offline/serverReach.ts).
+vi.mock("../../offline/serverReach", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../offline/serverReach")>()),
+  serverReachable: () => true,
+}));
+
 const createInvoice = vi.fn();
 vi.mock("../../services/billing/invoiceService", () => ({
   createInvoice: (payload: any) => createInvoice(payload),

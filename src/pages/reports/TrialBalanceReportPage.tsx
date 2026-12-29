@@ -5,6 +5,9 @@ import { ChevronDown, ChevronRight, Download, Eye, Filter, Printer, Send } from 
 import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getTrialBalance, getReportErrorMessage } from "../../services/reports/reportsService";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
+import { useStatementBranchScope } from "../../components/hooks/useStatementBranchScope";
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -118,10 +121,11 @@ export default function TrialBalanceReportPage() {
     });
   };
 
+  const branchScope = useStatementBranchScope();
   const loadReport = () => {
     setErrorMessage(null);
     setLoading(true);
-    getTrialBalance({ from_date: fromDate || undefined, to_date: toDate || undefined })
+    getTrialBalance({ from_date: fromDate || undefined, to_date: toDate || undefined }, branchScope)
       .then(setData)
       .catch((error) => {
         setData(null);
@@ -133,7 +137,7 @@ export default function TrialBalanceReportPage() {
   useEffect(() => {
     loadReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [branchScope]);
 
   const toggleGroup = (id: string) =>
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -325,6 +329,7 @@ export default function TrialBalanceReportPage() {
                     />
                     {t("Display Ledgers Only")}
                   </label>
+                  <AdminBranchSelector />
                 </div>
 
                 <div className="flex gap-2">

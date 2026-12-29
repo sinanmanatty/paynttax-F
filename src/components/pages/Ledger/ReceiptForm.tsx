@@ -13,6 +13,8 @@ import {
   PAYMENT_TYPES,
 } from "../../../services/billing/ledgerService";
 import { getBanks } from "../../../services/creations/bankService";
+import { getCustomerById } from "../../../services/creations/customerService";
+import { getSupplierById } from "../../../services/creations/supplierService";
 import { todayLocalDate } from "../../../utils/localDate";
 import { getResponseList } from "../../../utils/apiResponse";
 import Select from "../../common/Select";
@@ -220,7 +222,23 @@ export default function LedgerForm({
         : settlementBankId(defaultSettlementBank(banks)))
     : null;
 
-  const partyTotalDue = Number(data?.balance || 0);
+  // The party's due as its ledger stands after a save made here. The parent's copy (data.balance) is read again only
+  // when the success message closes, so TOTAL DUE kept the amount from before the receipt until then.
+  const [savedDue, setSavedDue] = useState<{ partyId: unknown; due: number } | null>(null);
+  const refreshDue = async () => {
+    const partyId = data?.id;
+    if (!partyId) return;
+    try {
+      const res: any = isCustomer ? await getCustomerById(partyId) : await getSupplierById(partyId);
+      const raw = res?.data?.data?.current_ledger_balance;
+      if (raw == null) return;
+      // Same rule as the settlement drawer: a customer owes Dr - Cr, a supplier is owed Cr - Dr.
+      setSavedDue({ partyId, due: Math.max(0, isCustomer ? Number(raw) : -Number(raw)) });
+    } catch {
+      /* the parent's copy stays */
+    }
+  };
+  const partyTotalDue = savedDue && savedDue.partyId === data?.id ? savedDue.due : Number(data?.balance || 0);
 
   const remainingBalance =
     selectedDocument
@@ -548,6 +566,7 @@ export default function LedgerForm({
             setError(prefix + detail);
             if (createdNos.length > 0) {
               fetchDocuments();
+              void refreshDue();
               onSuccess?.();
             }
             return;
@@ -570,6 +589,7 @@ export default function LedgerForm({
           pdcCheque: false,
         });
         fetchDocuments();
+        void refreshDue();
         return;
       }
 
@@ -615,6 +635,7 @@ export default function LedgerForm({
             pdcCheque: false,
           });
           fetchDocuments();
+          void refreshDue();
         } else {
           setError(
             response.data.detail ||
@@ -659,6 +680,7 @@ export default function LedgerForm({
             pdcCheque: false,
           });
           fetchDocuments();
+          void refreshDue();
         } else {
           setError(
             response.data.detail ||

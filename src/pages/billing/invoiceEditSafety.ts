@@ -1,3 +1,4 @@
+import { unitPrintLines } from "../../utils/unitPrintLines";
 import type { InvoiceOut } from "../../services/billing/invoiceService";
 import { printDay } from "../../utils/printCompanyProfile";
 
@@ -36,6 +37,7 @@ export function savedInvoicePrintFields(invoice: InvoiceOut) {
     country: invoice.tax_profile_key || invoice.tax_country,
     items: invoice.items.map((item) => ({
       name: item.product_name, description: item.product_code || "",
+      ...(item.inventory_units?.length ? { unitLines: unitPrintLines(item.inventory_units) } : {}),
       // Supermarket bill columns; absent when the line has none.
       ...(item.product_code ? { code: item.product_code } : {}),
       ...(item.mrp ? { mrp: Number(item.mrp) } : {}),

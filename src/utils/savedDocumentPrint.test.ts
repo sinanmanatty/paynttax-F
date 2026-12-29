@@ -32,6 +32,28 @@ describe("savedDocumentPrint", () => {
     expect(s).toMatchObject({ subtotal: 200, discount: 20, taxAmount: 9, total: 189, documentStatus: "sent", terms: "Proforma Invoice – Not a tax invoice" });
     expect(s.items[0]).toMatchObject({ name: "X", price: 100, total: 180 });
   });
+  it("prints the new commercial details: validity, delivery date, references, dispatch and address", () => {
+    const q = buildSavedDocumentPrintSnapshot(
+      "quotation",
+      { id: 1, quotation_no: "QUO-1", quotation_date: "2026-12-28T00:00:00", valid_until: "2027-01-15", reference_no: "RFQ-7", terms: "50% advance", narration: "Thanks", items: [] },
+      base,
+    );
+    expect(q.dueDate).toMatch(/^2027-01-1[45]/);
+    expect(q).toMatchObject({ referenceLabel: "Customer Ref", referenceNo: "RFQ-7", terms: "50% advance — Thanks" });
+    const so = buildSavedDocumentPrintSnapshot(
+      "sales_order",
+      { id: 2, order_no: "SO-1", order_date: "2026-12-28T00:00:00", expected_delivery_date: "2027-01-05", quotation_no: "QUO-1", customer_reference: "PO-55", items: [] },
+      base,
+    );
+    expect(so.dueDate).toMatch(/^2027-01-0[45]/);
+    expect(so).toMatchObject({ referenceLabel: "Quotation / Customer PO", referenceNo: "QUO-1 / PO-55" });
+    const dn = buildSavedDocumentPrintSnapshot(
+      "delivery_note",
+      { id: 3, note_no: "DN-1", vehicle_no: "KL-10-AB-1234", eway_bill_no: "1234", delivery_address: "Godown 2, Kochi", items: [] },
+      base,
+    );
+    expect(dn).toMatchObject({ customerAddress: "", terms: "Deliver to: Godown 2, Kochi · Vehicle: KL-10-AB-1234 · E-Way Bill: 1234" });
+  });
   it("formPrintExtras: loaded currency + reference for form prints", () => {
     expect(formPrintExtras("sales_order", { currency: "AED", quotation_no: "QT-9" }, "INR")).toEqual({
       currencySymbol: "AED", numberLabel: "Order No", referenceLabel: "Quotation", referenceNo: "QT-9",

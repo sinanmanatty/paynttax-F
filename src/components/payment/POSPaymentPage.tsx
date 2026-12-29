@@ -9,9 +9,9 @@ import { Building2, Download, Plus, Save, User, X } from "lucide-react";
 import { CustomerModal, PaymentModeModal } from "../POS/modals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import type { PaymentEntry } from "./MultiplePaymentModal";
-import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { activePaymentModes, hasRetiredPayment } from "../../services/billing/paymentModes";
-import { getBanks, updateBank } from "../../services/creations/bankService";
+import { updateBank } from "../../services/creations/bankService";
+import { loadBanks as loadKeptBanks, loadPaymentModeLedgers } from "../../offline/paymentCopies";
 import { getResponseList } from "../../utils/apiResponse";
 import {
   createInvoice,
@@ -28,7 +28,9 @@ import {
   offlineBlockReason,
   queueOfflineBill,
 } from "../../offline/offlineBilling";
-import { buildOfflineReceiptHtml, OFFLINE_RECEIPT_CSS } from "../../offline/offlineReceipt";
+import { buildOfflineReceiptHtml, OFFLINE_RECEIPT_CSS, receiptTotals } from "../../offline/offlineReceipt";
+import { offlineSaleLines } from "../../offline/offlineSaleLines";
+import { checkServer, serverReachable } from "../../offline/serverReach";
 import { printHtmlDocument } from "../../utils/printHtml";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
@@ -40,6 +42,7 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { printableTime } from "../../utils/savedInvoicePrint";
+import { unitPrintLines } from "../../utils/unitPrintLines";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
@@ -47,6 +50,8 @@ import type { PrintMode } from "../../context/PrintSettingsContext";
 import { formatMoney } from "../../utils/currency";
 
 type Props = {
+  // The cashier's open counter shift (components/POS/till): every bill of the counter carries it. Null without counters.
+  shiftId?: number | null;
   total: number;
   customerName?: string;
   customer?: any;
@@ -58,6 +63,8 @@ type Props = {
   };
   cart?: any[];
   pricingCart?: Props["cart"];
+  // An item or a list price of this sale is still on its way from the server: no saving until it is in the total.
+  saleChanging?: boolean;
   selectedBundleIds?: number[];
   declinedOfferCampaignIds?: number[];
   // Customer list for the in-popup credit-customer picker -- pos.tsx
@@ -126,6 +133,15 @@ function normalizePaymentModeKey(value: unknown) {
   return String(value || "").trim().toLowerCase();
 }
 
+/** How long Save waits for the server. Without an answer by then the sale is billed offline under the same key
+ *  (when it may be), so a sale the server did receive is never saved twice. */
+const SAVE_LIMIT_MS = 30_000;
+
+/** The server cannot be reached now: it stopped answering, or this computer has no network and the server does not
+ *  answer either. "No network" alone is not enough: the server can run on this same computer, and then the sale is
+ *  saved as usual (credit and bank payments too). */
+const offlineNow = async () => !serverReachable() || (isBrowserOffline() && !(await checkServer()));
+
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
   // Tax-on-Margin aware preview (same rule the backend applies on save).
   // Invoice discount before tax + currency-precision payable, the same
@@ -154,6 +170,7 @@ function loggedInName(): string {
 }
 
 export default function POSPaymentPage({
+  shiftId = null,
   total,
   customerName = "Cash Sale",
   customer,
@@ -161,6 +178,7 @@ export default function POSPaymentPage({
   salesInfo,
   cart = [],
   pricingCart,
+  saleChanging = false,
   selectedBundleIds = [],
   declinedOfferCampaignIds = [],
   customers = [],
@@ -246,6 +264,9 @@ export default function POSPaymentPage({
   const grandTotal = roundMoney(grandTotalBeforeRoundOff + roundOffAmount);
   const effectiveAdjustment = roundMoney(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  // A Credit part of a split is still owed, so it is not shown as paid.
+  const creditTotal = payments.reduce(
+    (sum, payment) => sum + (payment.mode.trim().toLowerCase() === "credit" ? Number(payment.amount || 0) : 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
   const paymentModes = useMemo(() => {
@@ -279,13 +300,14 @@ export default function POSPaymentPage({
     bankPaymentModeKeys.has(normalizePaymentModeKey(mode)) || bankNames.has(mode);
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
 
+  // Kept for offline work: without the server a sale can still be paid by UPI, card or bank (offline/paymentCopies).
   const loadPaymentLedgers = () =>
-    getPaymentModeLedgers()
+    loadPaymentModeLedgers()
       .then(setPaymentLedgerModes)
       .catch(() => setPaymentLedgerModes([]));
 
   const loadBanks = () =>
-    getBanks()
+    loadKeptBanks()
       .then((res) => setBanks(getResponseList<BankOption>(res)))
       .catch(() => setBanks([]));
 
@@ -422,6 +444,7 @@ export default function POSPaymentPage({
   };
 
   const buildPayload = (): InvoiceCreate => ({
+    shift_id: shiftId ?? undefined,
     declined_offer_campaign_ids: hasKotContext ? [] : declinedOfferCampaignIds,
     selected_bundle_ids: hasKotContext ? [] : selectedBundleIds,
     customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
@@ -466,7 +489,11 @@ export default function POSPaymentPage({
             billed_qty: Number(item.qty || 0),
           }))
       : undefined,
-    items: cart.map((item) => ({
+    items: cart.map(payloadLine),
+  });
+
+  // One sale line as Save sends it.
+  const payloadLine = (item: any) => ({
       product_id: item.id ? Number(item.id) : undefined,
       product_name: item.product_name || item.name || "Item",
       product_code: item.product_code || item.code || "",
@@ -498,6 +525,16 @@ export default function POSPaymentPage({
       unit_ids: Array.isArray(item.unit_ids) && item.unit_ids.length > 0
         ? item.unit_ids.map(Number)
         : undefined,
+  });
+
+  // A bill saved offline is posted later at the prices it carries (offlineSyncService), so it carries the lines the
+  // receipt prints: offer prices as shown, a row an offer splits as its parts with their offers, the free items of
+  // selected offers (offline/offlineSaleLines.ts).
+  const buildOfflinePayload = (): InvoiceCreate => ({
+    ...buildPayload(),
+    items: offlineSaleLines(pricingCart ?? cart, declinedOfferCampaignIds).map((line) => ({
+      ...payloadLine(line),
+      promotion_snapshot: line.promotion_snapshot ?? undefined,
     })),
   });
 
@@ -554,6 +591,7 @@ export default function POSPaymentPage({
         const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
         return {
           name: item.product_name || item.name || "Item",
+          unitLines: unitPrintLines(item.inventory_units),
           code: item.product_code || item.code || "",
           mrp: Number(item.mrp ?? 0),
           description: item.specification || "",
@@ -593,14 +631,20 @@ export default function POSPaymentPage({
     onSaved?.();
   };
 
+  // The sale's tenders: every part of a split, else the one mode chosen.
+  const tenderModes = () => (multiMode
+    ? payments.filter((payment) => Number(payment.amount || 0) > 0).map((payment) => payment.mode)
+    : [selectedPaymentMode]);
+
+  // What an offline receipt prints as paid: "Cash 50.00 + UPI 46.00" for a split.
+  const paidBy = (payload: any): string => (payload?.payment_method === "MULTIPLE" && Array.isArray(payload.payments)
+    ? payload.payments.map((part: any) => `${part.mode} ${Number(part.amount || 0).toFixed(currencyDecimals())}`).join(" + ")
+    : String(payload?.payment_method ?? ""));
+
   // Offline retail billing (Route B): queue the bill with a leased invoice number instead of
-  // posting it. Returns false when this sale is not allowed offline (caller shows the reason).
+  // posting it. Throws the reason when this sale is not allowed offline (caller shows it).
   const saveOffline = async (request: { key: string; payload: any }, printAfterSave: boolean): Promise<void> => {
-    const blocked = offlineBlockReason({
-      hasKotContext,
-      multiMode,
-      paymentModeKey: normalizePaymentModeKey(selectedPaymentMode),
-    });
+    const blocked = offlineBlockReason({ hasKotContext, modes: tenderModes() });
     if (blocked) throw new Error(`You are offline. ${blocked}`);
     const tenant = getTenantId();
     if (!tenant) throw new Error("You are offline and this terminal has no offline data yet. Reconnect once to enable offline billing.");
@@ -614,15 +658,20 @@ export default function POSPaymentPage({
     if (printAfterSave) {
       let company: string | undefined;
       try { company = JSON.parse(localStorage.getItem("user") || "null")?.company_name || undefined; } catch { /* ignore */ }
+      const items = request.payload.items ?? [];
+      const discountAmount = request.payload.discount_amount;
+      // The receipt's TOTAL is what was collected. What its lines leave over (the paise of an offer that splits a
+      // row) shows as round off, as the server saves it (offlineSyncService.absorb_offline_rounding).
+      const fromLines = receiptTotals({ items, discountAmount }).total;
       void printHtmlDocument(
         buildOfflineReceiptHtml({
           companyName: company,
           invoiceNo: queued.invoiceNo,
           invoiceDate,
-          items: request.payload.items ?? [],
-          discountAmount: request.payload.discount_amount,
-          adjustmentAmount: request.payload.adjustment_amount,
-          paymentMethod: request.payload.payment_method,
+          items,
+          discountAmount,
+          adjustmentAmount: roundMoney(grandTotal - fromLines),
+          paymentMethod: paidBy(request.payload),
         }),
         72,
         OFFLINE_RECEIPT_CSS,
@@ -670,12 +719,25 @@ export default function POSPaymentPage({
             "Check Invoice History, then press Save again to bill this sale.",
         );
       }
-      if (isBrowserOffline()) {
+      const offlineReason = () => offlineBlockReason({ hasKotContext, modes: tenderModes() });
+      // Billed without the server. The reason a sale cannot be (credit, split) is told before anything is kept, so
+      // a refused attempt never carries its tender into the next one. A retry keeps its key; its lines and tender
+      // are the sale on screen now (the same sale: resume() compared it).
+      const billOffline = async (key?: string) => {
+        const blocked = offlineReason();
+        if (blocked) throw new Error(`You are offline. ${blocked}`);
+        const payload = buildOfflinePayload();
+        const offlineRequest = key ? { key, payload } : checkoutStore.start(saleContent, payload);
+        try {
+          await saveOffline(offlineRequest, printAfterSave);
+        } catch (error) {
+          if (!key) checkoutStore.settle("rejected");
+          throw error;
+        }
+      };
+      if (await offlineNow()) {
         // Certain the server is unreachable: skip every network pre-check and queue the bill.
-        const offlineRequest = resumed.kind === "resume"
-          ? { key: resumed.key, payload: resumed.payload }
-          : checkoutStore.start(saleContent, buildPayload());
-        await saveOffline(offlineRequest, printAfterSave);
+        await billOffline(resumed.kind === "resume" ? resumed.key : undefined);
         return;
       }
       let request: { key: string; payload: any };
@@ -685,7 +747,15 @@ export default function POSPaymentPage({
         // first attempt succeeded (e.g. its KOT is already billed).
         request = { key: resumed.key, payload: resumed.payload };
       } else {
-      const missingProduct = await findMissingCartProduct(cart);
+      let missingProduct: any = null;
+      try {
+        missingProduct = await findMissingCartProduct(cart);
+      } catch (checkError) {
+        // The server stopped answering just now: the sale is billed offline, as if it had been out already.
+        if (!isNetworkFailure(checkError)) throw checkError;
+        await billOffline();
+        return;
+      }
       if (missingProduct) {
         throw new Error(
           `${missingProduct.product_name || missingProduct.name || "Selected item"} no longer exists. Remove it and add the item again.`,
@@ -816,17 +886,13 @@ export default function POSPaymentPage({
       }
       let response: any;
       try {
-        response = await createInvoice({ ...request.payload, idempotency_key: request.key });
+        response = await createInvoice({ ...request.payload, idempotency_key: request.key }, { timeout: SAVE_LIMIT_MS });
       } catch (sendError) {
-        if (isNetworkFailure(sendError) && !offlineBlockReason({
-          hasKotContext,
-          multiMode,
-          paymentModeKey: normalizePaymentModeKey(selectedPaymentMode),
-        })) {
-          // Connection dropped mid-sale. Same idempotency key, so if the server did get the
+        if (isNetworkFailure(sendError) && !offlineReason()) {
+          // Connection dropped mid-sale, or no answer in time. Same idempotency key, so if the server did get the
           // request the later sync will not create a second invoice.
           try {
-            await saveOffline(request, printAfterSave);
+            await saveOffline({ key: request.key, payload: buildOfflinePayload() }, printAfterSave);
             return;
           } catch {
             /* fall through to the normal uncertain-save handling below */
@@ -949,7 +1015,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={formatMoney(paidTotal)}
+                        value={formatMoney(roundMoney(paidTotal - creditTotal))}
                         className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
                       />
                     </label>
@@ -960,7 +1026,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={formatMoney(grandTotal - paidTotal)}
+                        value={formatMoney(roundMoney(grandTotal - paidTotal + creditTotal))}
                         className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
                       />
                     </label>
@@ -984,17 +1050,17 @@ export default function POSPaymentPage({
                 <button
                   type="button"
                   onClick={() => handleSave(false)}
-                  disabled={isSaving}
-                  className="inline-flex h-[45px] w-full sm:w-[90px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                  disabled={isSaving || saleChanging}
+                  className="inline-flex h-[45px] w-full sm:w-[90px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Save size={18} />
-                  {isSaving ? "Saving" : "Save"}
+                  {isSaving ? "Saving" : saleChanging ? "Loading" : "Save"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSave(true)}
-                  disabled={isSaving}
-                  className="inline-flex h-[45px] w-full sm:w-[132px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                  disabled={isSaving || saleChanging}
+                  className="inline-flex h-[45px] w-full sm:w-[132px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Download size={19} />
                   Save & Print
@@ -1036,6 +1102,9 @@ export default function POSPaymentPage({
         saleTotal={grandTotal}
         paymentModes={paymentModes}
         initialPayments={multiMode ? payments : []}
+        partyName={customer?.id && Number(customer.id) > 0
+          ? `Credit to ${customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName}`
+          : "Choose a customer on the bill first"}
         eligibleBanks={eligibleBanks}
         defaultBankId={defaultEligibleBank ? getBankId(defaultEligibleBank) ?? null : null}
       />
@@ -1182,7 +1251,9 @@ async function findMissingCartProduct(cart: any[]) {
 
     try {
       await getProductById(Number(productId));
-    } catch {
+    } catch (error) {
+      // No answer at all says nothing about the item: the caller bills the sale offline.
+      if (isNetworkFailure(error)) throw error;
       return item;
     }
   }

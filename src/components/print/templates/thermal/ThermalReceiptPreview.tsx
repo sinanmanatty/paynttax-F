@@ -1,3 +1,4 @@
+import UnitLines from "../UnitLines";
 import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
@@ -1074,6 +1075,7 @@ function CustomThermalTable({
               {index + 1}. {item.name || item.description || "-"}
               <LocalName name={item.nameLocal} />
             </div>
+            <UnitLines item={item} />
             {item.description && item.name && item.description !== item.name && (
               <div className="break-words">{item.description}</div>
             )}

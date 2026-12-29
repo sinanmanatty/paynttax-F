@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import RightDrawer from "../common/RightDrawer";
 import CategoryForm from "./CategoryForm";
 import UnitForm from "./unitiForm";
-import { getParentCategories } from "../../services/creations/categoryService";
+import { createCategory, getParentCategories } from "../../services/creations/categoryService";
 import { createUnit, getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
 import { getKitchens } from "../../services/creations/kotMasterService";
@@ -116,6 +116,7 @@ const ELECTRONICS_PRODUCT_TYPE_LABELS: Record<string, string> = {
   mobile_phone: "Mobile Phone",
   laptop: "Laptop",
   tv: "TV",
+  home_appliance: "Home Appliance",
   accessories: "Accessories",
   other: "Other",
 };
@@ -146,6 +147,10 @@ const ELECTRONICS_TYPE_FIELDS: Record<string, { key: string; label: string }[]> 
     { key: "resolution", label: "Resolution" },
     { key: "smart_tv", label: "Smart TV" },
   ],
+  home_appliance: [
+    { key: "capacity", label: "Capacity" },
+    { key: "energy_rating", label: "Energy Rating" },
+  ],
   accessories: [],
   other: [],
 };
@@ -158,6 +163,7 @@ const ELECTRONICS_TRACKING_SUGGESTION: Record<string, string> = {
   mobile_phone: "imei",
   laptop: "serial",
   tv: "serial",
+  home_appliance: "serial",
   accessories: "quantity",
   other: "quantity",
 };
@@ -580,6 +586,14 @@ export default function ProductForm({
     category?: string;
   } | null>(null);
   const [creatingUnit, setCreatingUnit] = useState(false);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [categoryFormData, setCategoryFormData] = useState<{
+    name?: string;
+    local_name?: string;
+    parent_category?: string;
+    image?: string;
+    category_type?: string;
+  } | null>(null);
 
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
@@ -642,6 +656,37 @@ export default function ProductForm({
       setUnits(getResponseList(res));
     } catch (err) {
       console.error("Failed to load units", err);
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    const name = categoryFormData?.name?.trim();
+    if (!name) {
+      toast.error("Category Name is required.");
+      return;
+    }
+    setCreatingCategory(true);
+    try {
+      const response = await createCategory({
+        name,
+        local_name: categoryFormData?.local_name || "",
+        parent_category: categoryFormData?.parent_category || "",
+        image: categoryFormData?.image || "",
+        category_type: categoryFormData?.category_type || null,
+      });
+      const created = response?.data?.data ?? response?.data;
+      await loadCategories();
+      if (created?.id) {
+        setForm((current) => ({ ...current, category_id: String(created.id) }));
+      }
+      toast.success("Category created");
+      setOpenCategory(false);
+      setCategoryFormData(null);
+      setCategoryFormKey((key) => key + 1);
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error, "Failed to create category"));
+    } finally {
+      setCreatingCategory(false);
     }
   };
 
@@ -1182,7 +1227,8 @@ export default function ProductForm({
             ? String(selectedTax.sales_rate ?? prev.sale_tax_percent)
             : legacySaleTaxPercent,
         };
-        return calculatePricing(next, "sale_tax_percent");
+        // A service has no cost or margin: its charge is recalculated the service way.
+        return prev.item_type === "service" ? calculateServicePricing(next, "tax") : calculatePricing(next, "sale_tax_percent");
       });
     } else if (name === "default_purchase_tax_id") {
       // Mirrors the Default Sales Tax handler above -- Purchase Tax Master
@@ -1756,19 +1802,27 @@ export default function ProductForm({
         </div>
 
         <div>
-          <label className="label">{getTenantTaxProfile().taxLabel}</label>
+          {/* A service takes its tax from the Tax Master, like a product: a bare rate left the
+              service invoice line "unmapped", with no tax ledger to post to. */}
+          <label className="label">{getTenantTaxProfile().taxLabel} (Tax Master)</label>
           <Select
-            name="sale_tax_percent"
+            name="default_sales_tax_id"
             className="input"
-            value={form.sale_tax_percent}
+            value={form.default_sales_tax_id}
             onChange={handleChange}
           >
-            <option value="0">Tax 0</option>
-            <option value="5">Tax 5%</option>
-            <option value="12">Tax 12%</option>
-            <option value="18">Tax 18%</option>
-            <option value="28">Tax 28%</option>
+            <option value="">No tax</option>
+            {taxes.map((tax) => (
+              <option key={tax.id} value={tax.id}>
+                {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
+              </option>
+            ))}
           </Select>
+          {!form.default_sales_tax_id && toNumber(form.sale_tax_percent) > 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              Existing saved rate: {form.sale_tax_percent}% with no Tax Master. Select the Tax.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2779,9 +2833,13 @@ export default function ProductForm({
           setCategoryFormKey((key) => key + 1);
         }}
         title="Create Category"
+        onSubmit={handleCreateCategory}
+        submitLabel={creatingCategory ? "CREATING..." : "CREATE"}
+        submitDisabled={creatingCategory}
       >
         <CategoryForm
           key={categoryFormKey}
+          setFormData={setCategoryFormData}
           onSuccess={() => {
             setOpenCategory(false);
             setCategoryFormKey((key) => key + 1);

@@ -36,12 +36,14 @@ export const headerActions = {
   ],
 
   quotation: [
+    { label: "History", action: "history", variant: "primary" },
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
   ],
 
   sales_order: [
+    { label: "History", action: "history", variant: "primary" },
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Create Sales Order From", action: "from_quotation", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
@@ -49,6 +51,7 @@ export const headerActions = {
   ],
 
   delivery_note: [
+    { label: "History", action: "history", variant: "primary" },
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Create Delivery Note From", action: "delivery_note_form", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
@@ -108,6 +111,8 @@ purchase: [
 
   ledger_fund: EXPORT_ACTION,
   user_activity_report: EXPORT_ACTION,
+  user_wise_report: EXPORT_ACTION,
+  counter_shift_report: EXPORT_ACTION,
   audit_report: EXPORT_ACTION,
   branch_report: EXPORT_ACTION,
   cheque_register_report: CRUD_ACTIONS_2,

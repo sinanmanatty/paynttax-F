@@ -534,7 +534,9 @@ export default function PurchasePage() {
           })),
         );
       }
-      toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
+      const sourceLabel = sourceType === "purchase_order" ? "Purchase Order" : sourceType === "grn" ? "GRN" : "the source document";
+      const sourceNo = prefill.source_no ?? prefill.purchase_order_no ?? prefill.grn_no ?? "";
+      toast.success(`Loaded from ${sourceLabel}${sourceNo ? ` ${sourceNo}` : ""}`);
       const unmappedNotice = unmappedTaxLoadMessage(
         prefill.items || [],
         getTaxProfile(companyTaxProfile.country).taxLabel,

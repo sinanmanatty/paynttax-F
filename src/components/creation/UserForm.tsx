@@ -5,7 +5,7 @@ import { getAllBranches } from "../../services/creations/branchService";
 import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllowedRoles, resetUserPassword } from "../../services/creations/userService";
 import { getMyProfile } from "../../services/profileService";
-import { getEmployees } from "../../services/creations/employeeService";
+import { createEmployee, getEmployees } from "../../services/creations/employeeService";
 import RightDrawer from "../common/RightDrawer";
 import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
 import { normalizePermissions } from "../../utils/permissionAliases";
@@ -366,6 +366,30 @@ export default function UserForm({
     return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
   }, [employeePopupOpen]);
 
+  // A user needs an employee record: make it here instead of leaving the form for Employees first (2026-12-26).
+  const [addingEmployee, setAddingEmployee] = useState(false);
+  const [addEmployeeError, setAddEmployeeError] = useState("");
+  const addEmployee = async () => {
+    const name = employeeSearch.trim();
+    if (!name || addingEmployee) return;
+    setAddingEmployee(true);
+    setAddEmployeeError("");
+    try {
+      const response: any = await createEmployee({ name, status: "Active" });
+      const row = response?.data?.data ?? response?.data ?? {};
+      const id = Number(row.id);
+      if (!id) throw new Error("The new employee came back without an id.");
+      setEmployees((list) => [...list, { id, name: row.name || name, active: true }]);
+      setForm((current) => ({ ...current, employee_ids: [...current.employee_ids, id] }));
+      setEmployeeSearch("");
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      setAddEmployeeError(typeof detail === "string" && detail ? detail : "Could not add the employee.");
+    } finally {
+      setAddingEmployee(false);
+    }
+  };
+
   const toggleEmployee = (id: number) => {
     setForm((current) => ({
       ...current,
@@ -599,6 +623,15 @@ export default function UserForm({
                   {employeeSearch.trim() ? "No employees match your search." : "No active employees available."}
                 </p>}
             </div>
+            {!employeesLoading && !employeesError && employeeSearch.trim() &&
+              !employees.some((employee) => employee.name.trim().toLocaleLowerCase() === employeeSearch.trim().toLocaleLowerCase()) &&
+              <button type="button" onClick={addEmployee} disabled={addingEmployee}
+                className="mt-2 w-full rounded border border-dashed border-[#0146AD] px-2 py-1.5 text-left text-sm font-medium text-[#0146AD] hover:bg-blue-50 disabled:opacity-60">
+                {addingEmployee ? "Adding employee..." : `+ Add "${employeeSearch.trim()}" as a new employee`}
+              </button>}
+            {!employeesLoading && !employeesError && !employeeSearch.trim() &&
+              <p className="mt-2 px-2 text-xs text-gray-500">Type a name to add a new employee here.</p>}
+            {addEmployeeError && <p role="alert" className="mt-1 px-2 text-xs text-red-700">{addEmployeeError}</p>}
           </div>}
           {hasInactiveSelection && <p className="mt-1 text-xs text-amber-700">
             Untick inactive employees before saving.

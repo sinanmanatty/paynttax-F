@@ -1,6 +1,7 @@
 import api from "../../api/api";
+import { sharedGet } from "../../api/sharedGet";
 
-export const getProducts = () => api.get("/product");
+export const getProducts = () => sharedGet("/product");
 export const getProductById = (id: number) => api.get(`/product/${id}`);
 export const createProduct = (payload: any) => api.post("/product", payload);
 export const updateProduct = (id: number, payload: any) =>

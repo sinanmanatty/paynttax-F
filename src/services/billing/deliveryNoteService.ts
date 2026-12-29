@@ -30,6 +30,11 @@ export interface DeliveryNoteCreate {
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
+  vehicle_no?: string | null;
+  transporter?: string | null;
+  lr_no?: string | null;
+  eway_bill_no?: string | null;
+  delivery_address?: string | null;
   series?: string;
   user_id?: number;
   sales_ledger?: string;
@@ -82,6 +87,11 @@ export interface DeliveryNoteOut {
   adjustment_amount: number;
   grand_total: number;
   narration?: string;
+  vehicle_no?: string | null;
+  transporter?: string | null;
+  lr_no?: string | null;
+  eway_bill_no?: string | null;
+  delivery_address?: string | null;
   status: string;
   source_type?: string;
   source_ids?: string;

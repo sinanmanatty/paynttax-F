@@ -189,6 +189,7 @@ describe("Service Invoice Number Display", () => {
 
     fireEvent.click(screen.getByText("pick customer"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));   // the save confirm
 
     await waitFor(() => {
       expect(createServiceInvoice).toHaveBeenCalledTimes(1);
@@ -224,6 +225,7 @@ describe("Service Invoice Number Display", () => {
 
     fireEvent.click(screen.getByText("pick customer"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));   // the save confirm
 
     await waitFor(() => {
       expect(screen.getByDisplayValue("SRV-0001")).toBeTruthy();

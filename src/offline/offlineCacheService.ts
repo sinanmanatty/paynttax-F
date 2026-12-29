@@ -2,6 +2,7 @@
 // so the logic is testable without a server; `defaultFetchers` wires the real API services.
 import type { OfflinePosDb } from "./offlineDb";
 import { LOW_WATERMARK, remainingNumbers, saveLease, type ServerLease } from "./leaseStore";
+import { serverReachable } from "./serverReach";
 
 export interface Fetchers {
   products: () => Promise<Array<{ id: number }>>;
@@ -10,9 +11,10 @@ export interface Fetchers {
   leaseBlock: (terminalId: string, size: number) => Promise<ServerLease>;
 }
 
-export const LEASE_SIZE = 50;
+/** Numbers taken at a time (the server allows up to 200): enough for a busy day without internet. */
+export const LEASE_SIZE = 200;
 
-const isOnline = () => typeof navigator === "undefined" || navigator.onLine !== false;
+const isOnline = () => serverReachable() && (typeof navigator === "undefined" || navigator.onLine !== false);
 
 export async function defaultFetchers(): Promise<Fetchers> {
   // loaded lazily so unit tests never pull in the axios/auth stores

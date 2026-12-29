@@ -109,7 +109,7 @@ export default function SalesReturnReportPage() {
     // key (same pattern as BankBookReportPage.tsx/CashBookReportPage.tsx)
     // to open the inspection modal for this row's return, alongside its
     // existing expand-for-item-details behavior.
-    actions: { print: true, edit: true, view: canInspectSerializedUnits },
+    actions: { print: true, edit: true, view: canInspectSerializedUnits, viewLabel: "View / Inspect" },
     onActionClick: (type, row) => {
       if (type === "edit") {
         if (row?.canEdit === false || row?.isEditLocked) {

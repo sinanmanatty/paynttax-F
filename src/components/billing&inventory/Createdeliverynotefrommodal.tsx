@@ -124,7 +124,7 @@ export default function CreateDeliveryNoteFromModal({
       const res =
         sourceType === "sales_order"
           ? await getSalesOrdersByCustomer(customer.id)
-          : await getQuotationsByCustomer(customer.id);
+          : await getQuotationsByCustomer(customer.id, true);
       const raw = res?.data?.data ?? res?.data ?? [];
       setDocuments(
         raw.map((d: any) => ({

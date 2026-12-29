@@ -15,12 +15,17 @@ export type QuantityTransferLine = {
 };
 export type QuantityTransfer = {
     id: number; transfer_no: string; source_location_id: number; destination_location_id: number;
+    source_location_name?: string | null; destination_location_name?: string | null;
     status: string; created_at: string; updated_at: string; quantity_items: QuantityTransferLine[];
+    // The company's day of the dispatch and why it was sent (none on transfers before 2026-12-28).
+    transfer_date?: string | null; notes?: string | null;
 };
 export type QuantityTransferCreate = {
     source_location_id: number; destination_location_id: number;
     // unit_id / package_content_qty only for a non-base unit: a base-unit line hashes exactly as before.
     items: { product_id: number; qty: number; unit_id?: number; package_content_qty?: number }[];
+    // Only sent when typed: a transfer without a reason hashes exactly as before.
+    notes?: string;
     idempotency_key: string;
 };
 export type QuantityTransferAction = {

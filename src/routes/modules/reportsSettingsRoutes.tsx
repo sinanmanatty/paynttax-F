@@ -16,6 +16,8 @@ import OutputTaxReportPage from "../../pages/reports/OutputTaxReportPage";
 import InputTaxReportPage from "../../pages/reports/InputTaxReportPage";
 import LedgerReportPage from "../../pages/reports/LedgerReportPage";
 import UserActivityReportPage from "../../pages/reports/UserActivityReportPage";
+import UserWiseReportPage from "../../pages/reports/UserWiseReportPage";
+import CounterShiftReportPage from "../../pages/reports/CounterShiftReportPage";
 import AuditReportPage from "../../pages/reports/AuditReportPage";
 import BranchReportPage from "../../pages/reports/BranchReportPage";
 import BankBookReportPage from "../../pages/reports/BankBookReportPage";
@@ -282,6 +284,24 @@ export const reportsSettingsRoutes = (
         element={
           <ProtectedRoute allowedRoles={["admin", "user"]} permission="USER_ACTIVITY_REPORT">
             <UserActivityReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/user-wise"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} anyPermission={["USER_ACTIVITY_REPORT", "AUDIT_REPORT", "REPORT"]}>
+            <UserWiseReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/counter-shifts"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} anyPermission={["SALES_REPORT", "CASH_BOOK_REPORT", "AUDIT_REPORT", "REPORT"]}>
+            <CounterShiftReportPage />
           </ProtectedRoute>
         }
       />

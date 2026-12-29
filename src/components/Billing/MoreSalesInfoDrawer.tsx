@@ -268,6 +268,63 @@ export default function MoreSalesInfoDrawer({
           <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} className={inputClass} />
         </DrawerField>
 
+        {isQuotation && (
+          <>
+            <DrawerField label="Valid Until">
+              <input type="date" value={formState.valid_until || ""} min={date || undefined}
+                onChange={(e) => onFormChange("valid_until", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="Customer Reference">
+              <input value={formState.reference_no || ""} maxLength={100} placeholder="Enquiry / RFQ number"
+                onChange={(e) => onFormChange("reference_no", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="Terms & Conditions">
+              <textarea value={formState.terms || ""} maxLength={5000} rows={3}
+                placeholder="Payment, delivery and validity terms printed on the quotation"
+                onChange={(e) => onFormChange("terms", e.target.value)} className={inputClass} />
+            </DrawerField>
+          </>
+        )}
+
+        {isSalesOrder && (
+          <>
+            <DrawerField label="Expected Delivery Date">
+              <input type="date" value={formState.expected_delivery_date || ""} min={date || undefined}
+                onChange={(e) => onFormChange("expected_delivery_date", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="Customer PO / Reference">
+              <input value={formState.customer_reference || ""} maxLength={100} placeholder="Customer's order number"
+                onChange={(e) => onFormChange("customer_reference", e.target.value)} className={inputClass} />
+            </DrawerField>
+          </>
+        )}
+
+        {isDeliveryNote && (
+          <>
+            <DrawerField label="Vehicle No">
+              <input value={formState.vehicle_no || ""} maxLength={50} placeholder="e.g. KL-10-AB-1234"
+                onChange={(e) => onFormChange("vehicle_no", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="Transporter">
+              <input value={formState.transporter || ""} maxLength={150}
+                onChange={(e) => onFormChange("transporter", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="LR / Docket No">
+              <input value={formState.lr_no || ""} maxLength={100}
+                onChange={(e) => onFormChange("lr_no", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="E-Way Bill No">
+              <input value={formState.eway_bill_no || ""} maxLength={50}
+                onChange={(e) => onFormChange("eway_bill_no", e.target.value)} className={inputClass} />
+            </DrawerField>
+            <DrawerField label="Delivery Address">
+              <textarea value={formState.delivery_address || ""} maxLength={1000} rows={3}
+                placeholder="Where the goods go, if not the customer's billing address"
+                onChange={(e) => onFormChange("delivery_address", e.target.value)} className={inputClass} />
+            </DrawerField>
+          </>
+        )}
+
         {(isQuotation || isProforma) && (
           <DrawerField label="Stock Location">
             <Select value={formState.stock_location_id || ""} onChange={(e) => void handleStockLocationChange(e.target.value)} disabled={savingLocation} className={inputClass}>

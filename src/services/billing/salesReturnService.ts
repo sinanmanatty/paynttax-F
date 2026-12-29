@@ -198,7 +198,7 @@ export const lookupSalesReturnUnitByIdentifier = (identifier: string) =>
 
 export interface NoBillSalesReturnCreate {
     identifier: string;
-    refund_method?: "CREDIT_NOTE";
+    refund_method?: "CREDIT_NOTE" | "CASH";
     reason?: string;
     narration?: string;
     return_date?: string;

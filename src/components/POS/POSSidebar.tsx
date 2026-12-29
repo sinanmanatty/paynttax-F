@@ -426,7 +426,7 @@ export default function POSSidebar({
           <button
             type="button"
             onClick={onReload}
-            title="Reload the page — clears any UI glitch, does not touch the current cart"
+            title="Reload the page to clear a screen glitch. The current bill is cleared: hold it first to keep it."
             className="h-11 rounded-md bg-slate-600 text-sm font-bold text-white transition hover:bg-slate-700"
           >
             <span className="inline-flex items-center justify-center gap-1.5">

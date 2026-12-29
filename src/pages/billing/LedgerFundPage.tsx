@@ -108,8 +108,8 @@ export default function LedgerFundPage() {
       columns: columns.map((column) => ({
         key: column.key,
         label: column.label,
-        align: /total|sale|received|balance|paid/i.test(column.key) ? "right" : "left",
-        format: /total|sale|received|balance|paid/i.test(column.key) ? "currency" : "text",
+        align: /total|sale|received|balance|paid|returns|other/i.test(column.key) ? "right" : "left",
+        format: /total|sale|received|balance|paid|returns|other/i.test(column.key) ? "currency" : "text",
       })),
       rows,
     });
@@ -167,7 +167,7 @@ export default function LedgerFundPage() {
                     voucher: true,
                   }}
                   showTotal
-                  totalKeys={["totalSale", "received", "balance"]}
+                  totalKeys={["totalSale", "returns", "received", "other", "balance"]}
                   onActionClick={(type, row) => {
                     if (type === "receipt") {
                       navigate("/accounting/receipt", {
@@ -260,7 +260,7 @@ export default function LedgerFundPage() {
                     voucher: true,
                   }}
                   showTotal
-                  totalKeys={["totalPurchase", "paid", "balance"]}
+                  totalKeys={["totalPurchase", "returns", "paid", "other", "balance"]}
                   onActionClick={(type, row) => {
                     if (type === "payment") {
                       navigate("/accounting/payment", {

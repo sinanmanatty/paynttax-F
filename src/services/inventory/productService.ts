@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import { sharedGet } from "../../api/sharedGet";
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ export const createProduct = (data: ProductCreate) =>
   api.post("/product", data);
 
 // Get All Products
-export const getAllProducts = () => api.get("/product");
+export const getAllProducts = () => sharedGet("/product");
 
 // Product Summary
 export const getProductSummary = () => api.get("/product/summary");

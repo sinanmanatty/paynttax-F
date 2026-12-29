@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getBranchPrintHeader, getMyProfile, type BranchPrintHeader } from "../services/profileService";
 import { NEUTRAL_FALLBACK_CURRENCY } from "./currencyFromCountry";
 import type { PrintBranch } from "./printBranch";
+import { withOfflineCopy } from "../offline/offlineCopy";
 
 export type PrintCompanyProfile = {
   companyName: string;
@@ -59,7 +60,8 @@ let cachedProfilePromise: Promise<PrintCompanyProfile> | null = null;
  * snapshot — can grab it directly, sharing the same cached promise. */
 export function fetchCompanyProfile(): Promise<PrintCompanyProfile> {
   if (!cachedProfilePromise) {
-    cachedProfilePromise = getMyProfile()
+    // Kept for offline work: the POS bills and prints in the company's own currency without the server too.
+    cachedProfilePromise = withOfflineCopy("profile", () => getMyProfile())
       .then((res) => {
         const data = res.data || {};
         return {

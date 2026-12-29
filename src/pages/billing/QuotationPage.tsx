@@ -23,7 +23,9 @@ import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
+import DocumentHistoryModal from "../../components/Billing/DocumentHistoryModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { QUOTATION_DETAIL_KEYS, detailFormValues, detailPayload } from "../../utils/documentDetailFields";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -116,6 +118,8 @@ export default function QuotationPage() {
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  // Value the tax is worked out on (0 for No Tax lines), the same row Sales Invoice and Proforma show.
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   // Real single tax rate across active taxable rows (from
   // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
@@ -133,6 +137,7 @@ export default function QuotationPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [savedQuotationNo, setSavedQuotationNo] = useState("");
   const [editingQuotationId, setEditingQuotationId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
@@ -190,6 +195,7 @@ export default function QuotationPage() {
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           narration: loaded.narration || "",
+          ...detailFormValues(loaded, QUOTATION_DETAIL_KEYS),
           series: loaded.series || "QT-Series",
           sales_ledger: loaded.sales_ledger || "",
           pricelist: loaded.pricelist || "Default",
@@ -274,6 +280,7 @@ export default function QuotationPage() {
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
+        ...detailPayload(formState, QUOTATION_DETAIL_KEYS),
         series: formState.series || "QT-Series",
         user_id: currentUserId ?? undefined,
         sales_ledger: formState.sales_ledger || undefined,
@@ -319,6 +326,7 @@ export default function QuotationPage() {
       setTableResetKey((k) => k + 1);
       setQuotationDate(todayLocalDate());
       setSubTotal(0);
+      setTaxableTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
       setGrandTotal(0);
@@ -415,6 +423,7 @@ export default function QuotationPage() {
     setTableResetKey((k) => k + 1);
     setPaymentLoadKey((k) => k + 1);
     setSubTotal(0);
+    setTaxableTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
     setGrandTotal(0);
@@ -448,6 +457,7 @@ export default function QuotationPage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
+              if (action === "history") setHistoryOpen(true);
             }}
             showDropdownControls
             basicInfo={
@@ -501,6 +511,7 @@ export default function QuotationPage() {
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
               onTaxRateChange={setTaxRate}
             />
@@ -523,6 +534,7 @@ export default function QuotationPage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
@@ -576,6 +588,8 @@ export default function QuotationPage() {
           navigate("/billing/quotation");
         }}
       />
+
+      <DocumentHistoryModal kind="quotation" open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
       <DraftsModal
         open={draftsOpen}

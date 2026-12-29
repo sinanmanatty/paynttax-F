@@ -57,7 +57,7 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import Select from "../../components/common/Select";
 import { previewSourceReturn } from "../../utils/purchaseReturnSourcePreview";
-import { findOverReturn, toSourceRequests } from "../../utils/purchaseReturnMapping";
+import { findOverReturn, previewUnitReturn, toSourceRequests } from "../../utils/purchaseReturnMapping";
 
 // ─── Purchase Return Form ─────────────────────────────────────────────────────
 
@@ -235,6 +235,8 @@ export default function PurchaseReturnPage() {
         source?: string;
         purchaseId?: number;
         returnId?: number;
+        /** Arrived from one IMEI/serial unit: pick only that unit, no quantity lines. */
+        unitId?: number;
       }
     | null;
   const isPurchaseReturnReportOpen =
@@ -297,7 +299,7 @@ export default function PurchaseReturnPage() {
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
-  const handleSelectPurchase = (purchaseId: string) => {
+  const handleSelectPurchase = (purchaseId: string, unitId?: number) => {
     setFormState((prev) => ({
       ...prev,
       purchase_id: purchaseId,
@@ -352,8 +354,14 @@ export default function PurchaseReturnPage() {
         setSourceLines(items);
 
         const mapped = toPresetItems(items);
-        setPresetItems(mapped);
-        setReturnableUnits(unitRes.data?.data?.units || []);
+        const units: ReturnableInventoryUnit[] = unitRes.data?.data?.units || [];
+        // Quantity lines and exact units cannot share a document, so none are pre-picked for a single unit.
+        setPresetItems(unitId ? [] : mapped);
+        setReturnableUnits(units);
+        if (unitId) {
+          if (units.some((unit) => unit.id === unitId)) setSelectedUnitIds([unitId]);
+          else toast.error("This unit cannot be returned to its supplier right now.");
+        }
 
         if (mapped.length === 0 && !(unitRes.data?.data?.units || []).length) {
           toast("All items from this purchase have already been fully returned.", { icon: "ℹ️" });
@@ -375,7 +383,7 @@ export default function PurchaseReturnPage() {
     if (state.source === "purchase-report-return" && state.purchaseId) {
       if (loadedRouteStateRef.current) return;
       loadedRouteStateRef.current = true;
-      handleSelectPurchase(String(state.purchaseId));
+      handleSelectPurchase(String(state.purchaseId), state.unitId);
       return;
     }
 
@@ -471,6 +479,9 @@ export default function PurchaseReturnPage() {
   }, [itemsTotal, presetItems, editingReturnId, sourceLines]);
 
   // fix #3 + #5: filter valid items and validate qty caps
+  // Exact units are not table rows: value them from the same saved purchase lines the server uses.
+  const unitValue = previewUnitReturn(sourceLines, returnableUnits, selectedUnitIds);
+
   const getValidItems = (): PurchaseOrderItemCreate[] => {
     const all = getItemsRef.current ? getItemsRef.current() : [];
     // fix #3: only items with a real product and qty > 0
@@ -921,15 +932,15 @@ export default function PurchaseReturnPage() {
               <div className="col-span-5">
                 <SummaryCard
                   type={type}
-                  subTotal={subTotal}
-                  taxAmount={taxAmount}
-                  taxableAmount={taxableTotal}
+                  subTotal={unitValue?.taxable ?? subTotal}
+                  taxAmount={unitValue?.tax ?? taxAmount}
+                  taxableAmount={unitValue?.taxable ?? taxableTotal}
                   taxRate={taxRate}
                   country={companyTaxProfile.country}
-                  taxComponents={taxComponents}
-                  itemsTotal={itemsTotal}
+                  taxComponents={unitValue ? [] : taxComponents}
+                  itemsTotal={unitValue?.total ?? itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
-                  discountAmount={discountAmount}
+                  discountAmount={unitValue?.headerDiscount ?? discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
                   reverseCharge={reverseCharge}
@@ -944,7 +955,7 @@ export default function PurchaseReturnPage() {
           <ActionFooter
             sticky
             grandTotal={grandTotal}
-            taxAmount={taxAmount}
+            taxAmount={unitValue?.tax ?? taxAmount}
             currency={tenantCurrency || ""}
             onTertiary={handleReset}
             onSaveDraft={handleSaveDraftClick}

@@ -46,7 +46,7 @@ describe("DocumentHistory", () => {
       list.mockResolvedValue({ data: { data: [c.rec] } });
       render(<DocumentHistory kind={c.kind} />);
       await screen.findByText(c.no);
-      expect(screen.getByText("cancelled")).toBeTruthy();
+      expect(screen.getByText("Cancelled")).toBeTruthy();
       expect(screen.getByText("AED 94.50")).toBeTruthy();
       fireEvent.click(screen.getByLabelText(`Print ${c.no}`));
       fireEvent.click(screen.getByText("Thermal Print"));

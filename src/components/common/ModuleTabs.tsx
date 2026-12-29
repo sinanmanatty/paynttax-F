@@ -43,6 +43,7 @@ const billingTabs: ModuleTab[] = [
     permission: "SERVICE_INVOICE",
   },
   { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
+  { name: "Returned Goods", path: "/billing/returned-goods", permission: "SALES_RETURN" },
   {
     name: "Transaction Report",
     path: "/billing/transaction-report",

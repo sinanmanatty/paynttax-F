@@ -56,10 +56,11 @@ export interface ResolveBatchForSaleResponse {
   batches: Batch[];
 }
 
-export const resolveBatchForSale = (productId: number) =>
+/** `timeout` in milliseconds; 0 = no limit. */
+export const resolveBatchForSale = (productId: number, timeout = 0) =>
   api.get<{ success: boolean; data: ResolveBatchForSaleResponse }>(
     "/batch/resolve-for-sale",
-    { params: { product_id: productId } },
+    { params: { product_id: productId }, timeout },
   );
 
 export interface BatchByBarcodeResponse {
@@ -83,7 +84,8 @@ export interface BatchByBarcodeResponse {
 // Batch-barcode scan lookup — a scanned code that identifies one exact
 // batch (bypasses FEFO). 404s (via axios throwing) when no batch matches;
 // callers should catch and fall through to the product-barcode+FEFO path.
-export const getBatchByBarcode = (barcode: string) =>
+export const getBatchByBarcode = (barcode: string, timeout = 0) =>
   api.get<{ success: boolean; data: BatchByBarcodeResponse }>(
     `/batch/by-barcode/${encodeURIComponent(barcode)}`,
+    { timeout },
   );

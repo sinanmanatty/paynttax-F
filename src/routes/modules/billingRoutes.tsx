@@ -4,6 +4,8 @@ import POSEntry from "../../pages/billing/POSEntry";
 import BillingPage from "../../pages/billing/billingPage";
 import TransactionHistoryPage from "../../pages/billing/TransactionHistoryPage";
 import SalesReturnPage from "../../pages/billing/salesReturnPage";
+// @ts-ignore Units, Pricing & Returns is JavaScript, matching the existing frontend runtime.
+import UomGovernancePage from "../../pages/inventory/UomGovernancePage";
 import QuotationPage from "../../pages/billing/QuotationPage";
 import SalesOrderPage from "../../pages/billing/SalesOrderPage";
 import DeliveryNotePage from "../../pages/billing/DeliveryNotePage";
@@ -67,6 +69,16 @@ export const billingRoutes = (
             permission="TRANSACTION_HISTORY"
           >
             <TransactionHistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* The Returned goods tab of Units, Pricing & Returns, on its own under Sales (see UomGovernancePage). */}
+      <Route
+        path="/billing/returned-goods"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} anyPermission={["SALES_RETURN", "INVENTORY"]}>
+            <UomGovernancePage returnsOnly />
           </ProtectedRoute>
         }
       />

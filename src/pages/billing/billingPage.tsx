@@ -637,6 +637,7 @@ export default function BillingPage() {
     formState.tax_mode || "exclusive",
     declinedOfferCampaignIds,
     selectedBundleIds,
+    setSelectedBundleIds,
   );
   useEffect(() => {
     if (offerPreviewLines.length === 0) {

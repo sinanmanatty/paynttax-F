@@ -40,6 +40,12 @@ const scopedParams = (filters: ReportDateFilter | undefined, scope: number | "al
     : typeof scope === "number" ? { branch_id: scope } : { scope: "default" }),
 });
 
+type StatementScope = number | "all" | null | undefined;
+// Whose books (2026-12-26): undefined leaves it to the server (a branch user's own branch, the whole company for the
+// admin); a value is the admin's branch picker (null = the default branch).
+const statementParams = (filters: ReportDateFilter | undefined, scope: StatementScope) =>
+  scope === undefined ? buildParams(filters) : scopedParams(filters, scope);
+
 export const getPurchaseReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null, userId?: number) => {
   const res = await api.get("/reports/purchase", { params: scopedParams(filters, scope, userId) });
   return res.data.data;
@@ -124,33 +130,33 @@ export const getBranchReport = async (filters?: ReportDateFilter, scope: number 
   return res.data.data;
 };
 
-export const getLedgerReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/ledger", { params: buildParams(filters) });
+export const getLedgerReport = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/ledger", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getDayBook = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/day-book", { params: buildParams(filters) });
+export const getDayBook = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/day-book", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getCashBook = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/cash-book", { params: buildParams(filters) });
+export const getCashBook = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/cash-book", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getBankBook = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/bank-book", { params: buildParams(filters) });
+export const getBankBook = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/bank-book", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getChequeRegisterReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/cheque-register", { params: buildParams(filters) });
+export const getChequeRegisterReport = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/cheque-register", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getPdcReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/pdc", { params: buildParams(filters) });
+export const getPdcReport = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/pdc", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
@@ -159,23 +165,36 @@ export const getUserActivityReport = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
+/** What each person did in the date range (2026-12-25). */
+export const getUserWiseReport = async (filters: { from_date: string; to_date: string }) => {
+  const res = await api.get("/reports/user-wise", { params: filters });
+  return res.data.data as { users: any[]; totals: Record<string, { count: number; total: number }> };
+};
+
+/** The documents behind one figure of the user-wise report. */
+export const getUserWiseDocuments = async (params: { from_date: string; to_date: string; user: string; kind: string }) => {
+  const res = await api.get("/reports/user-wise/documents", { params });
+  return res.data.data as any[];
+};
+
 export const getAuditReport = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/audit", { params: buildParams(filters) });
   return res.data.data;
 };
 
-export const getProfitAndLoss = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/profit-loss", { params: buildParams(filters) });
+export const getProfitAndLoss = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/profit-loss", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 
-export const getBalanceSheet = async (asOf?: string) => {
-  const res = await api.get("/reports/balance-sheet", { params: { as_of: asOf } });
+export const getBalanceSheet = async (asOf?: string, scope?: StatementScope) => {
+  const branch = scope === undefined ? {} : scopedParams(undefined, scope);
+  const res = await api.get("/reports/balance-sheet", { params: { as_of: asOf, ...branch } });
   return res.data.data;
 };
 
-export const getTrialBalance = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/trial-balance", { params: buildParams(filters) });
+export const getTrialBalance = async (filters?: ReportDateFilter, scope?: StatementScope) => {
+  const res = await api.get("/reports/trial-balance", { params: statementParams(filters, scope) });
   return res.data.data;
 };
 

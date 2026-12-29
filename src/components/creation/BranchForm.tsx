@@ -6,7 +6,7 @@ import { validateTaxId } from "../../utils/taxIdValidation";
 import { stateLabel, taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
 import Select from "../common/Select";
-import { getWarehouses, getBranchWarehouseAssignments } from "../../services/creations/branchService";
+import { getAllBranches, getWarehouses, getBranchWarehouseAssignments } from "../../services/creations/branchService";
 import { getResponseList } from "../../utils/apiResponse";
 
 interface BranchFormProps {
@@ -45,6 +45,26 @@ export default function BranchForm({
   const [warehouses, setWarehouses] = useState<Array<{ id: number; name: string; code: string; status: string; is_default: boolean }>>([]);
   const [warehouseLoading, setWarehouseLoading] = useState(true);
   const [warehouseError, setWarehouseError] = useState("");
+  // Which other branches already keep their stock in each warehouse (2026-12-26): a new branch used to take the
+  // company's default warehouse on its own, so two branches silently shared one stock.
+  const [warehouseUsers, setWarehouseUsers] = useState<Record<number, string[]>>({});
+
+  const loadWarehouseUsers = async (): Promise<Record<number, string[]>> => {
+    try {
+      const branches = getResponseList<{ id: number; name: string }>(await getAllBranches())
+        .filter((branch) => !(mode === "edit" && branch.id === initialData?.id));
+      const users: Record<number, string[]> = {};
+      await Promise.all(branches.map(async (branch) => {
+        const assignment: any = await getBranchWarehouseAssignments(branch.id).catch(() => null);
+        for (const warehouseId of assignment?.data?.warehouse_ids ?? []) {
+          (users[warehouseId] ||= []).push(branch.name);
+        }
+      }));
+      return users;
+    } catch {
+      return {};
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -60,6 +80,14 @@ export default function BranchForm({
         const assignedFirst = assignment?.data?.warehouse_ids?.[0];
         const preferred = mode === "edit" ? (assignedDefault ?? assignedFirst) : available.find((row) => row.is_default)?.id;
         setForm((previous) => ({ ...previous, warehouse_id: available.some((row) => row.id === preferred) ? preferred : null }));
+        return loadWarehouseUsers().then((users) => {
+          if (!active) return;
+          setWarehouseUsers(users);
+          // A new branch takes the default warehouse only while no other branch keeps its stock there.
+          if (mode !== "edit" && preferred != null && users[preferred]?.length) {
+            setForm((previous) => ({ ...previous, warehouse_id: previous.warehouse_id === preferred ? null : previous.warehouse_id }));
+          }
+        });
       })
       .catch((error) => { if (active) setWarehouseError(error?.response?.data?.detail || "Unable to load active warehouses."); })
       .finally(() => { if (active) setWarehouseLoading(false); });
@@ -140,6 +168,12 @@ export default function BranchForm({
           {warehouseLoading && <p role="status">Loading warehouses...</p>}
           {warehouseError && <p role="alert" className="text-red-700">{warehouseError}</p>}
           {!warehouseLoading && !warehouseError && !warehouses.length && <p role="alert" className="text-red-700">Create an active warehouse before saving a branch.</p>}
+          {form.warehouse_id != null && (warehouseUsers[form.warehouse_id]?.length ?? 0) > 0 &&
+            <p role="status" className="mt-1 text-xs text-amber-700">
+              This warehouse already holds the stock of {warehouseUsers[form.warehouse_id].join(", ")}. This branch
+              would sell and buy from the same stock. To keep its stock apart, add a new warehouse (Creations,
+              Warehouses) with its own store, then choose it here.
+            </p>}
         </div>
         <div>
           <p className="font-semibold border-l-2 border-blue-600 pl-2 mb-3">

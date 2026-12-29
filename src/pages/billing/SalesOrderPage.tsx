@@ -25,7 +25,9 @@ import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
+import DocumentHistoryModal from "../../components/Billing/DocumentHistoryModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { SALES_ORDER_DETAIL_KEYS, detailFormValues, detailPayload } from "../../utils/documentDetailFields";
 import CreateSalesOrderFromModal from "../../components/billing&inventory/CreateSalesOrderFrommodal";
 import {
   updateFormStateWithSharedMoreInfo,
@@ -126,6 +128,8 @@ export default function SalesOrderPage() {
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  // Value the tax is worked out on (0 for No Tax lines), the same row Sales Invoice and Proforma show.
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   // Real single tax rate across active taxable rows (from
   // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
@@ -143,6 +147,7 @@ export default function SalesOrderPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
@@ -203,6 +208,7 @@ export default function SalesOrderPage() {
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.payment_method || "CREDIT",
           narration: loaded.narration || "",
+          ...detailFormValues(loaded, SALES_ORDER_DETAIL_KEYS),
           series: loaded.series || "SO-Series",
           sales_ledger: loaded.sales_ledger || "",
           pricelist: loaded.pricelist || "Default",
@@ -266,6 +272,7 @@ export default function SalesOrderPage() {
         sales_ledger: merged.sales_ledger || prev.sales_ledger,
         pricelist: merged.pricelist || prev.pricelist,
         narration: merged.narration || prev.narration,
+        customer_reference: merged.customer_reference || prev.customer_reference || "",
         quotation_id: merged.quotation_ids[0],
         quotation_no: merged.quotation_nos.join(", "),
       }));
@@ -340,6 +347,7 @@ export default function SalesOrderPage() {
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
+        ...detailPayload(formState, SALES_ORDER_DETAIL_KEYS),
         series: formState.series || "SO-Series",
         user_id: currentUserId ?? undefined,
         sales_ledger: formState.sales_ledger || undefined,
@@ -388,6 +396,7 @@ export default function SalesOrderPage() {
       setTableResetKey((k) => k + 1);
       setOrderDate(todayLocalDate());
       setSubTotal(0);
+      setTaxableTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
       setGrandTotal(0);
@@ -483,6 +492,7 @@ export default function SalesOrderPage() {
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
     setSubTotal(0);
+    setTaxableTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
     setGrandTotal(0);
@@ -513,6 +523,7 @@ export default function SalesOrderPage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
+              if (action === "history") setHistoryOpen(true);
             }}
             basicOpen={basicOpen}
             advancedOpen={advancedOpen}
@@ -578,6 +589,7 @@ export default function SalesOrderPage() {
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
               onTaxRateChange={setTaxRate}
             />
@@ -599,6 +611,7 @@ export default function SalesOrderPage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
@@ -646,6 +659,8 @@ export default function SalesOrderPage() {
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
       />
+
+      <DocumentHistoryModal kind="sales_order" open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
       <DraftsModal
         open={draftsOpen}

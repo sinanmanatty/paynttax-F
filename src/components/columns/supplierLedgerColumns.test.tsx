@@ -12,7 +12,9 @@ function balanceCells(balances: number[]) {
     id: index + 1,
     name: `Supplier ${index + 1}`,
     totalPurchase: 0,
+    returns: 0,
     paid: 0,
+    other: 0,
     balance,
   }));
   const { container } = render(
@@ -20,13 +22,14 @@ function balanceCells(balances: number[]) {
       columns={supplierLedgerColumns}
       data={rows}
       showTotal
-      totalKeys={["totalPurchase", "paid", "balance"]}
+      totalKeys={["totalPurchase", "returns", "paid", "other", "balance"]}
       showActions={false}
     />,
   );
   const desktopRows = Array.from(container.querySelector("table")!.querySelectorAll("tbody tr"));
-  const values = desktopRows.map((row) => row.querySelectorAll("td")[3]?.textContent ?? "");
-  const classes = desktopRows.map((row) => row.querySelectorAll("td")[3]?.querySelector("span")?.className ?? "");
+  const at = supplierLedgerColumns.findIndex((column) => column.key === "balance");
+  const values = desktopRows.map((row) => row.querySelectorAll("td")[at]?.textContent ?? "");
+  const classes = desktopRows.map((row) => row.querySelectorAll("td")[at]?.querySelector("span")?.className ?? "");
   return {
     body: values.slice(1), total: values[0],
     bodyClasses: classes.slice(1), totalClass: classes[0],

@@ -20,7 +20,9 @@ export interface CustomerLedger {
   phone?: string;
   trn_no?: string;
   totalSale: number;
-  received: number;
+  returns: number;    // sales returns + credit notes
+  received: number;   // paid at billing + receipts - refunds
+  other: number;      // opening balance, debit notes, journals (Dr positive)
   balance: number;
 }
 
@@ -31,7 +33,9 @@ export interface SupplierLedger {
   phone?: string;
   registration_no?: string;
   totalPurchase: number;
-  paid: number;
+  returns: number;    // purchase returns + debit notes
+  paid: number;       // paid at purchase + payments - refunds
+  other: number;      // opening balance, credit notes, journals (Cr positive)
   balance: number;
 }
 
@@ -292,7 +296,10 @@ export function transformCustomerLedgers(
 
   return apiData.map((item) => {
     const totalSale = parseFloat(item.total_sale || 0);
-    const received = parseFloat(item.received_amount || 0);
+    // received_total counts what was paid at the counter too; received_amount is Receipts only.
+    const received = parseFloat(item.received_total ?? item.received_amount ?? 0);
+    const returns = parseFloat(item.returns_total ?? 0);
+    const other = parseFloat(item.other_total ?? 0);
 
     return {
       id: item.id,
@@ -301,11 +308,13 @@ export function transformCustomerLedgers(
       phone: item.phone,
       trn_no: item.trn_no,
       totalSale,
+      returns,
       received,
+      other,
       balance:
         item.balance !== undefined
           ? parseFloat(item.balance)
-          : totalSale - received,
+          : totalSale - returns - received + other,
     };
   });
 }
@@ -323,7 +332,10 @@ export function transformSupplierLedgers(
 
   return apiData.map((item) => {
     const totalPurchase = parseFloat(item.total_purchase || 0);
-    const paid = parseFloat(item.paid_amount || 0);
+    // paid_total counts what was paid at purchase too; paid_amount is Payments only.
+    const paid = parseFloat(item.paid_total ?? item.paid_amount ?? 0);
+    const returns = parseFloat(item.returns_total ?? 0);
+    const other = parseFloat(item.other_total ?? 0);
 
     return {
       id: item.id,
@@ -332,11 +344,13 @@ export function transformSupplierLedgers(
       phone: item.phone,
       registration_no: item.registration_no,
       totalPurchase,
+      returns,
       paid,
+      other,
       balance:
         item.balance !== undefined
           ? parseFloat(item.balance)
-          : totalPurchase - paid,
+          : totalPurchase - returns - paid + other,
     };
   });
 }

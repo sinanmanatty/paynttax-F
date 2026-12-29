@@ -17,6 +17,8 @@ export interface InvoiceItemCreate {
   bundle_instance_id?: string;
   bundle_name?: string;
   bundle_price?: number;
+  // Offline POS bill only: the offers on this printed line (the server checks them against its own campaigns).
+  promotion_snapshot?: Record<string, unknown>;
   /** Editing: the InvoiceItem.id this line was loaded from -- lets the
    *  backend keep a POSTED line's frozen Tax-on-Margin snapshot. */
   invoice_item_id?: number;
@@ -146,6 +148,11 @@ export interface InvoiceItemOut {
   // Phase 3D — the raw selection as submitted (draft or posted), used to
   // rehydrate the unit picker when reopening an invoice for edit.
   selected_unit_ids?: number[] | null;
+  /** Exact devices on this line (IMEI / serial, warranty), when the product is unit tracked. */
+  inventory_units?: {
+    id: number; imei1?: string | null; imei2?: string | null; serial_number?: string | null;
+    warranty_end?: string | null;
+  }[];
   // Tax-on-Margin snapshot (frozen server-side at line calculation).
   is_tax_on_margin?: boolean;
   cost_basis?: number | null;   // per-unit acquisition cost
@@ -212,7 +219,8 @@ export interface InvoiceOut {
 
 export const getNextInvoiceNo = () => api.get("/sale/next-no");
 
-export const createInvoice = (data: InvoiceCreate) => api.post("/sale", data);
+/** `config.timeout` in milliseconds (none by default). */
+export const createInvoice = (data: InvoiceCreate, config?: { timeout?: number }) => api.post("/sale", data, config);
 
 export const updateInvoice = (id: number, data: InvoiceCreate) =>
   api.put(`/sale/${id}`, data);

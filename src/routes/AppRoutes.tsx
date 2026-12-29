@@ -1,6 +1,6 @@
 // src/routes/AppRoutes.tsx
 
-import { Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 
 import { authRoutes } from "./modules/authRoutes";
 import { dashboardRoutes } from "./modules/dashboardRoutes";
@@ -12,6 +12,7 @@ import { creationRoutes } from "./modules/creationRoutes";
 import { reportsSettingsRoutes } from "./modules/reportsSettingsRoutes";
 import { adminRoutes } from "./modules/adminRoutes";
 import { platformRoutes } from "./modules/platformRoutes";
+import NotFoundPage from "../pages/common/NotFoundPage";
 
 export default function AppRoutes() {
   return (
@@ -26,6 +27,7 @@ export default function AppRoutes() {
       {reportsSettingsRoutes}
       {adminRoutes}
       {platformRoutes}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

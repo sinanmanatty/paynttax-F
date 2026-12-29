@@ -5,10 +5,19 @@ import { useAuthStore } from "../store/authStore";
 // @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
 import { endSupportSession, getSupportReturn } from "../utils/supportSession";
+import { stripServerErrorCode } from "../utils/apiError";
+import {
+  asPing, configureServerReach, noteAnswer, noteFailure, PING_TIMEOUT_MS, trackRequest,
+} from "../offline/serverReach";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
 });
+
+// Is the server there? A failed or very slow request makes offline/serverReach check the API root (needs no
+// login); while the server is out of reach requests fail at once, so the POS can bill offline without waiting.
+configureServerReach(() => api.get("/", asPing({ timeout: PING_TIMEOUT_MS })));
+api.interceptors.request.use(trackRequest);
 
 // ADD TOKEN AUTOMATICALLY
 api.interceptors.request.use(
@@ -114,6 +123,8 @@ api.interceptors.response.use((response) => {
   if (axios.isAxiosError(error) && error.config) {
     logBillingTiming(error.config, error.response?.headers, error.response?.status);
   }
+  // "PURCHASE_PO_QTY_EXCEEDED: ..." reaches the screen as the readable message only.
+  stripServerErrorCode(error);
   if (axios.isAxiosError(error) && error.response?.status === 401) {
     const reqUrl = String(error.config?.url || "");
     // /support/end answers 401 for a session that already ended: never a sign-out.
@@ -145,5 +156,7 @@ api.interceptors.response.use((response) => {
   }
   return Promise.reject(error);
 });
+
+api.interceptors.response.use(noteAnswer, (error) => Promise.reject(noteFailure(error)));
 
 export default api;

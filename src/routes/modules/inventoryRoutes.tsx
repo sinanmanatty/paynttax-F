@@ -4,6 +4,7 @@ import AddProductPage from "../../pages/inventory/AddProductPage";
 import StockPage from "../../pages/inventory/StockPage";
 import InventoryUnitsPage from "../../pages/inventory/InventoryUnitsPage";
 import InventoryUnitTransfersPage from "../../pages/inventory/InventoryUnitTransfersPage";
+import StockTransfersPage from "../../pages/inventory/StockTransfersPage";
 import PurchasePage from "../../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../../pages/inventory/PurchaseReturn";
 import StockAdjustmentPage from "../../pages/inventory/StockAdjustmentPage";
@@ -107,6 +108,15 @@ export const inventoryRoutes = (
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK" requiresCategory={["HYPERMARKET"]}>
             <InventoryUnitsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/stock-transfers"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK" requiresCategory={["SUPERMARKET"]}>
+            <StockTransfersPage />
           </ProtectedRoute>
         }
       />

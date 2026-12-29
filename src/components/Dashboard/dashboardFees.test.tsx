@@ -35,6 +35,7 @@ vi.mock("./AdminBranchSelector.jsx", () => ({ default: () => null }));
 vi.mock("./AdminFinancialPosition", () => ({ default: () => null }));
 import DashboardLayout from "./DashboardLayout";
 import { dashboardConfig } from "../../config/dashboardConfig";
+import { useAuthStore } from "../../store/authStore";
 
 afterEach(cleanup);
 const open = (role: "admin" | "user") => render(
@@ -80,5 +81,17 @@ describe("sales on the dashboard", () => {
     open("user");
     expect(await breakdown()).toEqual(["Tax Collected 57.00", "Collected Fees 28.00", "Total Billed 1,185.00"]);
     expect(screen.getByText("1 bill, without tax")).toBeTruthy();
+  });
+
+  it("keeps the sales cards for a restaurant cashier who also enters receipts", async () => {
+    useAuthStore.setState({ permissions: ["KOT", "RECEIPT"] });
+    open("user");
+    expect(await screen.findByText("My Net Sales Today")).toBeTruthy();
+    cleanup();
+    useAuthStore.setState({ permissions: ["RECEIPT"] });                              // an accountant bills nothing
+    open("user");
+    expect(await screen.findByText("Alerts")).toBeTruthy();
+    expect(screen.queryByText("My Net Sales Today")).toBeNull();
+    useAuthStore.setState({ permissions: [] });
   });
 });

@@ -66,11 +66,13 @@ type Props = {
   addToCart: (product: any) => void | Promise<void>;
   layout: "compact" | "normal" | "large";
   onEditProduct: (product: any) => void;
+  /** The price a new line of each item gets from a price list, by product id; absent means the item's own price. */
+  listPrices?: Record<number, number>;
   /** True until the first product request has finished -- avoids a false "No items found". */
   loading?: boolean;
 };
 
-export default function ProductGrid({ products, bundles = [], onAddBundle, addToCart, layout, onEditProduct, loading = false }: Props) {
+export default function ProductGrid({ products, bundles = [], onAddBundle, addToCart, layout, onEditProduct, listPrices, loading = false }: Props) {
   // Distinct-SKU portion model (Quarter/Half/Full, 2026-09-03) -- this grid
   // (used by the walk-in/kot-pay POS at pages/billing/pos.tsx) renders the
   // RAW flat product list from GET /product, same as it always did. Without
@@ -168,6 +170,7 @@ export default function ProductGrid({ products, bundles = [], onAddBundle, addTo
               layoutClass={layoutClass}
               addToCart={addToCart}
               onEdit={product.id != null ? () => onEditProduct(product) : undefined}
+              listPrice={listPrices?.[Number(product.id)]}
             />
           );
         })}
@@ -266,6 +269,7 @@ function ProductCard({
   layoutClass,
   addToCart,
   onEdit,
+  listPrice,
 }: {
   product: any;
   name: string;
@@ -278,6 +282,7 @@ function ProductCard({
   };
   addToCart: (product: any) => void | Promise<void>;
   onEdit?: () => void;
+  listPrice?: number;
 }) {
   const [hasImage, setHasImage] = useState(Boolean(product.image_url));
   const stockStatus = getStockStatus(product);
@@ -350,7 +355,7 @@ function ProductCard({
           {name}
         </p>
         <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>
-          {currencyCode()} {formatMoney(Number(product.price || 0))}
+          {currencyCode()} {formatMoney(Number(listPrice ?? product.price ?? 0))}
         </p>
       </div>
     </button>

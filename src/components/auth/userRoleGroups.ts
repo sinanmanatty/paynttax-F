@@ -81,6 +81,9 @@ export const FIXED_USER_ROLE_PRESETS: Record<FixedUserRolePreset, string[]> = {
 
   ACCOUNTANT: [
     PERMISSIONS.DASHBOARD,
+    PERMISSIONS.RECEIPT,
+    PERMISSIONS.PAYMENT,
+    PERMISSIONS.PETTY_CASH,
     PERMISSIONS.JOURNAL,
     PERMISSIONS.BANK_RECONCILIATION,
     PERMISSIONS.LEDGER,
@@ -121,6 +124,9 @@ export const FIXED_USER_ROLE_PRESETS: Record<FixedUserRolePreset, string[]> = {
 
   SALES: [
     PERMISSIONS.DASHBOARD,
+    // A salesperson raises the invoice too (2026-12-26): without it the Sales role could quote, order and deliver
+    // but never bill the customer. The POS stays with the Cashier role.
+    PERMISSIONS.BILLING,
     PERMISSIONS.QUOTATION,
     PERMISSIONS.SALES_ORDER,
     PERMISSIONS.DELIVERY_NOTE,

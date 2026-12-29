@@ -98,6 +98,7 @@ export interface ReturnableItem {
 }
 
 export interface ReturnableInventoryUnit {
+  location_name?: string | null;
   id: number;
   product_id: number;
   product_name: string;

@@ -229,6 +229,11 @@ function UserOperationsDashboard({
   const { t } = useLanguage();
   const permissions = useAuthStore((state) => state.permissions) ?? [];
   const canUse = (perm: string) => hasPermission(permissions, perm);
+  // Cards follow the user's job: a purchase clerk or an accountant who bills nothing sees their own work, not a
+  // row of sales figures that are always 0.
+  const sells = ["POS", "KOT", "BILLING", "SERVICE_INVOICE", "QUOTATION", "SALES_ORDER", "SALES_RETURN"].some(canUse);
+  const buys = ["PURCHASE", "PURCHASE_RETURN", "PURCHASE_ORDER"].some(canUse);
+  const handlesMoney = ["RECEIPT", "PAYMENT"].some(canUse);
   const attentionRef = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<UserDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -255,7 +260,50 @@ function UserOperationsDashboard({
     };
   }, []);
 
-  const kpis: KpiCard[] = data
+  const work = data?.work;
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const workCards: KpiCard[] = work
+    ? [
+        ...(buys
+          ? [
+              {
+                label: "My Purchases Today",
+                value: money(work.purchaseTotal),
+                helper: `${plural(work.purchaseCount, "purchase")} saved by you`,
+                icon: ShoppingCart,
+                tone: "blue",
+              },
+              {
+                label: "Purchase Returns Today",
+                value: money(work.purchaseReturnTotal),
+                helper: `${plural(work.purchaseReturnCount, "return")} saved by you`,
+                icon: RotateCcw,
+                tone: work.purchaseReturnCount > 0 ? "amber" : "green",
+              },
+            ]
+          : []),
+        ...(handlesMoney
+          ? [
+              {
+                label: "Receipts Today",
+                value: money(work.receiptTotal),
+                helper: `${plural(work.receiptCount, "receipt")} entered by you`,
+                icon: Banknote,
+                tone: "green",
+              },
+              {
+                label: "Payments Today",
+                value: money(work.paymentTotal),
+                helper: `${plural(work.paymentCount, "payment")} entered by you`,
+                icon: CreditCard,
+                tone: "blue",
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const salesCards: KpiCard[] = data && (sells || (!buys && !handlesMoney))
     ? [
         {
           label: "My Net Sales Today",
@@ -307,6 +355,13 @@ function UserOperationsDashboard({
           icon: CreditCard,
           tone: "green",
         },
+      ]
+    : [];
+
+  const kpis: KpiCard[] = data
+    ? [
+        ...salesCards,
+        ...workCards,
         {
           label: "Alerts",
           value: String(data.alerts.length),
@@ -317,7 +372,7 @@ function UserOperationsDashboard({
       ]
     : [];
 
-  const performanceSummary = data
+  const performanceSummary = data && salesCards.length > 0
     ? [
         {
           label: "This Week",
@@ -348,13 +403,19 @@ function UserOperationsDashboard({
   // of "0"s for Quotations/Sales Orders/Sales Returns they can't open.
   const workSummary = data
     ? [
-        { label: "Bills Created", value: data.kpis.myBillCount, icon: Receipt, color: "bg-blue-500", show: true },
+        { label: "Bills Created", value: data.kpis.myBillCount, icon: Receipt, color: "bg-blue-500", show: salesCards.length > 0 },
+        { label: "Purchases", value: work?.purchaseCount ?? 0, icon: ShoppingCart, color: "bg-indigo-500", show: buys && Boolean(work) },
+        { label: "Purchase Returns", value: work?.purchaseReturnCount ?? 0, icon: RotateCcw, color: "bg-orange-500", show: canUse("PURCHASE_RETURN") && Boolean(work) },
+        { label: "Receipts", value: work?.receiptCount ?? 0, icon: Banknote, color: "bg-emerald-500", show: canUse("RECEIPT") && Boolean(work) },
+        { label: "Payments", value: work?.paymentCount ?? 0, icon: CreditCard, color: "bg-sky-500", show: canUse("PAYMENT") && Boolean(work) },
         { label: "Quotations", value: data.kpis.quotationCount, icon: FileText, color: "bg-cyan-500", show: canUse("QUOTATION") },
         { label: "Sales Orders", value: data.kpis.salesOrderCount, icon: ShoppingCart, color: "bg-emerald-500", show: canUse("SALES_ORDER") },
         { label: "Sales Returns", value: data.kpis.salesReturnCount, icon: RotateCcw, color: "bg-amber-500", show: canUse("SALES_RETURN") },
       ].filter((item) => item.show)
     : [];
 
+  // Someone who bills nothing has no invoices to follow (loading: keep the panel so the page does not jump).
+  const showInvoiceStatus = loading || salesCards.length > 0;
   const invoiceStatus = data
     ? [
         { label: "Draft", value: data.invoiceStatus.draft, color: "bg-slate-500", status: "draft" },
@@ -444,7 +505,7 @@ function UserOperationsDashboard({
           })}
       </div>
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[0.9fr_0.7fr_1.1fr]">
+      <div className={`mt-3 grid gap-3 ${showInvoiceStatus ? "xl:grid-cols-[0.9fr_0.7fr_1.1fr]" : "xl:grid-cols-2"}`}>
         <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("My Work Summary")}</h2>
           <p className="mt-1 text-xs text-slate-500">Documents you handled today.</p>
@@ -474,6 +535,7 @@ function UserOperationsDashboard({
           )}
         </section>
 
+        {showInvoiceStatus && (
         <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("Invoice Status")}</h2>
           <p className="mt-1 text-xs text-slate-500">Your invoices that still need progress.</p>
@@ -501,6 +563,7 @@ function UserOperationsDashboard({
             </div>
           )}
         </section>
+        )}
 
         <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("My Recent Activity")}</h2>

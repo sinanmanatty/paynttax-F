@@ -16,6 +16,7 @@ export interface TransactionItemOut {
 }
 
 export interface TransactionOut {
+  created_by?:       string;   // staff login name, "Admin", or "-"
   id:                number;
   doc_type:          string;   // invoice | sales_return | credit_note | sales_order | delivery_note | quotation | proforma
   doc_no:            string;

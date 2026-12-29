@@ -31,6 +31,8 @@ export interface SalesOrderCreate {
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
+  expected_delivery_date?: string | null;
+  customer_reference?: string | null;
   series?: string;
   user_id?: number;
   sales_ledger?: string;
@@ -84,6 +86,8 @@ export interface SalesOrderOut {
   adjustment_amount: number;
   grand_total: number;
   narration?: string;
+  expected_delivery_date?: string | null;
+  customer_reference?: string | null;
   status: string;
   quotation_id?: number;
   quotation_no?: string;

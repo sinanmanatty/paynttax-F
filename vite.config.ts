@@ -36,6 +36,7 @@ function offlineShell(): Plugin {
 function serviceWorkerSource(cacheName: string, files: string[]) {
   return `const CACHE = ${JSON.stringify(cacheName)};
 const FILES = ${JSON.stringify(files)};
+const NAVIGATE_WAIT_MS = 4000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -60,8 +61,15 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate") {
-    // Network first, so a new release is picked up whenever there is internet.
-    event.respondWith(fetch(request).catch(() => caches.match("/index.html", { ignoreVary: true })));
+    // Network first, so a new release is picked up whenever there is internet. A network that gives no answer
+    // (router on, internet down) is given up after NAVIGATE_WAIT_MS for the kept page.
+    const kept = () => caches.match("/index.html", { ignoreVary: true });
+    event.respondWith(new Promise((resolve) => {
+      let done = false;
+      const finish = (answer) => { if (!done) { done = true; clearTimeout(timer); resolve(answer); } };
+      const timer = setTimeout(() => finish(kept().then((hit) => hit || fetch(request))), NAVIGATE_WAIT_MS);
+      fetch(request).then(finish, () => finish(kept()));
+    }));
   } else if (FILES.includes(url.pathname)) {
     event.respondWith(caches.match(url.pathname, { ignoreVary: true }).then((hit) => hit || fetch(request)));
   }

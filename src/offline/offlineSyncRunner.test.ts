@@ -115,4 +115,21 @@ describe("syncOutbox", () => {
   it("empty outbox is a no-op", async () => {
     expect(await syncOutbox(db, async () => { throw new Error("never"); })).toEqual({ synced: 0, conflicts: 0, stopped: false, remaining: 0 });
   });
+
+  it("stops a bill the server already has under another tender, for a person to check", async () => {
+    await db.outbox_bills.bulkAdd([
+      bill(1, { payload: { n: 1, payment_method: "CASH" } }),
+      bill(2, { payload: { n: 2, payment_method: "cash" } }),
+    ]);
+    const duplicate = (method: string) => ({ status: 200, data: { success: true, status: "duplicate", number_matches: true,
+      data: { id: 77, invoice_no: "INV-0077", payment_method: method } } });
+    const answers = [duplicate("CREDIT"), duplicate("CASH")];
+    const s = await syncOutbox(db, async () => answers.shift()!);
+    expect(s).toEqual({ synced: 1, conflicts: 1, stopped: false, remaining: 0 });
+    const first = await statusOf("k1");
+    expect(first).toMatchObject({ status: "conflict", errorCode: "PAID_DIFFERENTLY", serverInvoiceNo: "INV-0077" });
+    expect(first.lastError).toBe("Already saved as INV-0077, paid by CREDIT. This receipt says CASH. "
+      + "Check that invoice and the cash drawer.");
+    expect(await statusOf("k2")).toMatchObject({ status: "synced", serverInvoiceNo: "INV-0077" });
+  });
 });

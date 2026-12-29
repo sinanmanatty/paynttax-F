@@ -47,7 +47,8 @@ import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode, resolveBatchForSale } from "../../services/inventory/batchService";
 import { getBundleByBarcode } from "../../services/inventory/bundleService";
-import { prepareBundleComponents } from "../../services/inventory/bundleCart";
+import { getStockLocationPreference } from "../../services/creations/stockLocationService";
+import { changeComboQuantity, comboEndedMessage, comboExtraMessage, comboKey, prepareBundleComponents } from "../../services/inventory/bundleCart";
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { isUnmappedTaxLine } from "../../utils/purchaseOrderTaxMapping";
 import { backdropDismiss } from "../../utils/backdropDismiss";
@@ -933,18 +934,39 @@ export default function ProductTable({
   const [locationStockCatalog, setLocationStockCatalog] = useState<Record<number, { qty: number; unit?: string }>>({});
   const [stockLoadFailed, setStockLoadFailed] = useState(false);
   const [locationStockUnavailable, setLocationStockUnavailable] = useState(false);
+  // Quotation, order, delivery note and proforma have no store of their own: their item search showed every
+  // branch's stock added up (2026-12-26). They now show the store the user's documents default to.
+  const isOfferDocument = type === "quotation" || type === "sales_order" || type === "delivery_note" || type === "proforma_invoice";
+  const [documentStockLocation, setDocumentStockLocation] = useState<{ id: number; name: string } | null>(null);
+  useEffect(() => {
+    if (!isOfferDocument || salesStockLocationId) {
+      setDocumentStockLocation(null);
+      return;
+    }
+    let live = true;
+    Promise.resolve()
+      .then(() => getStockLocationPreference())
+      .then((response: any) => {
+        if (!live) return;
+        const data = response?.data?.data ?? response?.data;
+        const id = Number(data?.stock_location_id);
+        setDocumentStockLocation(Number.isInteger(id) && id > 0 ? { id, name: String(data?.stock_location_name || "") } : null);
+      })
+      .catch(() => { if (live) setDocumentStockLocation(null); });
+    return () => { live = false; };
+  }, [isOfferDocument, salesStockLocationId]);
+  const catalogLocationId = salesStockLocationId
+    ? ((type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") ? salesStockLocationId : null)
+    : (isOfferDocument ? documentStockLocation?.id ?? null : null);
+  const catalogLocationName = salesStockLocationId ? salesStockLocationName : documentStockLocation?.name;
   useEffect(() => {
     setLocationStockUnavailable(false);
-    const hasSelectedLocation = Boolean(
-      (type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") &&
-      salesStockLocationId,
-    );
-    if (!hasSelectedLocation || !salesStockLocationId) {
+    if (!catalogLocationId) {
       setLocationStockCatalog({});
       return;
     }
     let live = true;
-    getStockReport(salesStockLocationId)
+    getStockReport(catalogLocationId)
       .then((res) => {
         if (!live) return;
         const rowsList: any[] = res?.data?.data ?? [];
@@ -966,7 +988,7 @@ export default function ProductTable({
         setLocationStockUnavailable(true);
       });
     return () => { live = false; };
-  }, [type, salesStockLocationId]);
+  }, [catalogLocationId]);
   const stockProductIds = useMemo(() => [...new Set(rows.filter((row) =>
     Number(row.product_id) > 0 && row.is_inventory_tracked !== false).map((row) => Number(row.product_id)))].sort(), [rows]);
   const stockProductKey = stockProductIds.join(",");
@@ -1426,6 +1448,7 @@ export default function ProductTable({
           bundle_instance_id: it.bundle_instance_id ?? "",
           bundle_name: it.bundle_name ?? "",
           bundle_price: it.bundle_price ?? 0,
+          combo_qty: it.bundle_id ? it.qty : 0,
           frozen_margin_snapshot: Boolean(it.frozen_margin_snapshot),
           frozen_product_id: it.product_id ?? 0,
           batch_id: it.batch_id ?? 0,
@@ -2195,7 +2218,7 @@ export default function ProductTable({
           const p = product as typeof product & { default_sales_tax_id?: number; default_sales_tax_rate?: number };
           return calcRowWithComponents({ ...makeEmptyRow(), ...identity,
             product_id: p.id, product_name: p.name || "", product_code: p.code || "",
-            code: p.name || "", item_type: p.item_type || "product", qty,
+            code: p.name || "", item_type: p.item_type || "product", qty, combo_qty: qty,
             unit: p.unit_name || defaultUnitName,
             is_inventory_tracked: p.is_inventory_tracked ?? !p.is_non_inventory,
             stock_qty: p.stock_qty ?? "", stock_unit: p.stock_unit || p.unit_name || defaultUnitName,
@@ -2293,10 +2316,65 @@ export default function ProductTable({
     }
     setRows((prev) => [...prev, makeEmptyRow()]);
   };
-  const deleteRow = (index: number) =>
-    setRows((prev) =>
-      prev.length === 1 ? [makeEmptyRow()] : prev.filter((_, i) => i !== index),
-    );
+
+  // ── Combo rows ────────────────────────────────────────────────────────────
+  // A restaurant order's rows keep their frozen price and quantity, so they are not touched here.
+  const isComboRow = (r?: Row) => type === "billing" && Number(r?.bundle_id) > 0 && !Number(r?.kot_item_id);
+
+  // A combo's row got quantity `qty` (0 = the part goes); the rules are in changeComboQuantity. A row that leaves the
+  // combo is priced like one picked by hand: the item's normal price, then its list price. `finish` takes the changed
+  // row out of the table or empties it.
+  const changeComboRow = (index: number, qty: number, finish: (list: Row[]) => Row[] = (list) => list) => {
+    const part = rows[index];
+    const parts = rows.filter((r) => comboKey(r) === comboKey(part));
+    const unpriced = parts.find((r) => !findProductById(Number(r.product_id)));
+    if (unpriced) {
+      // Without the item list the parts keep the combo's price, and the server refuses them unless the combo is whole.
+      toast.error(`The normal price of ${String(unpriced.product_name)} is not available, so the combo cannot be split. Remove all of its items.`);
+      setRows(finish(rows));
+      return;
+    }
+    const held = Number(part.combo_qty);
+    const priceRemoved = declinedOfferCampaignIds.includes(-Number(part.bundle_id));
+    const changed = changeComboQuantity(rows, index, held, qty, priceRemoved, (r, left, extra) => {
+      const line: Row = { ...r, qty: left, picked_here: true, combo_qty: 0,
+        bundle_id: 0, bundle_instance_id: "", bundle_name: "", bundle_price: 0,
+        // The extra is a row of its own, not the saved one.
+        ...(extra ? { invoice_item_id: 0, frozen_margin_snapshot: false } : {}) };
+      // With the combo's price already off, a price or discount typed since then is what the row shows, and stays.
+      if (priceRemoved && r.sales_rate_source === "manual") return line;
+      return { ...withNormalPrice({ ...line, rate_loaded: true }), batch_rate: false,
+        ...(priceRemoved && !r.offer_discount ? {} : { dis_pct: 0, offer_discount: false }) };
+    }).map((r) => (rows.includes(r) ? r : calcRowWithComponents(r, taxMode)));
+    // The extra goes into the table's empty row, if there is one.
+    const empty = changed.length > rows.length ? rows.findIndex((r) => !Number(r.product_id)) : -1;
+    const next = finish(empty < 0 ? changed : changed.slice(0, -1).map((r, i) => (i === empty ? changed[rows.length] : r)));
+    setRows(next);
+    const left = next.map((r, i) => ({ r, i }))
+      .filter(({ r }) => !rows.includes(r) && Number(r.product_id) > 0 && !Number(r.bundle_id));
+    left.forEach(({ r, i }) => applyListPrice(Number(r.product_id), Number(r.sales_unit_id) || null, Number(r.qty) || 1, i));
+    if (priceRemoved || !left.length) return;
+    toast(qty > held ? comboExtraMessage(String(part.product_name), held) : comboEndedMessage(String(part.bundle_name || "")),
+      { id: "combo-change", icon: "ℹ️" });
+  };
+
+  // On leaving the box, not on each key: typing 12 passes through 1.
+  const settleComboQty = (index: number) => {
+    const row = rows[index];
+    if (isComboRow(row) && Number(row.qty) !== Number(row.combo_qty)) changeComboRow(index, Number(row.qty) || 0);
+  };
+
+  const deleteRow = (index: number) => {
+    const without = (list: Row[]) => list.length === 1 ? [makeEmptyRow()] : list.filter((_, i) => i !== index);
+    if (isComboRow(rows[index])) changeComboRow(index, 0, without);
+    else setRows(without);
+  };
+
+  const clearRow = (index: number) => {
+    const cleared = (list: Row[]) => list.map((r, i) => (i === index ? makeEmptyRow() : r));
+    if (isComboRow(rows[index])) changeComboRow(index, 0, cleared);
+    else setRows(cleared);
+  };
 
   const fmt = (v: string | number | boolean) =>
     typeof v === "number" ? v.toFixed(currencyDecimals()) : String(v);
@@ -2511,11 +2589,7 @@ export default function ProductTable({
                               </div>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setRows((prev) =>
-                                    prev.map((r, i) => (i === rowIdx ? makeEmptyRow() : r)),
-                                  )
-                                }
+                                onClick={() => clearRow(rowIdx)}
                                 className="shrink-0 rounded px-1 text-lg font-semibold leading-none text-slate-500 hover:bg-slate-100 hover:text-red-600"
                                 aria-label="Clear item"
                               >
@@ -2526,8 +2600,8 @@ export default function ProductTable({
                             <ProductSearchInput
                               value={String(val)}
                               forPurchase={forPurchase}
-                              locationStock={(type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") && salesStockLocationId ? locationStockCatalog : undefined}
-                              stockLocationName={salesStockLocationName}
+                              locationStock={catalogLocationId ? locationStockCatalog : undefined}
+                              stockLocationName={catalogLocationName}
                               stockUnavailable={locationStockUnavailable}
                               onBarcode={type === "billing" && !isPresetMode ? handleBarcodeScanned : undefined}
                               serviceOnly={type === "service_invoice"}
@@ -2615,6 +2689,8 @@ export default function ProductTable({
                                     toast.error("This item's price is not available, so the unit was not changed.");
                                     return;
                                   }
+                                  // A combo holds base units only: a row in another unit is not part of it any more.
+                                  if (isComboRow(row) && unitId !== Number(baseId)) changeComboRow(rowIdx, Number(row.combo_qty));
                                   applyListPrice(Number(row.product_id), unitId);
                                   setRows((prev) => prev.map((r, i) => {
                                     if (i !== rowIdx) return r;
@@ -2808,6 +2884,7 @@ export default function ProductTable({
                                 : e.target.value,
                             )
                           }
+                          onBlur={col.key === "qty" ? () => settleComboQty(rowIdx) : undefined}
                           className={`w-full border-0 bg-transparent px-2 py-1 text-xs focus:outline-none
                             disabled:cursor-not-allowed disabled:text-gray-500
                             placeholder:text-gray-300 ${col.inputType === "number" ? "text-right" : ""}`}

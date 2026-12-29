@@ -4,6 +4,7 @@ import { printBranchOf } from "./printBranch";
 import { PARTY_LOOKUP_TIMEOUT_MS, withPartyIdentity } from "./printPartyIdentity";
 import { businessDay } from "./localDate";
 import { isGccCountry, taxDocumentOf } from "./gccTaxInvoice";
+import { unitPrintLines } from "./unitPrintLines";
 import { getEmployees } from "../services/creations/employeeService";
 import {
   getPrintablePaymentMode,
@@ -100,6 +101,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     items: (full.items || []).map((item) => ({
       name: item.product_name || "Item",
       nameLocal: isGccCountry(full.tax_country || base.country) ? (item as { local_name?: string | null }).local_name || undefined : undefined,
+      unitLines: unitPrintLines(item.inventory_units),
       code: item.product_code || "",
       mrp: Number(item.mrp ?? 0),
       description: "",

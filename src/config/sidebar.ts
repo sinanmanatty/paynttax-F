@@ -46,6 +46,13 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     requiresCategory: ["HYPERMARKET"],
   },
   {
+    // Stock moved between stores and branches; a hypermarket has it on Serialized Transfers > Quantity.
+    name: "Stock Transfer",
+    path: "/inventory/stock-transfers",
+    permission: "STOCK",
+    requiresCategory: ["SUPERMARKET"],
+  },
+  {
     name: "Stock Adjustment",
     path: "/inventory/stock-adjustment",
     permission: "STOCK_ADJUSTMENT",
@@ -54,8 +61,9 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     name: "Units, Pricing & Returns",
     path: "/inventory/units-pricing",
     permission: "INVENTORY",
-    // Any one of the page's own permissions opens it (same list as the route).
-    anyPermission: ["INVENTORY", "PRICE_LIST", "PRICE_OVERRIDE_APPROVE", "SALES_RETURN"],
+    // Any one of the page's pricing permissions opens it. A cashier with only Sales Return reaches its Returned goods
+    // tab from Sales > Returned Goods: listed here too, it put a "Purchase" group in a cashier's menu.
+    anyPermission: ["INVENTORY", "PRICE_LIST", "PRICE_OVERRIDE_APPROVE"],
   },
 ];
 
@@ -85,6 +93,13 @@ export const inventorySubmenuItems: SidebarItem[] = [
     name: "Warehouse",
     path: "/creation/warehouse",
     permission: "STOCK_LOCATION",
+  },
+  // Billing counters of a branch: the POS opens one with the cash in its drawer (2026-12-25).
+  {
+    name: "Counters",
+    path: "/creation/counter",
+    permission: "BRANCH",
+    hiddenForCategories: ["RESTAURANT", "CAFE", "LAUNDRY"],
   },
   {
     name: "Users",
@@ -331,6 +346,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/return",
           permission: "SALES_RETURN",
         },
+        // Goods customers brought back: restock or write off (the Returned goods tab of Units, Pricing & Returns).
+        { name: "Returned Goods", path: "/billing/returned-goods", permission: "SALES_RETURN" },
         {
           name: "Transaction Report",
           path: "/billing/transaction-report",
@@ -643,6 +660,17 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "AUDIT_REPORT",
         },
         {
+          name: "User-wise Report",
+          path: "/report/user-wise",
+          anyPermission: ["USER_ACTIVITY_REPORT", "AUDIT_REPORT", "REPORT"],
+        },
+        {
+          name: "Counter & Shift Report",
+          path: "/report/counter-shifts",
+          anyPermission: ["SALES_REPORT", "CASH_BOOK_REPORT", "AUDIT_REPORT", "REPORT"],
+          hiddenForCategories: ["RESTAURANT", "CAFE", "LAUNDRY"],
+        },
+        {
           name: "Branch Report",
           path: "/report/branch-report",
           permission: "BRANCH_REPORT",
@@ -735,6 +763,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/return",
           permission: "SALES_RETURN",
         },
+        // Goods customers brought back: restock or write off (the Returned goods tab of Units, Pricing & Returns).
+        { name: "Returned Goods", path: "/billing/returned-goods", permission: "SALES_RETURN" },
         {
           name: "Transaction Report",
           path: "/billing/transaction-report",
@@ -1030,6 +1060,17 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Audit Report",
           path: "/report/audit-report",
           permission: "AUDIT_REPORT",
+        },
+        {
+          name: "User-wise Report",
+          path: "/report/user-wise",
+          anyPermission: ["USER_ACTIVITY_REPORT", "AUDIT_REPORT", "REPORT"],
+        },
+        {
+          name: "Counter & Shift Report",
+          path: "/report/counter-shifts",
+          anyPermission: ["SALES_REPORT", "CASH_BOOK_REPORT", "AUDIT_REPORT", "REPORT"],
+          hiddenForCategories: ["RESTAURANT", "CAFE", "LAUNDRY"],
         },
         {
           name: "Branch Report",

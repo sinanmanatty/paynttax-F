@@ -58,12 +58,25 @@ describe("branch and warehouse pages", () => {
   });
 
   it("preselects the active tenant default and hides inactive warehouses in the Branch form", async () => {
+    services.getAllBranches.mockResolvedValue({ data: { data: [] } });   // no other branch keeps its stock there
     const setFormData = vi.fn();
     render(<BranchForm setFormData={setFormData} />);
     const dropdown = await screen.findByLabelText(/Active Warehouse/);
     await waitFor(() => expect(dropdown).toHaveProperty("value", "10"));
     expect(screen.queryByRole("option", { name: "Closed (X)" })).toBeNull();
     expect(setFormData).toHaveBeenCalledWith(expect.objectContaining({ warehouse_id: 10 }));
+  });
+
+  it("does not hand a new branch another branch's warehouse and warns when one is picked", async () => {
+    const setFormData = vi.fn();
+    render(<BranchForm setFormData={setFormData} />);
+    const dropdown = await screen.findByLabelText(/Active Warehouse/);
+    await waitFor(() => expect(services.getBranchWarehouseAssignments).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(dropdown).toHaveProperty("value", ""));
+    expect(screen.queryByText(/already holds the stock of/)).toBeNull();
+    fireEvent.change(dropdown, { target: { value: "10" } });
+    expect(screen.getByText(/already holds the stock of Main/)).toBeTruthy();
+    await waitFor(() => expect(setFormData).toHaveBeenLastCalledWith(expect.objectContaining({ warehouse_id: 10 })));
   });
 
   it("preselects assigned branches and saves additions and removals", async () => {

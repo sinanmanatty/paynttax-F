@@ -36,7 +36,7 @@ export default function PurchaseReturnInventoryUnitSelector({
     <section className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
       <div className="mb-3">
         <h3 className="font-semibold text-slate-900">Exact IMEI / Serial Return</h3>
-        <p className="text-xs text-slate-600">Select the physical units being returned to this purchase’s supplier. Units from different locations must be returned separately.</p>
+        <p className="text-xs text-slate-600">Select the physical units being returned to this purchase’s supplier. Damaged and warranty units can be returned too. Units from different locations must be returned separately.</p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="min-w-full text-sm">
@@ -56,7 +56,7 @@ export default function PurchaseReturnInventoryUnitSelector({
                   <td className="p-3"><div className="font-medium">{unit.product_name}</div><div className="text-xs text-slate-500">{unit.product_code || "—"}</div></td>
                   <td className="p-3 font-mono text-xs">{identifier(unit)}</td>
                   <td className={`p-3 ${missingLocation ? "font-medium text-red-700" : ""}`}>
-                    {missingLocation ? "Missing location" : `#${unit.location_id}`}
+                    {missingLocation ? "Missing location" : unit.location_name || `#${unit.location_id}`}
                   </td>
                   <td className="p-3 capitalize">{unit.status}</td>
                 </tr>

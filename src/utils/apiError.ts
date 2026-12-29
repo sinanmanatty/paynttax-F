@@ -1,5 +1,26 @@
 type ValidationDetail = { msg?: unknown; loc?: unknown[] };
 
+// A server rule answers "SOME_RULE_CODE: readable message". The code is for programs and support,
+// not for the person at the counter: it must have an underscore, so "GST: ..." stays as written.
+const SERVER_CODE_PREFIX = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+):\s+/;
+
+/**
+ * Move a leading rule code out of a string `detail` into `error_code`, so every screen shows
+ * the readable message only (Sales, Purchase and Stock pages read `detail` straight).
+ * Changes nothing else; returns the same error for chaining.
+ */
+export function stripServerErrorCode<T>(error: T): T {
+  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  if (!data || typeof data !== "object") return error;
+  const body = data as { detail?: unknown; error_code?: unknown };
+  if (typeof body.detail !== "string") return error;
+  const match = body.detail.match(SERVER_CODE_PREFIX);
+  if (!match) return error;
+  if (body.error_code === undefined) body.error_code = match[1];
+  body.detail = body.detail.slice(match[0].length);
+  return error;
+}
+
 const text = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
 

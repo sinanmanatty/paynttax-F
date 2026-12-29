@@ -53,9 +53,11 @@ export interface BundleScanResponse {
   items: BundleScanItem[];
 }
 
-export const getBundleByBarcode = (barcode: string) =>
+/** `timeout` in milliseconds; 0 = no limit. */
+export const getBundleByBarcode = (barcode: string, timeout = 0) =>
   api.get<{ success: boolean; data: BundleScanResponse }>(
     `/bundle/by-barcode/${encodeURIComponent(barcode)}`,
+    { timeout },
   );
 
 export const getAllBundles = () =>

@@ -1,3 +1,4 @@
+import { addQuantity, changeComboQuantity } from "../../../services/inventory/bundleCart";
 import { resolveBatchPrice } from "../../../utils/batchPricing";
 import { isKnownOutOfStock } from "../posCheckoutGuards";
 import { isRawMaterial } from "./posHelpers";
@@ -108,17 +109,92 @@ export function addProductLine(
   };
 }
 
+/** A cart line with what the edit window gave back, made safe. */
+export function editedCartLine(item: any, updatedItem: any) {
+  const price = Math.max(Number(updatedItem.price || updatedItem.rate || 0) || 0, 0);
+  const merged = {
+    ...item,
+    ...updatedItem,
+    price_source: price === Number(item.price || item.rate || 0) ? item.price_source : "manual",
+    price,
+    rate: price,
+    qty: Math.max(Number(updatedItem.qty || 0) || 0, 0),
+    discount_pct: Math.min(Math.max(Number(updatedItem.discount_pct || 0) || 0, 0), 100),
+    unit: updatedItem.unit || item.unit || "Nos",
+    specification: updatedItem.specification || "",
+  };
+  // Defensive regen, not currently reachable: CartItemEditModal has
+  // no batch/product selector today, so product_id/batch_id never
+  // actually change here. If a future edit flow adds one, this keeps
+  // line_key correct instead of silently going stale (see the RULE
+  // comment on makeLineKey above). Otherwise the line keeps its key: a
+  // combo's line has its own, and under the product's key the next tap on
+  // that product would raise the combo's quantity.
+  const key = makeLineKey(merged.id ?? merged.product_id, merged.batch_id);
+  if (key !== makeLineKey(item.id ?? item.product_id, item.batch_id)) merged.line_key = key;
+  return merged;
+}
+
+/**
+ * A combo part as an ordinary line of its product, at the normal price it was added with. `keepTyped`: the combo's
+ * price was already off, so a price or discount typed since then is what the cashier sees, and it stays.
+ */
+function ordinaryLine(part: any, qty: number, keepTyped: boolean) {
+  const line = { ...part, qty,
+    bundle_id: undefined, bundle_instance_id: undefined, bundle_name: undefined, bundle_price: undefined };
+  if (keepTyped && part.price_source === "manual") return line;
+  // A sale held before the normal price was kept on the line: the product's own price.
+  const normal = Number(part.list_base_price) > 0
+    ? { price: part.list_base_price, rate: part.list_base_rate }
+    : resolveBatchPrice(null, part, "exclusive");
+  return { ...line, price: normal.price, rate: normal.rate, price_source: undefined,
+    discount_pct: keepTyped ? part.discount_pct : 0 };
+}
+
+const changedByCashier = (line: any) =>
+  line.price_source === "manual" || Number(line.discount_pct) > 0 || Boolean(line.specification);
+
+/**
+ * The cart after a combo's line got quantity `qty` (0 = removed); the rules are in changeComboQuantity. What leaves
+ * the combo becomes the cart's line of that product and batch, or joins the one already there. A line the cashier
+ * changed (price, discount, note) and a part left of an ended combo stay two lines: joined, one would take over
+ * the other's price.
+ */
+export function setComboLineQty(cart: any[], lineKey: string, qty: number, priceRemoved: boolean): any[] {
+  const index = cart.findIndex((line) => line.line_key === lineKey);
+  if (index < 0) return cart;
+  const next = changeComboQuantity(cart, index, Number(cart[index].qty) || 0, qty, priceRemoved,
+    (part, left) => ordinaryLine(part, left, priceRemoved)).filter((line) => line.qty > 0);
+  const comboStays = next.some((line) => line.line_key === lineKey && line.bundle_id);
+  return next.filter((line) => !line.bundle_id && !cart.includes(line)).reduce((lines: any[], line) => {
+    const key = makeLineKey(line.id, line.batch_id);
+    const own = lines.find((other) => other.line_key === key);
+    if (!own) return lines.map((other) => (other === line ? { ...line, line_key: key } : other));
+    if (!comboStays && (changedByCashier(own) || changedByCashier(line))) return lines;
+    return lines.filter((other) => other !== line)
+      .map((other) => (other === own ? { ...own, qty: addQuantity(own.qty, line.qty) } : other));
+  }, next);
+}
+
 export type QtyChange =
   | { kind: "cart"; cart: any[] }
+  | { kind: "combo"; item: any; qty: number }
   | { kind: "reopen-picker"; item: any };
 
 /**
  * Plus / minus / remove on one cart line. A serial/IMEI line's qty is always
  * its selected-unit count, so "inc" reopens the unit picker and "dec" drops
- * the last unit (or the line when none would be left).
+ * the last unit (or the line when none would be left). A combo's line gives
+ * the quantity asked for; setComboLineQty turns it into a cart.
  */
 export function changeLineQty(cart: any[], lineKey: string, type: string): QtyChange {
   const item = cart.find((i) => i.line_key === lineKey);
+
+  if (item?.bundle_id) {
+    // One more unit of a serial/IMEI part is picked for an ordinary line of the product.
+    if (type === "inc" && isUnitTracked(item)) return { kind: "reopen-picker", item: ordinaryLine(item, 1, false) };
+    return { kind: "combo", item, qty: type === "remove" ? 0 : addQuantity(item.qty, type === "inc" ? 1 : -1) };
+  }
 
   if (item && isUnitTracked(item) && type !== "remove") {
     if (type === "inc") return { kind: "reopen-picker", item };

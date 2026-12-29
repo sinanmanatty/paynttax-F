@@ -72,6 +72,8 @@ export type PageType =
   | "ledger_fund"
   | "user"
   | "user_activity_report"
+  | "user_wise_report"
+  | "counter_shift_report"
   | "audit_report"
   | "branch_report"
   | "cheque_register_report"

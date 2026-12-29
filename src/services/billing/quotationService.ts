@@ -30,6 +30,9 @@ export interface QuotationCreate {
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
+  valid_until?: string | null;
+  reference_no?: string | null;
+  terms?: string | null;
   series?: string;
   user_id?: number;
   sales_ledger?: string;
@@ -82,6 +85,9 @@ export interface QuotationOut {
   adjustment_amount: number;
   grand_total: number;
   narration?: string;
+  valid_until?: string | null;
+  reference_no?: string | null;
+  terms?: string | null;
   status: string;
   created_at: string;
   items: QuotationItemOut[];
@@ -133,5 +139,7 @@ export const getQuotationSummary = () => api.get("/quotation/summary");
  * (same base path as getAllQuotations — no "/billing" prefix, `api`
  * already carries whatever base the rest of this file's calls use)
  */
-export const getQuotationsByCustomer = (customerId: number) =>
-  api.get("/quotation", { params: { customer_id: customerId } });
+// unbilled=true leaves out quotations already billed, rejected, or moved to a live
+// Sales Order or Delivery Note, for the "Create Invoice / Sales Order / Delivery Note From" pickers.
+export const getQuotationsByCustomer = (customerId: number, unbilled = false) =>
+  api.get("/quotation", { params: { customer_id: customerId, ...(unbilled ? { unbilled: true } : {}) } });

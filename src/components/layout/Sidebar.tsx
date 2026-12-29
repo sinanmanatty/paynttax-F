@@ -492,7 +492,8 @@ const Sidebar = () => {
     || hasPermission(permissions || [], "PRICE_OVERRIDE_APPROVE");
   useEffect(() => {
     const { refresh, clear } = usePriceApprovalStore.getState();
-    if (!mayApprovePrices || role === "administrator") { clear(); return; }
+    // Platform logins have no price requests of their own (the server answers them 403).
+    if (!mayApprovePrices || role === "administrator" || role === "superAdmin") { clear(); return; }
     void refresh();
     const timer = setInterval(() => void refresh(), 30000);
     return () => clearInterval(timer);
@@ -565,13 +566,22 @@ const Sidebar = () => {
           ? filterMenu(item.children, permissions, businessCategory)
           : undefined;
 
-        return { ...item, children };
+        // A parent opens its own page. When that page is one this user may not open, it opens their first allowed one.
+        const ownPageHidden = !!children?.length
+          && item.children.some((child: any) => child.path === item.path)
+          && !children.some((child: any) => child.path === item.path);
+
+        return { ...item, children, path: ownPageHidden ? children[0].path : item.path };
       })
       .filter((item) => {
         if (
           item.requiresCategory &&
           !item.requiresCategory.includes(businessCategory)
         ) {
+          return false;
+        }
+        // The reverse: an entry some kinds of company have no use for (retail counters in a restaurant).
+        if (item.hiddenForCategories?.includes(businessCategory)) {
           return false;
         }
 

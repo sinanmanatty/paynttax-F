@@ -49,6 +49,8 @@ interface PaymentModeModalProps {
   currency?: string;
   billingPaymentUi?: boolean;
   partyLabel?: "customer" | "supplier";
+  // Shown under Credit when no balance is passed (POS): who will owe it.
+  partyName?: string;
 }
 
 const defaultModes = ["Cash", "Credit"];
@@ -69,6 +71,7 @@ export function PaymentModeModal({
   currency = "",
   billingPaymentUi = false,
   partyLabel = "customer",
+  partyName,
 }: PaymentModeModalProps) {
   const [payments, setPayments] = useState<PaymentEntry[]>(initialPayments);
   const [mode, setMode] = useState("");
@@ -232,7 +235,7 @@ export function PaymentModeModal({
             <span className={`font-semibold ${customerBalance ? customerLedgerBalanceTone(customerBalance) : "text-slate-600"}`}>
               {customerBalance && customerBalance.customerId
                 ? formatCustomerLedgerBalance(customerBalance, currency)
-                : `Select ${partyLabel}`}
+                : partyName || `Select ${partyLabel}`}
             </span>
           </div>
         )}

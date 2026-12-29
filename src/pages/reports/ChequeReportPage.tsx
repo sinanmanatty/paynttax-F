@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import ReportListPage, {
@@ -31,6 +31,9 @@ import {
 import { computeDirectionTotals } from "../../utils/tableTotals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { useAuthStore } from "../../store/authStore";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
+import { useStatementBranchScope } from "../../components/hooks/useStatementBranchScope";
 import { hasPermission } from "../../utils/permissionAliases";
 import { currencyCode } from "../../utils/currency";
 import { formatMoney } from "../../utils/currency";
@@ -260,14 +263,17 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
     };
   }, []);
 
+  const branchScope = useStatementBranchScope();
+  const lastFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadReport = (filters?: { fromDate?: string; toDate?: string } | null, currSymbol?: string) => {
+    lastFilters.current = filters ?? null;
     setErrorMessage(null);
     setLoading(true);
     const loader = isPdc ? getPdcReport : getChequeRegisterReport;
     loader({
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
-    })
+    }, branchScope)
       .then((rows) => setData(mapRows(rows || [], currSymbol || currency)))
       .catch((error) => {
         setData([]);
@@ -284,6 +290,15 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
   useEffect(() => {
     loadReport(initialFilters, currency);
   }, [initialFilters, isPdc]);
+
+  // The admin picked another branch: the same dates again, for that branch's books.
+  const scopeShown = useRef(branchScope);
+  useEffect(() => {
+    if (scopeShown.current === branchScope) return;
+    scopeShown.current = branchScope;
+    loadReport(lastFilters.current, currency);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchScope]);
 
   useEffect(() => {
     setData((prev) => mapRows(prev, currency));
@@ -337,7 +352,12 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
       row.status === "Cancelled" ||
       row.status === "reversed" ||
       row.isCancelled === true,
-    filtersSlot: renderSummaryCards,
+    filtersSlot: (rows: any[]) => (
+      <div className="space-y-2">
+        <AdminBranchSelector />
+        {renderSummaryCards(rows)}
+      </div>
+    ),
     computeCustomTotals: (rows: any[]) => {
       const dirTotals = computeDirectionTotals(
         rows,

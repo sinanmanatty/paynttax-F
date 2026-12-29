@@ -4,6 +4,7 @@
 // Rules:
 //  * strictly oldest first (createdAt, then invoice number)
 //  * 2xx           -> synced (records the server invoice id/number)
+//  * 2xx "duplicate" of a sale saved online with another tender -> conflict (drawer and invoice disagree)
 //  * 409 / other 4xx -> conflict (the bill needs a person; later bills still go on)
 //  * network / 5xx / 408 / 429 / 401 -> stop here, bill stays pending, retry later
 import type { OfflinePosDb, OutboxBill } from "./offlineDb";
@@ -63,6 +64,20 @@ async function drain(db: OfflinePosDb, post: SyncPost, now: () => Date): Promise
     try {
       const res = await post(bill.payload);
       const inv = res?.data?.data ?? {};
+      const paidAs = String((bill.payload as { payment_method?: unknown } | null)?.payment_method ?? "").trim().toUpperCase();
+      const savedAs = String(inv.payment_method ?? "").trim().toUpperCase();
+      if (res?.data?.status === "duplicate" && paidAs && savedAs && paidAs !== savedAs) {
+        // The same sale was already saved online with another tender (a save that seemed to fail, then billed
+        // offline): the invoice and the money in the drawer disagree, so a person has to look at it.
+        await db.outbox_bills.update(bill.clientMutationId, {
+          status: "conflict", attempts: bill.attempts + 1, serverInvoiceId: inv.id, serverInvoiceNo: inv.invoice_no,
+          errorCode: "PAID_DIFFERENTLY",
+          lastError: `Already saved as ${inv.invoice_no ?? "an invoice"}, paid by ${savedAs}. This receipt says ${paidAs}. `
+            + "Check that invoice and the cash drawer.",
+        } as Partial<OutboxBill>);
+        conflicts++;
+        continue;
+      }
       await db.outbox_bills.update(bill.clientMutationId, {
         status: "synced",
         attempts: bill.attempts + 1,

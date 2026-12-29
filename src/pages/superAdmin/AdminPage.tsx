@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -25,6 +25,7 @@ import { PLATFORM_MIN_PASSWORD_LENGTH, passwordPolicyError } from "../../utils/p
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [admins, setAdmins] = useState<any[]>([]);
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -157,6 +158,15 @@ export default function AdminPage() {
     setFormKey((k) => k + 1);
     setOpenDrawer(true);
   };
+
+  // "Create Admin" on the dashboard opens the form, not just this list.
+  useEffect(() => {
+    if (!(location.state as { openCreate?: boolean } | null)?.openCreate) return;
+    handleCreateAdmin();
+    navigate(location.pathname, { replace: true, state: null });
+    // Once, for the navigation that asked for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // EDIT
   const handleEditAdmin = (admin: any) => {
