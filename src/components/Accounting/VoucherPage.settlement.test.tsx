@@ -260,16 +260,16 @@ describe("BANK / CHEQUE bank choice", () => {
     expect(payload.bank_id).toBeNull();
   });
 
-  it("CHEQUE with no eligible bank is blocked visibly and never sent as CASH", async () => {
+  it("with no eligible bank, CHEQUE and BANK are not offered, so nothing can be sent as a bank mode", async () => {
     setup("receipt", { banks: [{ ...HDFC, payment_eligible: false }] });
     await ready("receipt");
-    setMode("CHEQUE");
-    await waitFor(() => expect(ledgerValues()[1]).toBe(""));
-    expect(screen.getByTestId("voucher-settlement-bank").textContent).toMatch(/Select an eligible bank/);
-    await save();
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
-    expect(mocks.toastError.mock.calls[0][0]).toMatch(/Select an eligible bank for CHEQUE/);
-    expect(mocks.createAccountingVoucher).not.toHaveBeenCalled();
+    const offered = Array.from(screen.getByTestId("payment-mode").querySelectorAll("option")).map(
+      (option) => (option as HTMLOptionElement).value,
+    );
+    expect(offered).toContain("CASH");
+    expect(offered).not.toContain("CHEQUE");
+    expect(offered).not.toContain("BANK");
+    expect(screen.queryByTestId("voucher-settlement-bank")).toBeNull();
   });
 });
 
