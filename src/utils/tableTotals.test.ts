@@ -31,6 +31,12 @@ describe("computeColumnTotals", () => {
     expect(parseTableAmount(undefined)).toBe(0);
   });
 
+  it("counts a dash as 0, so one row without an amount does not spoil the total", () => {
+    expect(parseTableAmount("-")).toBe(0);
+    expect(computeColumnTotals([{ cost: "-" }, { cost: "42.50" }], ["cost"])).toEqual({ cost: 42.5 });
+    expect(computeColumnTotals([{ cost: "-" }], ["cost"])).toEqual({ cost: 0 });
+  });
+
   it("excludes cancelled rows from every footer total", () => {
     const rows = [row("POSTED", 1000, 0, 0, 0), row("CANCELLED", 2000, 0, 0, 0)];
     const t = computeColumnTotals(rows, [...KEYS], cancelled);

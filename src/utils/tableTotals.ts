@@ -6,8 +6,12 @@ import { roundNearest } from "./money";
  * Rows flagged `isSummary` or matched by `excludeRow` (e.g. cancelled
  * documents, which carry no financial effect) never contribute to a total.
  */
-export const parseTableAmount = (val: unknown): number =>
-  Number(String(val).replace(/[^0-9.-]/g, "") || 0);
+/** The number in a table cell. A cell without one ("-" for "not known") counts as 0: one such row must not turn the
+ *  whole total into NaN. */
+export const parseTableAmount = (val: unknown): number => {
+  const amount = Number(String(val).replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(amount) ? amount : 0;
+};
 
 export function computeColumnTotals<T extends object>(
   rows: T[],
