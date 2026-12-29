@@ -52,10 +52,11 @@ export interface DashboardActivityItem {
 export interface DashboardTrendPoint {
   label: string;
   date: string;
-  /** Sales and sales returns without tax; purchases are the bill totals. */
+  /** All without tax. */
   sales: number;
   salesReturn: number;
   purchase: number;
+  purchaseReturn: number;
 }
 
 export interface AdminDashboardData {

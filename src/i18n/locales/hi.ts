@@ -274,7 +274,7 @@ const hi = {
     "Tax Collected": "वसूला गया कर",
     "Total Billed": "कुल बिल राशि",
     "Sales are without tax.": "बिक्री में कर शामिल नहीं है।",
-    "Purchases include tax.": "खरीद में कर शामिल है।",
+    "Purchases are without tax.": "खरीद में कर शामिल नहीं है।",
     Collection: "संग्रह",
     "Pending Dues": "बकाया राशि",
     "Low Stock": "कम स्टॉक",

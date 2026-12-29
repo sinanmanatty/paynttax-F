@@ -12,7 +12,8 @@ vi.mock("../../services/dashboardService", () => ({
     kpis: { todaySales: 110, todayReturns: 100, todayTax: 5.5, todayFees: 0, todayRoundOff: 0.5, todayBilled: 116, todayBillCount: 2,
       todayCollection: 58, pendingDues: 58, pendingInvoiceCount: 1, lowStockCount: 0, activeUsers: 1 },
     cashFlow, kotStatus: { occupiedTables: 0, totalTables: 0, new: 0, preparing: 0, ready: 0, served: 0 }, alerts: [], recentActivity: [],
-    salesTrend: [{ label: "Mon", date: "2026-12-28", sales: 0, salesReturn: 30, purchase: 50 }, { label: "Tue", date: today, sales: 210, salesReturn: 100, purchase: 0 }],
+    salesTrend: [{ label: "Mon", date: "2026-12-28", sales: 0, salesReturn: 30, purchase: 50, purchaseReturn: 0 },
+      { label: "Tue", date: today, sales: 210, salesReturn: 100, purchase: 0, purchaseReturn: 20 }],
   } } }),
   getUserDashboard: vi.fn().mockResolvedValue({ data: { data: {
     kpis: { mySales: 1100, myReturns: 0, myTax: 57, myFees: 28, myRoundOff: 0, myBilled: 1185, myBillCount: 1, openInvoiceCount: 0, pendingAmount: 0,
@@ -26,7 +27,7 @@ vi.mock("../../services/dashboardService", () => ({
 const reports = vi.hoisted(() => ({ salesReturns: vi.fn(), purchaseReturns: vi.fn() }));
 vi.mock("../../services/reports/reportsService", async (orig) => ({
   ...(await orig<object>()),
-  getPurchaseReturnReport: reports.purchaseReturns.mockResolvedValue([{ purchaseReturnDate: today, netAmount: 20 }]),
+  getPurchaseReturnReport: reports.purchaseReturns.mockResolvedValue([{ purchaseReturnDate: today, netAmount: 23.6 }]),
   getSalesReturnReport: reports.salesReturns.mockResolvedValue([]),
 }));
 vi.mock("../layout/Layout", () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
@@ -64,8 +65,15 @@ describe("sales on the dashboard", () => {
     expect(screen.getByText(/^Net: 80\.00/)).toBeTruthy();
     expect(screen.getByText(/Sales are without tax\.$/)).toBeTruthy();
     expect(reports.salesReturns).not.toHaveBeenCalled();
-    expect((await screen.findByText(/^Net: 30\.00/)).textContent).toBeTruthy();       // purchases: 50 less 20, tax included
-    expect(screen.getByText(/Purchases include tax\.$/)).toBeTruthy();
+  });
+
+  it("counts purchases by the rule of sales: without tax, returns from the server and not from the report", async () => {
+    open("admin");
+    expect((await screen.findByText(/^Gross: 50\.00/)).textContent).toBeTruthy();
+    expect(screen.getByText(/^Returns: 20\.00/)).toBeTruthy();
+    expect(screen.getByText(/^Net: 30\.00/)).toBeTruthy();
+    expect(screen.getByText(/Purchases are without tax\.$/)).toBeTruthy();
+    expect(reports.purchaseReturns).not.toHaveBeenCalled();
   });
 
   it("shows a cashier the same parts, with the fees collected for others", async () => {

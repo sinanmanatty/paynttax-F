@@ -60,7 +60,6 @@ import {
   type DashboardTrendRange,
   type UserDashboardData,
 } from "../../services/dashboardService";
-import { getPurchaseReturnReport } from "../../services/reports/reportsService";
 import SalesBreakdown, { type SalesParts } from "./SalesBreakdown";
 import { numberLocale } from "../../utils/currency";
 import { moneyDigits, roundNearest } from "../../utils/money";
@@ -110,9 +109,9 @@ const trendRangeDescriptions: Record<DashboardTrendRange, string> = {
   year: "Monthly totals for the last 12 months, excluding cancelled documents.",
 };
 
-/** Sales are counted without tax; purchases still are the bill totals. Each chart says which. */
+/** Both charts are counted without tax, so they can be compared. Each says so. */
 const salesTaxNote = "Sales are without tax.";
-const purchaseTaxNote = "Purchases include tax.";
+const purchaseTaxNote = "Purchases are without tax.";
 
 function money(value: number | undefined) {
   return (value ?? 0).toLocaleString(numberLocale(), moneyDigits());
@@ -128,116 +127,24 @@ function compactMoney(value: number | undefined) {
   return String(amount);
 }
 
-function getRangeDateBounds(range: DashboardTrendRange) {
-  const now = new Date();
-  const format = (d: Date) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  };
-  const toDate = format(now);
-
-  if (range === "today") {
-    return { fromDate: toDate, toDate };
-  }
-  if (range === "week") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 6);
-    return { fromDate: format(d), toDate };
-  }
-  if (range === "month") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 29);
-    return { fromDate: format(d), toDate };
-  }
-  // year: 365 days ago
-  const d = new Date(now);
-  d.setFullYear(d.getFullYear() - 1);
-  return { fromDate: format(d), toDate };
-}
-
 interface EnrichedTrendPoint extends DashboardTrendPoint {
-  grossPurchase?: number;
-  purchaseReturn?: number;
-  netPurchase?: number;
-  grossSales?: number;
-  netSales?: number;
+  grossPurchase: number;
+  netPurchase: number;
+  grossSales: number;
+  netSales: number;
 }
 
-interface DashboardReturnRow {
-  purchaseReturnDate?: string;
-  netAmount?: number | string;
-  netValue?: number | string;
-  createdTime?: string;
-}
-
-/** The server counts sales and sales returns by one rule: without tax and without fees collected for others. */
-function salesPoints(points: DashboardTrendPoint[]): EnrichedTrendPoint[] {
+/** The server counts all four by one rule: without tax, and sales also without fees collected for others. */
+function trendPoints(points: DashboardTrendPoint[]): EnrichedTrendPoint[] {
   return points.map((p) => {
-    const gross = Number(p.sales || 0);
-    const returns = Number(p.salesReturn || 0);
-    return { ...p, grossSales: gross, salesReturn: returns, netSales: roundNearest(gross - returns) };
-  });
-}
-
-function purchasePoints(
-  points: DashboardTrendPoint[],
-  returns: DashboardReturnRow[],
-  range: DashboardTrendRange,
-): EnrichedTrendPoint[] {
-  const returnTotalsByBucket: Record<string, number> = {};
-
-  for (const r of returns) {
-    const rawDate = r.purchaseReturnDate;
-    const amount = Number(r.netAmount ?? r.netValue ?? 0);
-    if (!rawDate || isNaN(amount) || amount <= 0) continue;
-
-    if (range === "year") {
-      const bucket = String(rawDate).slice(0, 7);
-      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
-    } else if (range === "today") {
-      let bucket = "today";
-      if (r.createdTime && r.createdTime !== "-") {
-        const match = String(r.createdTime).match(/(\d+):(\d+)\s*(AM|PM)/i);
-        if (match) {
-          let hour = parseInt(match[1], 10);
-          const isPm = match[3].toUpperCase() === "PM";
-          if (isPm && hour < 12) hour += 12;
-          if (!isPm && hour === 12) hour = 0;
-          bucket = `hour-${hour}`;
-        }
-      }
-      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
-    } else {
-      const bucket = String(rawDate).slice(0, 10);
-      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
-    }
-  }
-
-  const hasHourlyBuckets = Object.keys(returnTotalsByBucket).some((k) => k.startsWith("hour-"));
-  const fallbackTodayTotal = returnTotalsByBucket["today"] || 0;
-
-  return points.map((p, idx) => {
-    let returnAmount = 0;
-    if (range === "year") {
-      const bucket = (p.date || "").slice(0, 7);
-      returnAmount = returnTotalsByBucket[bucket] || 0;
-    } else if (range === "today") {
-      if (hasHourlyBuckets) {
-        const hour = new Date(p.date).getUTCHours();
-        returnAmount = returnTotalsByBucket[`hour-${hour}`] || 0;
-      } else if (idx === points.length - 1) {
-        returnAmount = fallbackTodayTotal;
-      }
-    } else {
-      const bucket = (p.date || "").slice(0, 10);
-      returnAmount = returnTotalsByBucket[bucket] || 0;
-    }
-
-    const gross = Number(p.purchase || 0);
-    const returns = roundNearest(returnAmount);
-    return { ...p, grossPurchase: gross, purchaseReturn: returns, netPurchase: roundNearest(gross - returns) };
+    const grossSales = Number(p.sales || 0);
+    const salesReturn = Number(p.salesReturn || 0);
+    const grossPurchase = Number(p.purchase || 0);
+    const purchaseReturn = Number(p.purchaseReturn || 0);
+    return {
+      ...p, grossSales, salesReturn, grossPurchase, purchaseReturn,
+      netSales: roundNearest(grossSales - salesReturn), netPurchase: roundNearest(grossPurchase - purchaseReturn),
+    };
   });
 }
 
@@ -730,17 +637,9 @@ function AdminOperationsDashboard({
         setDashboardResult({ scope: selectedScope, data: res.data.data });
         if (res.data.data.salesTrend) {
           trendCache.current[`${selectedScope}:week`] = res.data.data.salesTrend;
-          setSalesTrendResult({ scope: selectedScope, range: "week", data: salesPoints(res.data.data.salesTrend) });
-          const { fromDate, toDate } = getRangeDateBounds("week");
-          getPurchaseReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope)
-            .catch(() => [])
-            .then((rows) => {
-              if (mounted) {
-                setPurchaseTrendResult({ scope: selectedScope, range: "week", data:
-                  purchasePoints(res.data.data.salesTrend, Array.isArray(rows) ? rows : [], "week")
-                });
-              }
-            });
+          const week = { scope: selectedScope, range: "week" as const, data: trendPoints(res.data.data.salesTrend) };
+          setSalesTrendResult(week);
+          setPurchaseTrendResult(week);
         }
       })
       .catch(() => {
@@ -777,17 +676,8 @@ function AdminOperationsDashboard({
           points = res.data.data.trend || [];
           trendCache.current[cacheKey] = points;
         }
-        const { fromDate, toDate } = getRangeDateBounds(purchaseRange);
-        let returnRows: DashboardReturnRow[] = [];
-        try {
-          returnRows = await getPurchaseReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope);
-        } catch {
-          returnRows = [];
-        }
         if (mounted) {
-          setPurchaseTrendResult({ scope: selectedScope, range: purchaseRange, data:
-            purchasePoints(points, Array.isArray(returnRows) ? returnRows : [], purchaseRange)
-          });
+          setPurchaseTrendResult({ scope: selectedScope, range: purchaseRange, data: trendPoints(points) });
         }
       } catch {
         if (mounted) {
@@ -828,7 +718,7 @@ function AdminOperationsDashboard({
           trendCache.current[cacheKey] = points;
         }
         if (mounted) {
-          setSalesTrendResult({ scope: selectedScope, range: salesRange, data: salesPoints(points) });
+          setSalesTrendResult({ scope: selectedScope, range: salesRange, data: trendPoints(points) });
         }
       } catch {
         if (mounted) {
@@ -850,18 +740,18 @@ function AdminOperationsDashboard({
 
   const purchaseTotals = (purchaseTrendData || []).reduce(
     (acc, p) => ({
-      gross: acc.gross + (p.grossPurchase || 0),
-      returns: acc.returns + (p.purchaseReturn || 0),
-      net: acc.net + (p.netPurchase || 0),
+      gross: acc.gross + p.grossPurchase,
+      returns: acc.returns + p.purchaseReturn,
+      net: acc.net + p.netPurchase,
     }),
     { gross: 0, returns: 0, net: 0 }
   );
 
   const salesTotals = (salesTrendData || []).reduce(
     (acc, p) => ({
-      gross: acc.gross + (p.grossSales || 0),
-      returns: acc.returns + (p.salesReturn || 0),
-      net: acc.net + (p.netSales || 0),
+      gross: acc.gross + p.grossSales,
+      returns: acc.returns + p.salesReturn,
+      net: acc.net + p.netSales,
     }),
     { gross: 0, returns: 0, net: 0 }
   );

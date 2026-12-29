@@ -274,7 +274,7 @@ const ar = {
     "Tax Collected": "الضريبة المحصّلة",
     "Total Billed": "إجمالي الفواتير",
     "Sales are without tax.": "المبيعات بدون ضريبة.",
-    "Purchases include tax.": "المشتريات شاملة الضريبة.",
+    "Purchases are without tax.": "المشتريات بدون ضريبة.",
     Collection: "التحصيل",
     "Pending Dues": "المستحقات المعلقة",
     "Low Stock": "مخزون منخفض",
