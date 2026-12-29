@@ -25,6 +25,11 @@ vi.mock("../../hooks/useUiClickSound", () => ({
   }),
 }));
 
+const refresh = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+};
+
 describe("KDSPage - Cancellation Alerts", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -173,9 +178,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     const stored = sessionStorage.getItem("kds:acknowledged_cancellations:none:none:null:null:null");
     expect(stored).toContain("601");
 
-    // Click Refresh button (triggers new poll)
-    const refreshBtn = screen.getByRole("button", { name: /refresh/i });
-    fireEvent.click(refreshBtn);
+    refresh(); // triggers a new poll
 
     await waitFor(() => {
       expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(2);
@@ -218,8 +221,7 @@ describe("KDSPage - Cancellation Alerts", () => {
       expect(screen.getByText("KOT-109")).toBeTruthy();
     });
 
-    const refreshBtn = screen.getByRole("button", { name: /refresh/i });
-    fireEvent.click(refreshBtn);
+    refresh();
 
     await waitFor(() => {
       expect(screen.getByText(/Cannot reach the server/)).toBeTruthy();
@@ -244,13 +246,12 @@ describe("KDSPage - Cancellation Alerts", () => {
       .mockResolvedValueOnce({ data: { data: [], cancellations: [alert] } });
     render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(1));
-    const refresh = screen.getByRole("button", { name: /refresh/i });
-    fireEvent.click(refresh);
+    refresh();
     await waitFor(() => expect(screen.getByText("KOT-801")).toBeTruthy());
     expect(mockPlayNewOrder).toHaveBeenCalledTimes(1);
-    fireEvent.click(refresh);
+    refresh();
     await waitFor(() => expect(screen.queryByText("KOT-801")).toBeNull());
-    fireEvent.click(refresh);
+    refresh();
     await waitFor(() => expect(screen.getByText("KOT-801")).toBeTruthy());
     expect(mockPlayNewOrder).toHaveBeenCalledTimes(1);
   });
@@ -285,9 +286,8 @@ describe("KDSPage - Cancellation Alerts", () => {
       }));
     render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText(/Queue empty/)).toBeTruthy());
-    const refresh = screen.getByRole("button", { name: /refresh/i });
-    fireEvent.click(refresh);
-    fireEvent.click(refresh);
+    refresh();
+    refresh();
     expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(2);
     finishPoll({ data: { data: [], cancellations: [] } });
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenCalledTimes(2));
@@ -304,7 +304,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText("KOT-0001")).toBeTruthy());
     expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(null, null);
-    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    refresh();
     await waitFor(() => expect(kotService.getKitchenQueue).toHaveBeenLastCalledWith(null, "a1"));
     expect(screen.getByText("KOT-0001")).toBeTruthy();
   });
@@ -317,7 +317,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Cannot reach the server/));
     expect(screen.queryByText(/Queue empty/)).toBeNull();
     expect(screen.getByText(/There may be open orders/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    refresh();
     await waitFor(() => expect(screen.getByText(/Queue empty/)).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -338,7 +338,7 @@ describe("KDSPage - Cancellation Alerts", () => {
     render(<KDSPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(screen.getByText("KOT-GRILL")).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("option", { name: /Bar/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    refresh();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
     expect(screen.queryByText("KOT-GRILL")).toBeNull();
     late({ data: { version: "a2", data: [ticket("KOT-GRILL", 1)], cancellations: [] } });

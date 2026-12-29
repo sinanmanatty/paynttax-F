@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOldTicket, orderModeStyle } from "./kdsTickets";
+import { isOldTicket, orderModeStyle, ticketStage } from "./kdsTickets";
 
 const now = new Date("2026-12-23T12:00:00Z").getTime();
 const at = (hoursAgo: number) => new Date(now - hoursAgo * 3600_000).toISOString();
@@ -11,6 +11,17 @@ describe("orderModeStyle", () => {
     expect(orderModeStyle({ kot_date: at(0), table_name: "T1" }).label).toBe("Dine-in");
     expect(orderModeStyle({ kot_date: at(0), order_type_name: "Catering" }).label).toBe("Catering");
     expect(orderModeStyle({ kot_date: at(0) }).label).toBe("Order");
+  });
+});
+
+describe("ticketStage", () => {
+  const of = (...stages: string[]) => ({ items: stages.map((line_status) => ({ line_status })) });
+  it("is the furthest stage of the dishes, and on hold whatever they are", () => {
+    expect(ticketStage(of("pending", "pending"))).toBe("pending");
+    expect(ticketStage(of("pending", "in_progress"))).toBe("cooking");
+    expect(ticketStage(of("in_progress", "completed", "pending"))).toBe("ready");
+    expect(ticketStage({ ...of("completed"), is_held: true })).toBe("held");
+    expect(ticketStage({ items: null })).toBe("pending");
   });
 });
 

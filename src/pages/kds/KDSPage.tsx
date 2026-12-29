@@ -8,30 +8,34 @@
 //
 // 2026-09-02: added live elapsed-time timers with caution/critical color
 // stages, per-item status cycling (Pending -> Cooking -> Ready), ticket
-// Hold (with a Held-tickets quick list), active/preparing/ready counters,
-// a grid layout selector, and
+// Hold, counters per stage, a grid layout selector, and
 // synthesized audio alerts. Hold and the caution/critical thresholds are
 // backend-persisted (KOT.is_held, Kitchen.caution_minutes/critical_minutes
 // -- migration 20260902f_add_kds_hold_and_thresholds); the layout choice
 // is a per-terminal preference kept in localStorage only, same convention
 // as the print-settings pages in this codebase.
+//
+// 2026-12-29: the bar holds only what a cook uses during service (which
+// kitchen, how many tickets at which stage, Recall). What is set once per
+// screen is in one menu (KdsScreenMenu), what is rare on a ticket is
+// behind its three dots (KdsTicket). A button for a list that can be empty
+// (sold out, old tickets, on hold) is there only while the list is not.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Home, Maximize2, Minimize2, Printer, Volume2, VolumeX } from "lucide-react";
+import { Home, VolumeX, X } from "lucide-react";
 import { buildAllDaySummary } from "../../utils/kdsAllDay";
 import {
-  byPriority, isOldTicket, matchesOrderFilter, ORDER_FILTERS, orderModeStyle, placeLabel, ticketFlags, ticketLabel,
-  type OrderFilter,
+  byPriority, isOldTicket, matchesOrderFilter, ORDER_FILTERS, orderModeStyle, ticketFlags, ticketLabel, ticketStage,
+  type OrderFilter, type TicketStage,
 } from "../../utils/kdsTickets";
 import { isKdsStale, kdsPollDelay } from "../../utils/kdsPolling";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { useAuthStore } from "../../store/authStore";
-import StaffLogoutButton from "../../components/common/StaffLogoutButton";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import KdsMenu from "./KdsMenu";
 import KdsExpoView from "./KdsExpoView";
-import KdsTicketBadges from "./KdsTicketBadges";
-import { nestKotItems } from "../../utils/cartAddons";
+import KdsScreenMenu, { type Layout } from "./KdsScreenMenu";
+import KdsTicket, { type KOT, type KOTItem, type Thresholds } from "./KdsTicket";
 import { useKotPrint } from "../../hooks/useKotPrint";
 import { useKotReprint } from "../../hooks/useKotReprint";
 import { kotReprintData } from "../../utils/kotReprint";
@@ -94,37 +98,6 @@ export type CancellationAlert = {
   created_at: string | null;
 };
 
-type KOTItem = {
-  id: number;
-  product_id?: number | null;
-  product_name: string;
-  qty: number;
-  unit: string;
-  specification: string | null;
-  line_status: string;
-  kitchen_id: number | null;
-  bundle_name?: string | null;
-  parent_line_id?: number | null;
-  /** The dish of this add-on, when another station cooks it. */
-  addon_of?: string | null;
-  /** Add-ons of this dish that another station (or none) prepares. */
-  other_addons?: string[];
-};
-
-type KOT = {
-  id: number;
-  kot_no: string;
-  kot_date: string;
-  table_name: string | null;
-  order_type_name: string | null;
-  order_mode?: string | null;
-  order_meta_json?: { token_number?: string | null; priority?: string | null; allergy?: string | null } | null;
-  narration: string | null;
-  items: KOTItem[];
-  is_held: boolean;
-  billing_state?: string;
-};
-
 const ALERT_LABEL = { full_kot: "KOT CANCELLED", item: "ITEM VOIDED", refire: "REFIRE CANCELLED" } as const;
 
 type ClearedTicket = Pick<KOT, "id" | "kot_no" | "table_name" | "order_type_name" | "order_meta_json"> & {
@@ -139,13 +112,13 @@ const NEXT_STATUS: Record<string, LineStatus> = {
   in_progress: "completed",
 };
 
-const STAGE_LABEL: Record<string, string> = {
-  pending: "Pending",
-  in_progress: "Cooking",
-  completed: "Ready",
-};
-
-type Layout = "2" | "3" | "4" | "scroll";
+const STAGES: { key: TicketStage | "all"; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "cooking", label: "Cooking" },
+  { key: "ready", label: "Ready" },
+  { key: "held", label: "On hold" },
+];
 
 const GRID_CLASS: Record<Layout, string> = {
   "2": "grid grid-cols-1 sm:grid-cols-2 gap-4",
@@ -157,7 +130,7 @@ const GRID_CLASS: Record<Layout, string> = {
 const LAYOUT_STORAGE_KEY = "kds:layout";
 const MUTE_STORAGE_KEY = "kds:muted";
 const VIEW_STORAGE_KEY = "kds:view";
-const DEFAULT_THRESHOLDS = { caution_minutes: 5, critical_minutes: 10 };
+const DEFAULT_THRESHOLDS: Thresholds = { caution_minutes: 5, critical_minutes: 10 };
 
 function getKdsTenantBranchScope(): string {
   try {
@@ -223,7 +196,7 @@ export default function KDSPage() {
   const userId = useAuthStore((state) => state.userId);
   const assignedKitchenId = useAuthStore((state) => state.assignedKitchenId);
   const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "preparing" | "ready">("all");
+  const [stageFilter, setStageFilter] = useState<TicketStage | "all">("all");
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
   // "station": what one kitchen has to cook. "expo": every station of a ticket together, for the runner.
   const [view, setView] = useState<"station" | "expo">(() => (readStored(VIEW_STORAGE_KEY) === "expo" ? "expo" : "station"));
@@ -297,14 +270,7 @@ export default function KDSPage() {
   };
 
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
-  const [showSettings, setShowSettings] = useState(false);
-  const [thresholdDraft, setThresholdDraft] = useState(DEFAULT_THRESHOLDS);
-  const [savingThresholds, setSavingThresholds] = useState(false);
-
-  const settingsBoxRef = useRef<HTMLDivElement | null>(null);
-
-  const [showHoldList, setShowHoldList] = useState(false);
-  const holdBoxRef = useRef<HTMLDivElement | null>(null);
+  const [stationName, setStationName] = useState<string | null>(null); // of a login that has one kitchen
 
   const sound = useUiClickSound();
   // Remembered per terminal: a screen next to the pass can stay quiet while the one at the grill rings.
@@ -460,9 +426,8 @@ export default function KDSPage() {
       const res = await getKdsSettings();
       const d = res.data?.data;
       if (d) {
-        const t = { caution_minutes: d.caution_minutes, critical_minutes: d.critical_minutes };
-        setThresholds(t);
-        setThresholdDraft(t);
+        setThresholds({ caution_minutes: d.caution_minutes, critical_minutes: d.critical_minutes });
+        setStationName(d.name || null);
       }
     } catch {
       // Keep defaults -- settings are a convenience, not required for the
@@ -521,20 +486,6 @@ export default function KDSPage() {
       // ignore -- per-terminal convenience only
     }
   }, [layout]);
-
-  // Close the Hold / Settings popovers on an outside click.
-  useEffect(() => {
-    function onDocClick(e: MouseEvent) {
-      if (showHoldList && holdBoxRef.current && !holdBoxRef.current.contains(e.target as Node)) {
-        setShowHoldList(false);
-      }
-      if (showSettings && settingsBoxRef.current && !settingsBoxRef.current.contains(e.target as Node)) {
-        setShowSettings(false);
-      }
-    }
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [showHoldList, showSettings]);
 
   const advance = async (kotId: number, item: KOTItem) => {
     const next = NEXT_STATUS[item.line_status];
@@ -637,16 +588,38 @@ export default function KDSPage() {
     }
   };
 
-  const saveThresholds = async () => {
-    setSavingThresholds(true);
+  const saveThresholds = async (next: Thresholds): Promise<boolean> => {
     try {
-      await updateKdsSettings(thresholdDraft.caution_minutes, thresholdDraft.critical_minutes);
-      setThresholds(thresholdDraft);
-      setShowSettings(false);
+      await updateKdsSettings(next.caution_minutes, next.critical_minutes);
+      setThresholds(next);
+      return true;
     } catch (err: any) {
       setError(formatApiError(err, "Failed to save thresholds"));
-    } finally {
-      setSavingThresholds(false);
+      return false;
+    }
+  };
+
+  // What this screen shows: one kitchen, or the pass with every kitchen.
+  const chooseScreen = (value: string) => {
+    if (value === "expo") {
+      switchView("expo");
+      return;
+    }
+    switchView("station");
+    // The tickets on screen are of another kitchen, or from before the pass was open.
+    knownIdsRef.current = null;
+    knownCancellationIdsRef.current = null;
+    setKots([]);
+    setRefires([]);
+    setLastAnswerAt(null);
+    if (!needsKitchenPicker) return;
+    const id = Number(value) || null;
+    setPickedKitchenId(id);
+    try {
+      if (id) localStorage.setItem("kds:pickedKitchen", String(id));
+      else localStorage.removeItem("kds:pickedKitchen");
+    } catch {
+      /* per-terminal convenience only */
     }
   };
 
@@ -666,29 +639,15 @@ export default function KDSPage() {
     if (done) setOldOpen(false);
   };
 
-  // Per-ticket bucket for the header counters -- a ticket can hold items at
-  // several stages at once, so it's bucketed by furthest progress made:
-  // any item Ready (completed) wins over Preparing (in_progress), which
-  // wins over Active (still all Pending). Held is tracked separately since
-  // it's a pause flag, not a prep stage, and a held ticket is excluded from
-  // the other three so counts don't double up.
-  const { activeCount, preparingCount, readyCount, heldCount } = useMemo(() => {
-    let active = 0;
-    let preparing = 0;
-    let ready = 0;
-    let held = 0;
-    current.forEach((k) => {
-      if (k.is_held) {
-        held++;
-        return;
-      }
-      const items = k.items || [];
-      if (items.some((i) => i.line_status === "completed")) ready++;
-      else if (items.some((i) => i.line_status === "in_progress")) preparing++;
-      else active++;
-    });
-    return { activeCount: active, preparingCount: preparing, readyCount: ready, heldCount: held };
-  }, [current]);
+  const ofType = useMemo(() => byPriority(current.filter((k) => matchesOrderFilter(k, orderFilter))), [current, orderFilter]);
+  const stageCounts = useMemo(() => {
+    const counts = { all: ofType.length, pending: 0, cooking: 0, ready: 0, held: 0 };
+    ofType.forEach((k) => counts[ticketStage(k)]++);
+    return counts;
+  }, [ofType]);
+  // "On hold" goes away with the last held ticket, and the screen is then not left on an empty list.
+  const stage = stageFilter === "held" && stageCounts.held === 0 ? "all" : stageFilter;
+  const visibleTickets = stage === "all" ? ofType : ofType.filter((k) => ticketStage(k) === stage);
 
   const allDay = useMemo(
     () => buildAllDaySummary([...current, { items: refires.map((r) => ({ ...r, line_status: "pending" })) }]),
@@ -697,21 +656,10 @@ export default function KDSPage() {
 
   const soldOutIds = useMemo(() => new Set(soldOut.map((i) => i.product_id)), [soldOut]);
   // Online has a button only while there is an online ticket; the three others are always there.
-  const orderFilters = ORDER_FILTERS.map((label) => ({
+  const orderTypes = [{ label: "all" as OrderFilter, text: "All types" }, ...ORDER_FILTERS.map((label) => ({
     label, count: current.filter((k) => matchesOrderFilter(k, label)).length,
-  })).filter((f) => f.label !== "Online" || f.count > 0 || orderFilter === "Online");
-
-  const visibleTickets = useMemo(() => {
-    const ofType = byPriority(current.filter((k) => matchesOrderFilter(k, orderFilter)));
-    if (statusFilter === "all") return ofType;
-    return ofType.filter((k) => {
-      if (k.is_held) return false;
-      const items = k.items || [];
-      if (statusFilter === "ready") return items.some((i) => i.line_status === "completed");
-      if (statusFilter === "preparing") return !items.some((i) => i.line_status === "completed") && items.some((i) => i.line_status === "in_progress");
-      return !items.some((i) => i.line_status === "completed") && !items.some((i) => i.line_status === "in_progress");
-    });
-  }, [current, statusFilter, orderFilter]);
+  })).filter((f) => f.label !== "Online" || f.count > 0 || orderFilter === "Online")
+    .map((f) => ({ label: f.label as OrderFilter, text: `${f.label} ${f.count}` }))];
 
   const liveStale = isKdsStale(lastAnswerAt, now);
 
@@ -721,136 +669,89 @@ export default function KDSPage() {
 
   return (
     <div className="min-h-screen bg-neutral-900 text-white" onClickCapture={playClick}>
-      <nav className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
+      <nav className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-800 bg-neutral-950 px-4 py-2">
+        <h1 className="sr-only">Kitchen Display</h1>
+        <div className="flex min-w-0 items-center gap-2">
           {role === "admin" && (
             <button
               type="button"
               onClick={() => navigate("/dashboard")}
               title="Back to Dashboard"
               aria-label="Back to Dashboard"
-              className="flex h-8 w-8 items-center justify-center rounded bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white"
             >
-              <Home size={16} />
+              <Home size={18} />
             </button>
           )}
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>
-            <div role="group" aria-label="View" className="flex overflow-hidden rounded bg-neutral-800 text-xs font-bold">
-              {([["station", "Station"], ["expo", "Expo"]] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={view === key}
-                  title={key === "expo" ? "The pass: every station of a table together" : "The tickets of one kitchen"}
-                  onClick={() => switchView(key)}
-                  className={cx("px-3 py-1.5", view === key ? "bg-neutral-200 text-neutral-900" : "text-neutral-300 hover:bg-neutral-700")}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {view === "station" && (!needsKitchenPicker || pickedKitchenId) && (
-              <span
-                title={liveStale ? "Offline — retrying" : lastAnswerAt ? "Live sync active" : "Connecting"}
-                className={cx(
-                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                  liveStale
-                    ? "bg-red-900/70 text-red-200"
-                    : lastAnswerAt
-                      ? "bg-emerald-900/70 text-emerald-300"
-                      : "bg-neutral-800 text-neutral-400",
-                )}
-              >
-                <span className={cx("h-1.5 w-1.5 rounded-full", liveStale ? "bg-red-400" : lastAnswerAt ? "bg-emerald-400" : "bg-neutral-400")} />
-                {liveStale ? "Offline" : lastAnswerAt ? "Live" : "…"}
-              </span>
+          <select
+            aria-label="Kitchen"
+            title="What this screen shows"
+            value={view === "expo" ? "expo" : needsKitchenPicker ? (pickedKitchenId ?? "") : "station"}
+            onChange={(e) => chooseScreen(e.target.value)}
+            className="h-10 min-w-0 cursor-pointer rounded-md bg-neutral-950 px-1 text-xl font-bold text-white field-sizing-content hover:bg-neutral-800"
+          >
+            {!needsKitchenPicker ? (
+              <option value="station">{stationName ?? "Kitchen Display"}</option>
+            ) : (
+              !kitchens.some((k) => k.id === pickedKitchenId) && <option value={pickedKitchenId ?? ""}>Select kitchen…</option>
             )}
-          </div>
-          {view === "station" && needsKitchenPicker && (
-            <select
-              aria-label="Kitchen"
-              value={pickedKitchenId ?? ""}
-              onChange={(e) => {
-                const id = Number(e.target.value) || null;
-                knownIdsRef.current = null;
-                knownCancellationIdsRef.current = null;
-                setKots([]);
-                setRefires([]);
-                setLastAnswerAt(null);
-                setPickedKitchenId(id);
-                try {
-                  if (id) localStorage.setItem("kds:pickedKitchen", String(id));
-                  else localStorage.removeItem("kds:pickedKitchen");
-                } catch {
-                  /* per-terminal convenience only */
-                }
-              }}
-              className="rounded bg-neutral-800 px-2 py-1 text-sm text-white"
-            >
-              <option value="">Select kitchen…</option>
-              {kitchens.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                  {k.branch_name ? ` (${k.branch_name})` : ""}
-                </option>
-              ))}
-            </select>
-          )}
-          {view === "station" && <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            {refires.length > 0 && <span className="rounded bg-white px-2 py-1 font-black text-black">Refire {refires.length}</span>}
-            {([
-              { key: "all", label: `Total ${current.length}`, base: "bg-neutral-800 text-neutral-200", active: "ring-2 ring-white" },
-              { key: "active", label: `Active ${activeCount}`, base: "bg-neutral-800 text-neutral-300", active: "ring-2 ring-neutral-300" },
-              { key: "preparing", label: `Preparing ${preparingCount}`, base: "bg-amber-900/50 text-amber-300", active: "ring-2 ring-amber-400" },
-              { key: "ready", label: `Ready ${readyCount}`, base: "bg-emerald-900/50 text-emerald-300", active: "ring-2 ring-emerald-400" },
-            ] as const).map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                onClick={() => setStatusFilter((prev) => (prev === pill.key ? "all" : pill.key))}
-                className={cx("rounded px-2.5 py-1 transition hover:brightness-125", pill.base, statusFilter === pill.key && pill.active)}
-              >
-                {pill.label}
-              </button>
+            {needsKitchenPicker && kitchens.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.name}
+                {k.branch_name ? ` (${k.branch_name})` : ""}
+              </option>
             ))}
-            <span className="mx-0.5 h-5 w-px bg-neutral-700" aria-hidden="true" />
-            <div role="group" aria-label="Order type" className="flex flex-wrap gap-1.5">
-              {[{ label: "all" as OrderFilter, text: "All types" }, ...orderFilters.map((f) => ({ label: f.label as OrderFilter, text: `${f.label} ${f.count}` }))].map((f) => (
-                <button
-                  key={f.label}
-                  type="button"
-                  aria-pressed={orderFilter === f.label}
-                  onClick={() => setOrderFilter(f.label)}
-                  className={cx(
-                    "rounded px-2.5 py-1 transition hover:brightness-125",
-                    f.label === "all" ? "bg-neutral-800 text-neutral-200" : `${orderModeStyle({ kot_date: "", order_mode: f.label }).className} text-white`,
-                    orderFilter === f.label && "ring-2 ring-white",
-                  )}
-                >
-                  {f.text}
-                </button>
-              ))}
-            </div>
-          </div>}
+            <option value="expo">Expo: all kitchens</option>
+          </select>
+          {view === "station" && (!needsKitchenPicker || pickedKitchenId) && (
+            <span
+              title={liveStale ? "Offline, retrying" : lastAnswerAt ? "Live: new orders appear by themselves" : "Connecting"}
+              className={cx(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 text-xs font-bold uppercase tracking-wide",
+                liveStale && "bg-red-900/70 px-2.5 text-red-200",
+              )}
+            >
+              <span className={cx("h-2.5 w-2.5 rounded-full", liveStale ? "bg-red-400" : lastAnswerAt ? "bg-emerald-400" : "bg-neutral-400")} />
+              {liveStale ? "Offline" : <span className="sr-only">{lastAnswerAt ? "Live" : "Connecting"}</span>}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden font-mono text-xs font-semibold tabular-nums text-neutral-400 sm:inline">
-            {new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-          </span>
+        {view === "station" && (current.length > 0 || stage !== "all") && (
+          <div role="group" aria-label="Show tickets" className="flex overflow-hidden rounded-md bg-neutral-800 text-sm font-semibold">
+            {STAGES.filter((t) => t.key !== "held" || stageCounts.held > 0).map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={stage === t.key}
+                onClick={() => setStageFilter(stage === t.key ? "all" : t.key)}
+                className={cx(
+                  "h-10 px-3",
+                  stage === t.key ? "bg-neutral-200 text-neutral-900" : cx("hover:bg-neutral-700", stageCounts[t.key] === 0 && "text-neutral-500"),
+                )}
+              >
+                {t.label} {stageCounts[t.key]}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* Chosen in the menu, so the bar says it: tickets of the other types are not on the screen now. */}
+        {view === "station" && orderFilter !== "all" && (
           <button
             type="button"
-            onClick={toggleMute}
-            aria-pressed={muted}
-            aria-label={muted ? "Turn sound on" : "Mute sound"}
-            title={muted ? "Sound is off on this screen" : "Mute sound on this screen"}
-            className={cx("flex h-8 w-8 items-center justify-center rounded", muted ? "bg-red-700 text-white hover:bg-red-600" : "bg-neutral-700 text-neutral-200 hover:bg-neutral-600")}
+            onClick={() => setOrderFilter("all")}
+            title="Show all order types again"
+            className={cx("flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold", orderModeStyle({ kot_date: "", order_mode: orderFilter }).className)}
           >
-            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            {orderFilter} only <X size={16} aria-hidden />
           </button>
-          {view === "station" && (<>
-          {soldOut.length > 0 && (
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {view === "station" && refires.length > 0 && (
+            <span className="flex h-10 items-center rounded-md bg-white px-3 text-sm font-black text-black">Refire {refires.length}</span>
+          )}
+          {view === "station" && soldOut.length > 0 && (
             <KdsMenu label={`Sold out (${soldOut.length})`} open={soldOutOpen} onOpenChange={setSoldOutOpen}>
               <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Greyed out on the POS and the waiter screen</div>
               <div className="space-y-1.5">
@@ -869,102 +770,7 @@ export default function KDSPage() {
               </div>
             </KdsMenu>
           )}
-          {/* Hold -- lists currently-held tickets, with Resume per ticket */}
-          <div className="relative" ref={holdBoxRef}>
-            <button
-              onClick={() => setShowHoldList((v) => !v)}
-              className="rounded bg-neutral-800 px-3 py-1.5 text-sm hover:bg-neutral-700"
-            >
-              Hold{heldCount > 0 ? ` (${heldCount})` : ""}
-            </button>
-            {showHoldList && (
-              <div className="absolute right-0 z-20 mt-2 w-80 rounded-lg border border-neutral-700 bg-neutral-800 p-2 shadow-xl">
-                <div className="mb-1 px-1 text-xs font-semibold uppercase text-neutral-400">
-                  Held Tickets
-                </div>
-                {heldCount === 0 ? (
-                  <div className="px-2 py-3 text-sm text-neutral-400">Nothing on hold.</div>
-                ) : (
-                  <div className="max-h-80 space-y-1 overflow-y-auto">
-                    {kots.filter((k) => k.is_held).map((k) => (
-                      <div
-                        key={k.id}
-                        className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{k.kot_no}</div>
-                          <div className="text-xs text-neutral-400">
-                            {ticketLabel(k)}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => toggleHold(k)}
-                          disabled={busyHoldId === k.id}
-                          className="ml-2 shrink-0 rounded bg-neutral-600 px-2 py-1 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
-                        >
-                          Resume
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <KdsMenu label="Recall" open={recallOpen} onOpenChange={openRecall}>
-            <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Finished in the last 4 hours</div>
-            {cleared === null ? (
-              <div className="px-2 py-3 text-sm text-neutral-400">Loading…</div>
-            ) : cleared.length + clearedRefires.length === 0 ? (
-              <div className="px-2 py-3 text-sm text-neutral-400">No finished tickets.</div>
-            ) : (
-              <div className="space-y-1.5">
-                {clearedRefires.map((r) => (
-                  <div key={`refire-${r.id}`} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">
-                        Refire {r.refire_no} · {r.kot_no} · {ticketLabel(r)}
-                      </div>
-                      <div className="truncate text-xs text-neutral-400">{formatItemLine(r)}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (await markRefire(r, false)) setRecallOpen(false);
-                      }}
-                      disabled={busyRefireId === r.id}
-                      className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
-                    >
-                      Recall
-                    </button>
-                  </div>
-                ))}
-                {cleared.map((k) => (
-                  <div key={k.id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">
-                        {k.kot_no} · {ticketLabel(k)}
-                      </div>
-                      <div className="truncate text-xs text-neutral-400">{k.items.map(formatItemLine).join(", ")}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (await recall(k.id)) setRecallOpen(false);
-                      }}
-                      disabled={busyTicketId === k.id}
-                      className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
-                    >
-                      Recall
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </KdsMenu>
-
-          {oldTickets.length > 0 && (
+          {view === "station" && oldTickets.length > 0 && (
             <KdsMenu label={`Old tickets (${oldTickets.length})`} open={oldOpen} onOpenChange={setOldOpen}>
               <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-xs font-semibold uppercase text-neutral-400">Older than 12 hours</span>
@@ -1002,97 +808,89 @@ export default function KDSPage() {
               </div>
             </KdsMenu>
           )}
-
-          {/* Settings -- layout + caution/critical timing, one popover */}
-          <div className="relative" ref={settingsBoxRef}>
+          <span className="hidden px-1 text-base font-semibold tabular-nums text-neutral-400 sm:inline">
+            {new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </span>
+          {muted && (
             <button
-              onClick={() => {
-                setThresholdDraft(thresholds);
-                setShowSettings((v) => !v);
-              }}
-              title="Layout & alert timing"
-              className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600"
+              type="button"
+              onClick={toggleMute}
+              aria-label="Turn sound on"
+              title="Sound is off on this screen"
+              className="flex h-10 w-10 items-center justify-center rounded-md bg-red-700 text-white hover:bg-red-600"
             >
-              Settings
+              <VolumeX size={18} />
             </button>
-            {showSettings && (
-              <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-neutral-700 bg-neutral-800 p-3 shadow-xl">
-                <div className="mb-2 text-xs font-semibold uppercase text-neutral-400">
-                  Layout
-                </div>
-                <div className="mb-3 flex overflow-hidden rounded border border-neutral-600">
-                  {(["2", "3", "4", "scroll"] as Layout[]).map((opt) => (
-                    <button
-                      key={opt}
-                      onClick={() => setLayout(opt)}
-                      title={opt === "scroll" ? "Scroll view" : `${opt} columns`}
-                      className={cx(
-                        "flex-1 px-2 py-1.5 text-xs font-semibold",
-                        layout === opt ? "bg-neutral-500 text-white" : "bg-neutral-900 text-neutral-300 hover:bg-neutral-700",
-                      )}
-                    >
-                      {opt === "scroll" ? "≡" : opt}
-                    </button>
+          )}
+          {view === "station" && (
+            <KdsMenu label="Recall" open={recallOpen} onOpenChange={openRecall}>
+              <div className="mb-2 px-1 text-xs font-semibold uppercase text-neutral-400">Finished in the last 4 hours</div>
+              {cleared === null ? (
+                <div className="px-2 py-3 text-sm text-neutral-400">Loading…</div>
+              ) : cleared.length + clearedRefires.length === 0 ? (
+                <div className="px-2 py-3 text-sm text-neutral-400">No finished tickets.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {clearedRefires.map((r) => (
+                    <div key={`refire-${r.id}`} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">
+                          Refire {r.refire_no} · {r.kot_no} · {ticketLabel(r)}
+                        </div>
+                        <div className="truncate text-xs text-neutral-400">{formatItemLine(r)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (await markRefire(r, false)) setRecallOpen(false);
+                        }}
+                        disabled={busyRefireId === r.id}
+                        className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
+                      >
+                        Recall
+                      </button>
+                    </div>
+                  ))}
+                  {cleared.map((k) => (
+                    <div key={k.id} className="flex items-center justify-between rounded bg-neutral-700/60 px-2 py-1.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">
+                          {k.kot_no} · {ticketLabel(k)}
+                        </div>
+                        <div className="truncate text-xs text-neutral-400">{k.items.map(formatItemLine).join(", ")}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (await recall(k.id)) setRecallOpen(false);
+                        }}
+                        disabled={busyTicketId === k.id}
+                        className="ml-2 shrink-0 rounded bg-neutral-600 px-3 py-2 text-xs font-semibold hover:bg-neutral-500 disabled:opacity-50"
+                      >
+                        Recall
+                      </button>
+                    </div>
                   ))}
                 </div>
-
-                <div className="mb-2 text-xs font-semibold uppercase text-neutral-400">
-                  Alert Timing (minutes)
-                </div>
-                <label className="mb-2 block text-xs text-neutral-300">
-                  Caution (amber)
-                  <input
-                    type="number"
-                    min={1}
-                    value={thresholdDraft.caution_minutes}
-                    onChange={(e) =>
-                      setThresholdDraft((d) => ({ ...d, caution_minutes: Number(e.target.value) || 1 }))
-                    }
-                    className="mt-1 w-full rounded bg-neutral-900 px-2 py-1 text-sm text-white outline-none ring-1 ring-neutral-600 focus:ring-amber-500"
-                  />
-                </label>
-                <label className="mb-3 block text-xs text-neutral-300">
-                  Critical (red)
-                  <input
-                    type="number"
-                    min={1}
-                    value={thresholdDraft.critical_minutes}
-                    onChange={(e) =>
-                      setThresholdDraft((d) => ({ ...d, critical_minutes: Number(e.target.value) || 1 }))
-                    }
-                    className="mt-1 w-full rounded bg-neutral-900 px-2 py-1 text-sm text-white outline-none ring-1 ring-neutral-600 focus:ring-red-500"
-                  />
-                </label>
-                <button
-                  onClick={saveThresholds}
-                  disabled={savingThresholds}
-                  className="w-full rounded bg-emerald-600 px-2 py-1.5 text-sm font-semibold hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  {savingThresholds ? "Saving…" : "Save"}
-                </button>
-              </div>
-            )}
-          </div>
-          </>)}
-
-          <button
-            onClick={() => load()}
-            className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600"
-          >
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            className="flex h-8 w-8 items-center justify-center rounded bg-neutral-700 text-neutral-200 hover:bg-neutral-600"
-          >
-            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-          </button>
-          {role === "user" && (
-            <StaffLogoutButton label="Log out" className="rounded bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600" />
+              )}
+            </KdsMenu>
           )}
+          <KdsScreenMenu
+            station={view === "station"}
+            orderTypes={orderTypes}
+            orderFilter={orderFilter}
+            onOrderFilter={setOrderFilter}
+            layout={layout}
+            onLayout={setLayout}
+            thresholds={thresholds}
+            onSaveThresholds={saveThresholds}
+            muted={muted}
+            onToggleSound={toggleMute}
+            fullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onRefresh={() => void load()}
+            canLogOut={role === "user"}
+          />
         </div>
       </nav>
 
@@ -1101,12 +899,12 @@ export default function KDSPage() {
       ) : (
       <main className="p-4">
       {allDay.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-800 px-3 py-2" data-testid="kds-all-day">
-          <span className="text-xs font-semibold uppercase tracking-wide text-neutral-400">All day</span>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 px-1" data-testid="kds-all-day">
+          <span className="text-sm text-neutral-400">All day</span>
           {allDay.map((r) => (
             <span
               key={`${r.name}|${r.unit}`}
-              className="rounded bg-neutral-700 px-2 py-1 text-sm font-semibold text-white"
+              className="text-base font-semibold text-neutral-200"
               title={r.preparing > 0 ? `${r.preparing} already preparing` : undefined}
             >
               {r.qty}× {r.name}
@@ -1177,8 +975,8 @@ export default function KDSPage() {
             ? "Select a kitchen to see its queue."
             : lastAnswerAt === null || liveStale
               ? "The orders are not loaded. There may be open orders."
-              : statusFilter !== "all" || orderFilter !== "all"
-                ? `No ${[statusFilter, orderFilter].filter((f) => f !== "all").join(" ").toLowerCase()} tickets.`
+              : stage !== "all" || orderFilter !== "all"
+                ? `No ${[stage, orderFilter].filter((f) => f !== "all").join(" ").toLowerCase()} tickets.`
                 : "Queue empty — nothing to prep."}
         </div>
       ) : (
@@ -1192,187 +990,26 @@ export default function KDSPage() {
             labelOf={ticketLabel}
             onReady={(r) => void markRefire(r, true)}
           />
-          {visibleTickets.map((k) => {
-            const mode = orderModeStyle(k);
-            const flags = ticketFlags(k);
-            const elapsedMs = now - new Date(k.kot_date).getTime();
-            const elapsedMin = elapsedMs / 60000;
-            const isCritical = !k.is_held && elapsedMin >= thresholds.critical_minutes;
-            const isCaution = !k.is_held && !isCritical && elapsedMin >= thresholds.caution_minutes;
-
-            return (
-              <div
-                key={k.id}
-                className={cx(
-                  "flex flex-col rounded-lg border-2 bg-neutral-800 p-3 shadow transition-colors",
-                  k.is_held && "border-neutral-600 opacity-50",
-                  !k.is_held && isCritical && "border-red-500 bg-red-950/30 animate-pulse",
-                  !k.is_held && isCaution && "border-amber-500 bg-amber-950/20",
-                  !k.is_held && !isCritical && !isCaution && "border-neutral-600",
-                )}
-              >
-                <div className={cx("-mx-3 -mt-3 mb-2 flex items-center justify-between gap-2 rounded-t-md px-3 py-2", mode.className)}>
-                  <span className="truncate text-base font-bold">
-                    {[mode.label, placeLabel(k)].filter(Boolean).join(" · ")}
-                  </span>
-                  <span className="shrink-0 text-sm font-semibold">{k.kot_no}</span>
-                </div>
-
-                <KdsTicketBadges flags={flags} />
-
-                {k.narration && (
-                  <div className="mb-2 rounded border-l-2 border-amber-500 bg-neutral-900/60 px-2 py-1.5 text-xs text-amber-200">
-                    {k.narration}
-                  </div>
-                )}
-
-                <div className="mb-2 flex items-center justify-between">
-                  <span
-                    className={cx(
-                      "font-mono text-lg font-bold tabular-nums",
-                      k.is_held && "text-neutral-500",
-                      !k.is_held && isCritical && "text-red-400",
-                      !k.is_held && isCaution && "text-amber-400",
-                      !k.is_held && !isCritical && !isCaution && "text-neutral-300",
-                    )}
-                  >
-                    {formatElapsed(elapsedMs)}
-                  </span>
-                  {k.billing_state === "fully_billed" && (
-                    <span
-                      title="The guest has the bill. Cook it all the same."
-                      className="ml-2 mr-auto rounded border border-neutral-400 px-1.5 py-0.5 text-xs font-bold tracking-wide text-neutral-200"
-                    >
-                      BILLED
-                    </span>
-                  )}
-                  <span className="ml-auto mr-1 flex gap-1">
-                    <button
-                      type="button"
-                      aria-pressed={flags.priority === "rush"}
-                      onClick={() => toggleRush(k)}
-                      disabled={busyFlagId === k.id}
-                      className={cx("rounded px-2 py-1 text-xs font-semibold disabled:opacity-50", flags.priority === "rush" ? "bg-red-600 hover:bg-red-500" : "bg-neutral-700 hover:bg-neutral-600")}
-                    >
-                      Rush
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Print ${k.kot_no} again`}
-                      title="Print this ticket again"
-                      onClick={() => void reprint(k.id, kotReprintData(k), stationId)}
-                      className="rounded bg-neutral-700 px-2 py-1 hover:bg-neutral-600"
-                    >
-                      <Printer size={14} />
-                    </button>
-                  </span>
-                  <button
-                    onClick={() => toggleHold(k)}
-                    disabled={busyHoldId === k.id}
-                    className={cx(
-                      "rounded px-2 py-1 text-xs font-semibold disabled:opacity-50",
-                      k.is_held
-                        ? "bg-emerald-700 hover:bg-emerald-600"
-                        : "bg-neutral-700 hover:bg-neutral-600",
-                    )}
-                  >
-                    {k.is_held ? "Resume" : "Hold"}
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {nestKotItems(k.items).map(({ line: item, isAddon }) => {
-                    const next = NEXT_STATUS[item.line_status];
-                    const isReady = item.line_status === "completed";
-                    return (
-                      <div
-                        key={item.id}
-                        className={cx(
-                          "flex items-center justify-between rounded px-2 py-1.5 transition-colors",
-                          isAddon && "ml-5",
-                          isReady ? "border-l-2 border-emerald-600 bg-emerald-950/30" : "bg-neutral-700/60",
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className={cx("text-sm font-medium", isReady && "text-neutral-400 line-through")}>
-                            {isAddon && <span className="font-black text-sky-300">+ </span>}{formatItemLine(item)}
-                          </div>
-                          {item.addon_of && <div className="text-xs font-semibold text-sky-300">Add-on of {item.addon_of}</div>}
-                          {(item.other_addons ?? []).length > 0 && (
-                            <div className="text-xs text-sky-300">With {item.other_addons!.join(", ")} (other station)</div>
-                          )}
-                          {item.bundle_name && (
-                            <div className="text-xs font-semibold text-orange-400">
-                              [Combo: {item.bundle_name}]
-                            </div>
-                          )}
-                          {item.specification && (
-                            <div className={cx("text-xs", isReady ? "text-neutral-500 line-through" : "text-amber-300")}>
-                              {item.specification}
-                            </div>
-                          )}
-                          {item.product_id != null && (soldOutIds.has(item.product_id) ? (
-                            <span className="mt-1 inline-block rounded bg-red-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-200">Sold out</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmSoldOut({ product_id: item.product_id as number, product_name: item.product_name })}
-                              aria-label={`Mark ${item.product_name} sold out`}
-                              title="Ran out of this dish"
-                              className="mt-1 rounded border border-neutral-500 px-1.5 py-0.5 text-[10px] font-bold text-neutral-300 hover:bg-neutral-600"
-                            >
-                              86
-                            </button>
-                          ))}
-                        </div>
-                        {next ? (
-                          <button
-                            onClick={() => advance(k.id, item)}
-                            disabled={busyItemId === item.id || k.is_held}
-                            title="Click to advance to the next stage"
-                            className={cx(
-                              "ml-2 min-h-[40px] shrink-0 rounded px-3 py-2 text-xs font-bold uppercase tracking-wide disabled:opacity-50",
-                              item.line_status === "pending" && "bg-neutral-600 hover:bg-neutral-500",
-                              item.line_status === "in_progress" && "bg-amber-600 hover:bg-amber-500",
-                            )}
-                          >
-                            {STAGE_LABEL[item.line_status] || item.line_status} →
-                          </button>
-                        ) : (
-                          <span className="ml-2 flex shrink-0 items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => recall(k.id, item.id)}
-                              disabled={busyTicketId === k.id || k.is_held}
-                              title="Tapped Ready by mistake"
-                              className="rounded px-2 py-1 text-xs font-semibold text-neutral-300 underline hover:text-white disabled:opacity-50"
-                            >
-                              Undo
-                            </button>
-                            <span className="rounded bg-emerald-700 px-2 py-1 text-xs font-semibold uppercase tracking-wide">
-                              {STAGE_LABEL[item.line_status] || item.line_status}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-auto pt-3">
-                  <button
-                    type="button"
-                    onClick={() => bump(k.id)}
-                    disabled={busyTicketId === k.id || k.is_held}
-                    title="Mark every item ready and clear the ticket"
-                    className="h-11 w-full rounded bg-emerald-700 text-sm font-bold uppercase tracking-wide hover:bg-emerald-600 disabled:opacity-50"
-                  >
-                    All ready
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+          {visibleTickets.map((k) => (
+            <KdsTicket
+              key={k.id}
+              kot={k}
+              now={now}
+              thresholds={thresholds}
+              soldOutIds={soldOutIds}
+              busyItemId={busyItemId}
+              busy={busyTicketId === k.id || busyHoldId === k.id || busyFlagId === k.id}
+              formatElapsed={formatElapsed}
+              formatLine={formatItemLine}
+              onAdvance={(item) => void advance(k.id, item)}
+              onUndo={(item) => void recall(k.id, item.id)}
+              onAllReady={() => void bump(k.id)}
+              onHold={() => void toggleHold(k)}
+              onRush={() => void toggleRush(k)}
+              onPrint={() => void reprint(k.id, kotReprintData(k), stationId)}
+              onSoldOut={setConfirmSoldOut}
+            />
+          ))}
         </div>
       )}
       </main>

@@ -53,6 +53,16 @@ export type OrderFilter = "all" | (typeof ORDER_FILTERS)[number];
 export const matchesOrderFilter = (t: Ticket, filter: OrderFilter): boolean =>
   filter === "all" || orderModeStyle(t).label === filter;
 
+export type TicketStage = "pending" | "cooking" | "ready" | "held";
+
+/** Where a ticket stands. Its dishes can be at different stages: the furthest one decides. On hold it counts only as held. */
+export function ticketStage(t: { is_held?: boolean; items?: { line_status: string }[] | null }): TicketStage {
+  if (t.is_held) return "held";
+  const items = t.items ?? [];
+  if (items.some((i) => i.line_status === "completed")) return "ready";
+  return items.some((i) => i.line_status === "in_progress") ? "cooking" : "pending";
+}
+
 type Flagged = {
   order_meta_json?: { priority?: string | null; allergy?: string | null } | null;
   narration?: string | null;

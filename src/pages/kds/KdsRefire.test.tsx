@@ -26,6 +26,11 @@ const order = {
 };
 const answer = (over: object = {}) => ({ data: { success: true, version: String(Math.random()), data: [order], refires: [], cancellations: [], ...over } });
 
+const refresh = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+};
+
 describe("kitchen screen refires", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -67,9 +72,9 @@ describe("kitchen screen refires", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ready 0" }));
     expect(screen.queryByText("KOT-0009")).toBeNull();
     expect(screen.getByRole("region", { name: "Refire RF-0005" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Active 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pending 1" }));
     expect(screen.getByText("KOT-0009")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Active 1" })); // the same button again shows all
+    fireEvent.click(screen.getByRole("button", { name: "Pending 1" })); // the same button again shows all
     expect(screen.getByText("KOT-0009")).toBeTruthy();
   });
 
@@ -78,7 +83,7 @@ describe("kitchen screen refires", () => {
     render(<KDSPage />, { wrapper: MemoryRouter });
     await screen.findByText("KOT-0009");
     expect(playNewOrder).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    refresh();
     await screen.findByRole("region", { name: "Refire RF-0005" });
     expect(playNewOrder).toHaveBeenCalledTimes(1);
   });
