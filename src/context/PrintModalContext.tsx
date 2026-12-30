@@ -45,6 +45,7 @@ export type PrintType =
   | "table"
   | "chair"
   | "order-type"
+  | "charge-type"
   | "kitchen"
   | "preparation-message"
   | "transaction_report"

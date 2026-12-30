@@ -3,7 +3,9 @@ import toast from "react-hot-toast";
 
 import api from "../../../api/api";
 import Layout from "../../../components/layout/Layout";
+import Breadcrumb from "../../../components/common/Breadcrumb";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
+import ModuleTabs from "../../../components/common/ModuleTabs";
 import Select from "../../../components/common/Select";
 import Switch from "../../../components/common/Switch";
 import { getAllBranches } from "../../../services/creations/branchService";
@@ -124,6 +126,12 @@ export default function KitchenPrintersPage() {
     setCode({ code: answer.code, until: Date.now() + answer.minutes * 60000, before: data?.outlet.paired_at ?? null });
   });
 
+  const tabs = (
+    <div className="mb-3 space-y-3">
+      <Breadcrumb type="kot" label="Kitchen Printers" />
+      <ModuleTabs type="kot" />
+    </div>
+  );
   const header = (
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -155,6 +163,7 @@ export default function KitchenPrintersPage() {
   if (!data) {
     return (
       <Layout>
+        {tabs}
         <div className="mx-auto max-w-5xl space-y-4 p-3 sm:p-4">
           {header}
           {!loadError && <p className="text-sm text-gray-500">Loading...</p>}
@@ -168,6 +177,7 @@ export default function KitchenPrintersPage() {
 
   return (
     <Layout>
+      {tabs}
       <div className="mx-auto max-w-5xl space-y-4 p-3 sm:p-4">
         {header}
 

@@ -24,6 +24,7 @@ export const pageTitles: Record<string, string> = {
   section: "Section",
   table: "Table",
   "order-type": "Order Type",
+  "charge-type": "Charge Types",
   kitchen: "Kitchen",
   "preparation-message": "Preparation Message",
 

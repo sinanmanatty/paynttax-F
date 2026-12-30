@@ -190,6 +190,7 @@ purchase: [
   table:                  CRUD_ACTIONS,
   chair:                  CRUD_ACTIONS,
   "order-type":           SIMPLE_CREATE,
+  "charge-type":          CRUD_ACTIONS,
   kitchen:                CRUD_ACTIONS,
   "preparation-message":  CRUD_ACTIONS,
   purchase_report:        CRUD_ACTIONS,

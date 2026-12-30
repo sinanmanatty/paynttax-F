@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
+import InfoTooltip from "../../../components/common/InfoTooltip";
 import type { PosChargeType } from "../../../services/billing/posOrderService";
 import { getPosSettings, updatePosSettings } from "../../../services/creations/posSettingsService";
 import { activationErrorText, unreadyChargeNames } from "./chargeTypeForm";
 
+const CHIP = "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold";
+const OFF = "border-amber-300 bg-amber-50 text-amber-800";
+
 /**
+ * Beside the title of the page: whether the POS uses the charge types, with the details on hover.
  * Switches this company from the old automatic fees (no tax, posted to Sales) to the charge types on this page.
  * On only: orders already open with charges need the new way until they are billed, so there is no "off" here.
  * The server repeats every check.
@@ -42,36 +47,46 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
     }
   };
 
-  if (on === null) return error ? <p className="mb-3 text-sm text-red-600" role="alert">{error}</p> : null;
+  const problem = error && <span className="text-xs font-normal text-red-600" role="alert">{error}</span>;
+  if (on === null) return problem || null;
 
   if (on) {
     return (
-      <p className="mb-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-        <b>On.</b> The POS uses these charges, with their tax and ledger.
-      </p>
+      <span className={`${CHIP} border-green-200 bg-green-50 text-green-800`} role="status">
+        On
+        <InfoTooltip
+          label="What On means"
+          text="The POS uses these charges, with their tax and ledger. A change here is for new orders: bills and running orders keep what they have."
+        />
+      </span>
     );
   }
 
   const unready = unreadyChargeNames(types);
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      <div className="min-w-0 flex-1">
-        <p>
-          <b>Off.</b> The POS still uses the old packaging and delivery fees from Settings, which carry no tax.
-        </p>
-        {types.length > 0 && unready.length > 0 && (
-          <p className="text-xs">Set amount or percentage, tax and ledger first, or make inactive: {unready.join(", ")}.</p>
-        )}
-        {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
-      </div>
+    <>
+      <span className={`${CHIP} ${OFF}`} role="status">
+        Off
+        <InfoTooltip label="What Off means" text="The POS still uses the old packaging and delivery fees from Settings, which carry no tax." />
+      </span>
+      {unready.length > 0 && (
+        <span className={`${CHIP} ${OFF}`}>
+          {unready.length} not ready
+          <InfoTooltip
+            label="What is missing"
+            text={`Set amount or percentage, tax and ledger first, or make inactive: ${unready.join(", ")}.`}
+          />
+        </span>
+      )}
       <button
         type="button"
         disabled={saving || types.length === 0 || unready.length > 0}
         onClick={() => setAsking(true)}
-        className="rounded-md bg-[#0146AD] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+        className="shrink-0 rounded-md bg-[#0146AD] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
       >
         {saving ? "Turning on..." : "Turn on"}
       </button>
+      {problem}
       <ConfirmDialog
         open={asking}
         title="Turn on charges"
@@ -81,6 +96,6 @@ export default function ChargesActivation({ types }: { types: PosChargeType[] })
         onCancel={() => setAsking(false)}
         onConfirm={() => void turnOn()}
       />
-    </div>
+    </>
   );
 }

@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import toast from "react-hot-toast";
+import { MemoryRouter } from "react-router-dom";
 import type { KitchenPrinting } from "../../../services/creations/kitchenPrinterService";
 
 const api = vi.hoisted(() => ({
   getKitchenPrinting: vi.fn(), savePrinter: vi.fn(), deletePrinter: vi.fn(), testPrinter: vi.fn(), saveStationPrinter: vi.fn(),
   savePrintOutlet: vi.fn(), newPairingCode: vi.fn(), removePrintPc: vi.fn(),
 }));
-const auth = vi.hoisted(() => ({ role: "admin" }));
+const auth = vi.hoisted(() => ({ role: "admin", permissions: ["ALL"], businessCategory: "RESTAURANT" }));
 vi.mock("../../../services/creations/kitchenPrinterService", () => api);
 vi.mock("../../../services/creations/branchService", () => ({
   getAllBranches: vi.fn(async () => ({ data: [{ id: 1, name: "Kochi" }, { id: 2, name: "Calicut" }] })),
@@ -27,7 +28,7 @@ const printing = (over: Partial<KitchenPrinting> = {}): KitchenPrinting => ({
 });
 const open = async (data = printing()) => {
   api.getKitchenPrinting.mockResolvedValue(data);
-  render(<KitchenPrintersPage />);
+  render(<MemoryRouter initialEntries={["/kot-masters/printers"]}><KitchenPrintersPage /></MemoryRouter>);
   await screen.findByRole("switch", { name: "Direct printing" });
 };
 /** The page asks the server again every 4 seconds. */
@@ -44,6 +45,13 @@ describe("Kitchen Printers page", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("has the tabs of the KOT pages, with itself marked", async () => {
+    await open();
+    const tabs = within(screen.getByRole("tablist")).getAllByRole("link");
+    expect(tabs.map((t) => t.textContent)).toContain("Charge Types");
+    expect(tabs.filter((t) => t.className.includes("border-[#0146AD]")).map((t) => t.textContent)).toEqual(["Kitchen Printers"]);
   });
 
   it("cannot be switched on while something is missing, and says what", async () => {

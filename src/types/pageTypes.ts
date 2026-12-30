@@ -98,5 +98,6 @@ export type PageType =
   | "table"
   | "chair"
   | "order-type"
+  | "charge-type"
   | "kitchen"
   | "preparation-message";

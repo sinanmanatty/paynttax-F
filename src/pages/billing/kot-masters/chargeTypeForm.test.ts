@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm, activationErrorText, unreadyChargeNames, withTreatment } from "./chargeTypeForm";
+import { buildChargeTypePayload, emptyChargeTypeForm, formFromChargeType, validateChargeTypeForm, activationErrorText, taxText, unreadyChargeNames, withTreatment } from "./chargeTypeForm";
 import type { PosChargeType } from "../../../services/billing/posOrderService";
 
 const ct = (over: Partial<PosChargeType> = {}): PosChargeType => ({
@@ -7,6 +7,17 @@ const ct = (over: Partial<PosChargeType> = {}): PosChargeType => ({
   tax_id: 5, tax_exempt: false, accounting_treatment: "income", revenue_ledger_id: 9, ledger_name: "Packaging Income", auto_apply_modes: ["takeaway"],
   auto_apply: false, branch_ids: [], suggest_modes: [], auto_modes: [],
   is_active: true, configured: true, tax_label: "GST 5%", tax_rate: "5", tax_inclusive: false, ...over,
+});
+
+describe("taxText", () => {
+  it("adds the rate only when the name does not say it", () => {
+    expect(taxText("GST 5%", "5.0")).toBe("GST 5%");
+    expect(taxText("GST 2.5 %", "2.50")).toBe("GST 2.5 %");
+    expect(taxText("VAT", "5.0")).toBe("VAT · 5%");
+    expect(taxText("GST 15%", "5")).toBe("GST 15% · 5%");
+    expect(taxText("Zero rated", 0)).toBe("Zero rated · 0%");
+    expect(taxText("VAT", null)).toBe("VAT");
+  });
 });
 
 describe("buildChargeTypePayload", () => {

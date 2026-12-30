@@ -4,6 +4,21 @@ import type {
 
 export type TaxChoice = "" | "exempt" | `tax:${number}`;
 
+export const CHARGE_MODES: { value: PosOrderMode; label: string }[] = [
+  { value: "dine_in", label: "Dine In" },
+  { value: "takeaway", label: "Takeaway" },
+  { value: "delivery", label: "Delivery" },
+  { value: "online", label: "Online" },
+];
+
+/** "VAT 5%" already says its rate; "VAT" gets it added. */
+export const taxText = (name: string, rate: string | number | null | undefined): string => {
+  if (rate == null || rate === "") return name;
+  const number = String(Number(rate));
+  const said = new RegExp(`(^|[^\\d.])${number.replace(".", "\\.")} ?%`).test(name); // "GST 15%" does not say 5%
+  return said ? name : `${name} · ${number}%`;
+};
+
 export type ChargeTypeForm = {
   code: string;
   name: string;

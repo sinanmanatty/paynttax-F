@@ -33,6 +33,8 @@ export type CreationListPageConfig<T extends { id: number }> = {
   breadcrumbType: string;
   /** Optional combined-page label without changing entity-specific actions. */
   pageTitle?: string;
+  /** Beside the title, e.g. a chip that says whether the page is in use. */
+  titleExtra?: React.ReactNode;
   breadcrumbLabel?: string;
   sectionTabs?: React.ReactNode;
   /**
@@ -45,6 +47,8 @@ export type CreationListPageConfig<T extends { id: number }> = {
    * project_kot_masters_module_tabs_2026_09_09.md.
    */
   moduleTabsType?: "kot" | "creation" | "none";
+  /** For a login that may only look: no Create, no Edit, no Delete. The server decides, this only hides the buttons. */
+  readOnly?: boolean;
   /**
    * Entity key in services/import_export/entity_registry.py (backend) —
    * enables the Import button/wizard for this page. Omit to leave Import
@@ -439,6 +443,8 @@ export default function CreationListPage<T extends { id: number }>({
           <BillingHeaderCard
             type={config.breadcrumbType as any}
             title={config.pageTitle}
+            titleExtra={config.titleExtra}
+            hiddenActions={config.readOnly ? ["create", "import"] : undefined}
             onCreateClick={handleCreate}
             onPrintClick={handlePrint}
             onAction={handleHeaderAction}
@@ -479,7 +485,8 @@ export default function CreationListPage<T extends { id: number }>({
               loading={loadingRows}
               pagination
               fillHeight={config.fillHeight}
-              actions={{ eye: Boolean(config.viewPath), edit: true, delete: Boolean(config.remove) }}
+              showActions={!config.readOnly || Boolean(config.viewPath)}
+              actions={{ eye: Boolean(config.viewPath), edit: !config.readOnly, delete: !config.readOnly && Boolean(config.remove) }}
               onActionClick={(type, row) => {
                 if (type === "eye" && config.viewPath) navigate(config.viewPath(row));
                 if (type === "edit") handleEdit(row);

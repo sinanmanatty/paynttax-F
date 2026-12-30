@@ -16,6 +16,8 @@ interface Props {
   onFromQuotationClick?: () => void;
   onAction?: (action: string) => void;
   title?: string;
+  /** Beside the title, e.g. a chip that says whether the page is in use. */
+  titleExtra?: ReactNode;
   docNo?: string;
   basicOpen?: boolean;
   advancedOpen?: boolean;
@@ -51,6 +53,7 @@ export default function BillingHeaderCard({
   onFromQuotationClick,
   onAction,
   title,
+  titleExtra,
   docNo,
   basicOpen: controlledBasicOpen,
   advancedOpen: controlledAdvancedOpen,
@@ -108,11 +111,12 @@ export default function BillingHeaderCard({
               {docNo}
             </span>
           )}
+          {titleExtra}
         </div>
 
       </div>
 
-      <div className="flex w-full max-w-full flex-col items-stretch gap-2 md:w-[760px] md:items-end">
+      <div className={`flex w-full max-w-full flex-col items-stretch gap-2 md:items-end ${titleExtra ? "md:ml-auto md:w-auto" : "md:w-[760px]"}`}>
         {showDropdownControls && (
           <div className="flex gap-2">
             <button

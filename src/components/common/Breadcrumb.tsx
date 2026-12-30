@@ -82,6 +82,7 @@ const pageNames: Partial<Record<PageType, string>> = {
   section: "Section",
   table: "Table",
   "order-type": "Order Type",
+  "charge-type": "Charge Types",
   kitchen: "Kitchen",
   "preparation-message": "Preparation Message",
   user_activity_report: "User Activity Report",
