@@ -90,6 +90,20 @@ describe("kitchen screen in service", () => {
     expect(screen.queryByRole("button", { name: /^On hold/ })).toBeNull();
   });
 
+  it("a ticket held later does not bring the On hold list back over the new orders", async () => {
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, kot(8, { is_held: true })]));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "On hold 1" }));
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, kot(8)]));
+    click("Resume");
+    expect(await screen.findByText("KOT-1")).toBeTruthy();
+    service.getKitchenQueue.mockResolvedValue(answer([dineIn, kot(8, { is_held: true }), kot(9)]));
+    inMenu("Refresh");
+    expect(await screen.findByRole("button", { name: "On hold 1", pressed: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All 3", pressed: true })).toBeTruthy();
+    for (const no of ["KOT-1", "KOT-8", "KOT-9"]) expect(screen.getByText(no)).toBeTruthy();
+  });
+
   it("the owner reads and sets when a ticket is late for the kitchen on the screen", async () => {
     localStorage.setItem("kds:pickedKitchen", "3");
     useAuthStore.setState({ role: "admin", userId: 1, assignedKitchenId: null });

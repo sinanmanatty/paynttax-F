@@ -647,6 +647,10 @@ export default function KDSPage() {
   }, [ofType]);
   // "On hold" goes away with the last held ticket, and the screen is then not left on an empty list.
   const stage = stageFilter === "held" && stageCounts.held === 0 ? "all" : stageFilter;
+  // The choice itself goes too: kept, it would come back with the next held ticket and hide every other order.
+  useEffect(() => {
+    if (stageCounts.held === 0) setStageFilter((chosen) => (chosen === "held" ? "all" : chosen));
+  }, [stageCounts.held]);
   const visibleTickets = stage === "all" ? ofType : ofType.filter((k) => ticketStage(k) === stage);
 
   const allDay = useMemo(
