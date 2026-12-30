@@ -107,7 +107,7 @@ export default function SalesReportPage() {
     errorMessage,
     loading,
     filtersSlot: <AdminBranchSelector />,
-    createRoute: "/user/billing",
+    createRoute: "/billing",
     expandable: true,
     actions: { print: true, returnSale: true, edit: true, cancel: canCancel },
     onActionClick: (type, row) => {

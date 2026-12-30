@@ -85,7 +85,7 @@ export default function PurchaseReportPage() {
     loadingMessage: "Loading purchase report...",
     errorMessage,
     filtersSlot: <AdminBranchSelector />,
-    createRoute: "/user/inventory/purchase",
+    createRoute: "/inventory/purchase",
     expandable: true,
     actions: { print: true, returnSale: true, edit: true, cancel: canCancelPurchase },
     onActionClick: (type, row) => {

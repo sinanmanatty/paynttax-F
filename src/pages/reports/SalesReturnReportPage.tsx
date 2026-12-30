@@ -103,7 +103,7 @@ export default function SalesReturnReportPage() {
     loadingMessage: "Loading sales return report...",
     errorMessage,
     filtersSlot: <AdminBranchSelector />,
-    createRoute: "/user/billing/return",
+    createRoute: "/billing/return",
     expandable: true,
     // Phase 3E.2 PART 7 -- "view" reuses the existing TableActions.view
     // key (same pattern as BankBookReportPage.tsx/CashBookReportPage.tsx)
